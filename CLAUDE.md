@@ -130,6 +130,12 @@ would give an explicit N for statements like "BBB(n) > BB(BB(n)) for all n ≥ N
   (approx 365K: nstep 266K incl. digit 117K; divmod2 38K uses eq2 25K — next lever:
   divide by succ with `d - r = 0` test). Floor is set by Code primitives
   (left/right 343, prec 1009, id 1029 per R).
+- DEFINITION AUDIT DONE (BBB/Coq.lean, AUDIT.md): transliteration of carrino/Coq-BBB4
+  BBB4_Statement.v/BBB4_Spec.v (generalised to Fin n): CTM, Tape, step, stepn, InitES,
+  VisitsAt, QuietAfter, Attains, BBB_is; plus BB_is (halting time = first index with
+  no config). Proved: `corr_at` (our cfgAt ↔ their stepn), `BBBlit_is`, `BB_is_BB`,
+  uniqueness, and **`Coq.main_coq`**: stated ONLY with BB_is/BBB_is:
+  ∀ N ≥ 139247512, bb^[bb N] N < B. Trusted base ≈ 60 lines at top of Coq.lean.
 - Open: (1) explicit c / N0 (c comes from Mathlib exists_code — needs an explicit
   Code and state counting; likely astronomically large; a hand-optimised
   compiler would be needed for a meaningful number). (2) POM ↔ literal oracle
