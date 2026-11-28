@@ -1,0 +1,186 @@
+# BBB Lean formalization — project context
+
+Language: talk to the user in Hebrew. Code and comments in English.
+
+## Goal
+Formalize in Lean 4 (+ Mathlib) a direct, constructive proof that the Beeping Busy
+Beaver function BBB dominates every function computable by a Turing machine with a
+BB oracle. Long-term: get explicit constants a, c with BBB(a·n + c) ≥ BB₁(n), which
+would give an explicit N for statements like "BBB(n) > BB(BB(n)) for all n ≥ N".
+
+## The user's construction (agreed design)
+- A "super machine" S has an oracle for BB(k).
+- A plain beeping machine B simulates S without the oracle:
+  - When S queries BB(k), B branches: one branch per k-state machine M_i, assuming
+    "BB(k) = runtime of M_i". A branch only becomes active once M_i halts.
+  - All k-state machines and all active branches run by fair dovetailing (rounds).
+  - When some M_j halts with a larger runtime, every branch (with its whole subtree)
+    that relied on a smaller value is pruned.
+  - B beeps ONLY when a simulated S on an active branch halts (not when ordinary
+    machines halt).
+- Ties (two machines with equal runtime) need no tie-break rule: both branches are
+  identical correct simulations; only finiteness of beeps and the lower bound matter.
+- Why it works: the BB(k) champion halts last among k-state machines, so when the true
+  branch activates, all its activated siblings are already pruned. Finitely many
+  machines per query ⇒ finitely many prunes ⇒ finitely many beeps. Last beep comes
+  after the true simulation of S halts.
+- Output of S is in unary ⇒ S runs ≥ f(n) steps ⇒ last beep ≥ f(n). No artificial waiting.
+
+## Key simplification (found 2026-11-28, see proof.md)
+- Branch active at round t ⟺ each answer equals g_t(k) = max runtime of k-state
+  machines halted within t steps. So the live tree is a single run S^{g_t};
+  beep when a new answer-list completes S. Proof only needs g_t → BB on the
+  finitely many k the true run queries.
+
+## Status (2026-11-28)
+- Lean 4.36 + Mathlib installed (elan in ~/.elan). `lake build` passes.
+- BBB/Oracle.lean: abstract model fully proved (`main`, `main_concrete`), only
+  standard axioms.
+- BBB/TM.lean: real TMs, BB, BBB; `BBB_ge` proved modulo explicit hypothesis
+  `hB` (compilation obligation: an (n+c)-state beeping TM `Realises` abstract B).
+  champ2 sanity check: halts at 6. Remaining: discharge `hB`; S as a real oracle TM.
+- BBB/Compute.lean: computable `approxC = approxOf rtsTM`, `beepB ↔ Beep`.
+  #eval: approxC t 2 = t for t ≤ 6 then 6; S without waiting beeps at 1..6,
+  S counting down the answer beeps only at 8.
+- BBB/GTM.lean: machines with any finite state type; renumbering to Fin n proved
+  behaviour-preserving; `BBB_ge_of_GTM` = hB in compiler-facing form.
+- DECISION (2026-11-28): drop the Mathlib-chain route — Mathlib has no
+  Primcodable for function types (TM k), and its chain gives eval-level results,
+  not beep timing. Instead: own verified compiler to GTM (also yields explicit c).
+  Roadmap: L1 GTM combinators (seq/branch/loop, state count additive, step
+  simulation lemmas) → L2 tape routines with pre/post specs (unary/binary
+  counters, copy, compare) → L3 universal sub-machine simulating encoded k-state
+  TMs for t steps → L4 B program (round loop, approxC, run S, compare, beep) and
+  S as concrete oracle TM → discharge hB.
+- BBB/Frag.lean (L1, done): `Frag Λ E` (labelled exits), `Runs` spec (exact
+  step count, no early exit), `wire` (seq/branch), `loop`, `atom`, bridge
+  `toGTM` (exit = halt). Next in L1: track beep-state visits through
+  combinators (needed for `GRealises`), and non-terminating top-level loop.
+- BBB/Rounds.lean (done): `topM` = writer + body + beep/back states; exact beep
+  times proved; `BBB_ge_of_body`: hB reduces to (writer with n+cw states) +
+  ONE n-independent `Body : Frag Λ Bool` with round spec
+  Runs (T t) → (T (t+1)), exit = beepB S (inp n) t.
+- Body plan (speed irrelevant ⇒ unary everywhere):
+  L2 counter machine (regs in unary, register i = column i of blocks of width R:
+     cell b*R+i = (b < reg i); no shifting) → Frag, proved per op (inc/dec/test)
+     + seq/while via wire/loop.  File BBB/CM.lean.
+  L3 Mathlib `Nat.Partrec.Code` → counter program (Nat-level proof, scratch regs
+     return to 0).  L4 round function (n,t,prev) ↦ (n,t+1,new) and beep bit are
+     Primrec (needs list-based TM semantics ≡ function-tape semantics; S must be
+     a concrete oracle TM).  Writer: n states writing unary n + fixed init code.
+- BBB/CM.lean (L2 DONE): column layout `tapeOf`, inc/dec/test fragments,
+  `Prog R` (inc/dec/seq/loop), `Prog.compile_correct` (Eval ⇒ Runs).
+- BBB/Body.lean (DONE): writer (n+2 states, ones n = tapeOf (raw R n)),
+  `BBB_ge_of_progs`: hB ⇐ init program Pi (run once inside writer) + round
+  program P + flag f, with register sequence r: Pi: raw R n ⇒ r 0;
+  P: r t ⇒ r', r (t+1) = r' with f decremented, (0 < r' f) = beepB t.
+  NO tape reasoning left — only counter-program semantics.
+- L3 DONE: BBB/NProg.lean (NProg, toProg_eval, addTo/clr/copy/ite, frame),
+  BBB/Arith.lean (ltF, mulAdd, pairInto, nextP/unpair loop; tactic `regs_ext`:
+  omega BEFORE simp [*], else hyps like x = x+2 make simp loop),
+  BBB/CodeC.lean: `compileC_eval : ∀ c, CSpec c` — verified Code → NProg
+  (base reg b, `Clean b r` invariant). Lesson: normalize register files with
+  `Eval.cast` to canonical forms (stP/stQ/stR/stS) or terms blow up.
+- BBB/Final.lean DONE: `BBB_ge_of_codes` — given Codes cInit (n ↦ st n 0) and
+  cRound (st n t ↦ pair bit (st n (t+1)), bit = beepB S (inp n) t) there is c
+  with BBB(n+c) ≥ runtime. Uses Mathlib Hermite (Int.sum_range_add_ediv).
+- L4 DONE (BBB/TMCode.lean, BBB/Prim.lean, BBB/Run.lean): **`BBB_ge_POM`**:
+  ∀ primrec oracle machine S (Cfg = ℕ) and primrec inp, ∃ c, ∀ n F res,
+  run S.toOM BB F (inp n) = some res → res.1 ≤ BBB (n + c). Fully proved.
+- BBB/Example.lean DONE: **`BBB_gt_iterBB : ∃ N0, ∀ N ≥ N0, BB^[BB N] N < BBB N`**
+  (POM computing max_{j≤2n} BB^[BB j] j, then counting down; N0 = 2c).
+  Whole project: no sorry, axioms = propext, Classical.choice, Quot.sound.
+- BBB/OTM.lean DONE (2026-11-28): literal oracle TMs `OTM q` (binary work tape +
+  binary query tape, zippers; δ : state → work sym → query sym → halt | step | query r;
+  query: k = #ones on query tape, next step query tape = unary BB(k), head on first 1).
+  `BBB_ge_OTM`: ∀ M, ∃ c, runtime of M^BB on unary n ≤ BBB(n+c). Via `PrimData`
+  (primrec step data on any Primcodable cfg type ⇒ POM, `run_toPOM`), finite tables
+  primrec by `Primrec.dom_finite`. Open item (2) below is now closed.
+- EXPLICIT CONSTANTS DONE (2026-11-28): BBB/Cert.lean (`Cert f` = Code + proof
+  eval = f, as data; combinators comp/pair/prec/iter/loopR/bex, arithmetic, div/mod/pow,
+  Pred + ite), BBB/CertTM.lean (binary-number tapes `bin`, `nstepN`, `approxC'`),
+  BBB/CertRun.lean (`CPOM` = POM + certs; numeric run `stepN`/`curN`, `roundC`,
+  `initC`), Final.lean now gives explicit `cOf cI cR` (via `nsize`, `card_St`),
+  BBB/Explicit.lean: `BBB_ge_CPOM` (c = `S.const inp cinp`) and
+  **`BBB_gt_iterBB_explicit : ∀ N ≥ 2 * cIt, BB^[BB N] N < BBB N`**.
+  #eval: cIt = 137947743620, so N0 = 275895487240. Round code: 3.6M nodes, W = 126.
+  Size drivers: unary column registers (each op = 3R..4R states, R = 151) and
+  Code-level arithmetic. A smaller N0 needs a hand-optimised compiler/program.
+  `cIt_value : cIt = 137947743620` by native_decide (kernel `decide` too slow on the
+  3.6M-node tree); `BBB_gt_iterBB_numeric : ∀ N ≥ 275895487240, …` uses it. Idea for a
+  kernel proof: prove nsize∘compileC is a structural sum over Code (independent of base
+  reg b) so the kernel's whnf cache exploits sharing.
+- CONVENTION CHECK DONE (BBB/Lit.lean): literature (bbchallenge wiki, Coq BBB(2..4)
+  proofs) = designated beep state, score = (0-based index of last config in beep
+  state) + 1. Ours scores the index itself, so `BBBlit_eq : BBBlit n = BBB n + 1`;
+  `BBBlit_gt_iterBB_explicit`. #eval: champions give last index 5 (BBB(2)=6) and 54
+  (BBB(3)=55). BB convention (halting transition = a step) matches the wiki.
+  The beep-TRANSITION variant (BBB(2)=8) is a different function, not covered.
+- KERNEL VALUE DONE (BBB/Count.lean): `nsize_mul` (nsize R p = R * nsize 1 p),
+  `csz` structural count, `nsize_compileC`, `cOf_eq` → `cIt_value_kernel` by
+  `decide +kernel` (seconds; sharing). `BBB_gt_iterBB_numeric`,
+  `BBBlit_gt_iterBB_numeric : ∀ N ≥ 275895487240, …` — standard axioms only; no
+  native_decide anywhere. c = R * (csz-ish) with R = 151.
+- SHRINK DONE (2026-11-28): c 137,947,743,620 → **69,623,756**, N0 = **139,247,512**
+  (`cIt_value_kernel`, `BBB_gt_iterBB_numeric`, `BBBlit_gt_iterBB_numeric`).
+  How: Cert.ifz (prec-based branch, each arg once), ite/isZero/andP/orP/notP via ifz,
+  eqP/ltP/max via ap2 on projections, `letC` (n ↦ g (pair n (v n))) to compute
+  digit / approx / curN once, `half` for /2,%2, `step2` (firstC with one simulation),
+  example certs dispatch on phase via pred. Now R = 13+63+12 = 88; round csz 788,576
+  (approx 365K: nstep 266K incl. digit 117K; divmod2 38K uses eq2 25K — next lever:
+  divide by succ with `d - r = 0` test). Floor is set by Code primitives
+  (left/right 343, prec 1009, id 1029 per R).
+- Open: (1) explicit c / N0 (c comes from Mathlib exists_code — needs an explicit
+  Code and state counting; likely astronomically large; a hand-optimised
+  compiler would be needed for a meaningful number). (2) POM ↔ literal oracle
+  TMs with query tape not formalised (standard; example machine is a POM).
+  (3) BBB convention: beep = being in beep state at time τ (τ = 0 counts).
+- (old) L4 plan: show round function computable ⇒ codes via
+  Nat.Partrec.Code.exists_code. Plan: TM k as base-4(k+1) digit codes
+  (tmOfCode/codeOfTM, surjective), zipper tape (l, a, r) simulation ≡ cfgAt,
+  approxC via List.range/foldl, `run` as iteration of a step on states,
+  S given with Cfg = ℕ and computable kind/nxt/qk/cont.
+- (old) Next (L3): macro library (clear/move/copy/add/mul/compare/pair/unpair, ℕ-indexed
+  regs then Fin R), compile Mathlib `Nat.Partrec.Code` (base-register scheme:
+  input/output at reg b, scratch > b zero before/after) with eval correctness.
+  (L4): round function g(n,t,prev) Primrec, assuming S given by Primrec step
+  data on ℕ codes; approxC Primrec via ℕ-encoded k-state TMs.
+- (old, superseded) Plan for `hB` (existence of c): B = small hand-written TM loop
+  "t:=0; loop { if beepB t then beep; t++ }" + beepB compiled via Mathlib's
+  verified chain (Partrec → TM2 → TM1 → TM0 → Bool alphabet, ToPartrec.lean,
+  StackTuringMachine.lean, PostTuringMachine.lean). Needs: beepB Computable
+  (assuming S's step is), and step/beep-preserving (not just eval) simulation.
+  Gives c but not small; explicit small c needs own compiler later.
+- User target later: explicit N for f(n) = BB iterated BB(n) times.
+
+## Oracle convention (agreed)
+- Separate query tape. S writes k in unary (k ones), enters query state `q?`;
+  next step the query tape holds BB(k) ones, head at start, state = return state r.
+- In Lean: δ(state, symbol) returns either an ordinary action (write, move, next state)
+  or "query with return state r".
+
+## Concrete example to implement first (as `#eval`)
+- S: writes `11` on query tape → q? (gets BB(2)=6) → query again with 6 ones
+  (gets BB(6)) → copies result to work tape, erases one at a time, halts.
+  (Dependent second query, to exhibit pruning of a whole subtree.)
+- Toy timeline for a single query BB(2) with representative machines:
+  M₁ halts at 1, M₂ at 3, M₃ = 1RB1LB_1LA1RZ (champion) at 6, M₄ never halts.
+  Branches [1],[3],[6]; 3 beeps; last beep after S with v=6 halts.
+
+## Plan
+1. Definitions: ordinary TM, super machine (oracle TM), branch = list of oracle
+   answers, state of B (round, step of each ordinary machine, live branches with
+   S-simulation state), one scheduler step. Within a round, fix an order for
+   prune vs. beep.
+2. `#eval` the example and check it matches the timeline above.
+3. Prove in an abstract model: finitely many beeps; last beep ≥ runtime of S.
+4. Stage 2: g(n) ≤ a·n + c with symbolic constants (state counting). Translation to
+   real single-tape 2-symbol TMs may be an explicitly marked axiom at first.
+5. Stage 3 (big): explicit numeric a, c (likely needs a verified compiler to TMs).
+
+## Background
+- BBB defined by Aaronson (2020 survey); known that BBB dominates functions computable
+  with a halting/BB oracle (Σ₂ level). The theorem is not new; the Lean formalization
+  and explicit constants likely are. BBB(4) = 32,779,478 (proven in Coq, Aug 2026).
+- Related: Isabelle AFP "Busy Beaver Upper-Bound Principle" (June 2026); BusyLean
+  (Lean library used by DeepMind's arXiv:2610.22603).
