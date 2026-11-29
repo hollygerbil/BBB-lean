@@ -149,5 +149,37 @@ theorem den_main : denB tbl (.node root) mainT = true := by decide +kernel
 
 theorem leaves_main : checkLeaves leafB mainT [] = true := by decide +kernel
 
+/-! ## The finite state set -/
+
+def Sx : List Q :=
+  (List.range tbl.length).map .node ++ (List.range 26).map (fun k => .D false (k + 1)) ++
+  (List.range 26).map (fun k => .D true (k + 1)) ++
+  [.SELm, .SELg, .SELf, .SELf0, .SELa, .SELb, .SELc, .INCm, .INCg, .INCf, .INCf0,
+   .DNZm, .DNZg, .Pc1, .Pd1, .C1, .C2, .C3, .WL, .WLz, .SK, .Pc2, .Pd2,
+   .R1, .R1z, .R1g, .R2, .R2z, .R2g, .BRK 0, .BRK 1, .CONT 1, .SEEK] ++
+  (List.range 5).map .W
+
+def closedB : Bool := Sx.all fun q => [false, true].all fun b =>
+  match (δ P q b).2.2 with
+  | .inl q' => decide (q' ∈ Sx)
+  | .inr _ => true
+
+theorem closedB_true : closedB = true := by decide +kernel
+
+def S : Finset Q := Sx.toFinset
+
+theorem closed_S : Closed (mach P) S := by
+  intro q hq b q' h
+  have hc := closedB_true
+  simp only [closedB, List.all_eq_true] at hc
+  have := hc q (by simpa [S] using hq) b (by cases b <;> simp)
+  simp only [mach] at h
+  rw [h] at this
+  simpa [S] using this
+
+theorem card_S : S.card = 366 := by decide +kernel
+
+theorem cont1_S : Q.CONT 1 ∈ S := by decide +kernel
+
 end IPS
 end BBB
