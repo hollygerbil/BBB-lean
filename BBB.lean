@@ -19,6 +19,7 @@ import BBB.OTM
 import BBB.Explicit
 import BBB.Lit
 import BBB.Count
+import BBB.Spec
 import BBB.Coq
 import BBB.Bits
 import BBB.SL

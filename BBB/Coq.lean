@@ -1,12 +1,13 @@
 import BBB.Count
 import BBB.Small5
+import BBB.Spec
 
 /-!
 # Bridge to the Coq/Rocq definition of BBB (carrino/Coq-BBB4)
 
-The definitions below transliterate `theories/BBB4_Statement.v` and `BBB4_Spec.v` of
-https://github.com/carrino/Coq-BBB4 (the development proving BBB(4) = 32,779,478 and
-used for BBB(2), BBB(3)), generalised from 4 states to `n` states:
+The trusted definitions (in `BBB/Spec.lean`) transliterate `theories/BBB4_Statement.v` and
+`BBB4_Spec.v` of https://github.com/carrino/Coq-BBB4 (the development proving
+BBB(4) = 32,779,478 and used for BBB(2), BBB(3)), generalised from 4 states to `n` states:
 * a machine maps (state, symbol) to `Option Trans`; `none` = undefined transition = halt
   (no step is taken);
 * the tape is head-relative: left/right half-tapes `ℕ → Sym`, nearest cell first;
@@ -23,63 +24,7 @@ the Coq-style BBB value.
 namespace BBB
 namespace Coq
 
-inductive Dir where
-  | DL | DR
-  deriving DecidableEq
-
-structure Trans (n : ℕ) where
-  t_write : Bool
-  t_dir : Dir
-  t_next : Fin n
-
-/-- `none` = undefined transition = halt. -/
-abbrev CTM (n : ℕ) := Fin n → Bool → Option (Trans n)
-
-structure Tape where
-  t_left : ℕ → Bool
-  t_head : Bool
-  t_right : ℕ → Bool
-
-abbrev ExecState (n : ℕ) := Fin n × Tape
-
-def push_side (s : Bool) (f : ℕ → Bool) : ℕ → Bool := fun k => match k with
-  | 0 => s
-  | m + 1 => f m
-
-def tail_side (f : ℕ → Bool) : ℕ → Bool := fun k => f (k + 1)
-
-def tape_move (d : Dir) (w : Bool) (tp : Tape) : Tape :=
-  match d with
-  | .DR => ⟨push_side w tp.t_left, tp.t_right 0, tail_side tp.t_right⟩
-  | .DL => ⟨tail_side tp.t_left, tp.t_left 0, push_side w tp.t_right⟩
-
-def step {n : ℕ} (tm : CTM n) (c : ExecState n) : Option (ExecState n) :=
-  match tm c.1 c.2.t_head with
-  | none => none
-  | some tr => some (tr.t_next, tape_move tr.t_dir tr.t_write c.2)
-
-def stepn {n : ℕ} (tm : CTM n) : ℕ → ExecState n → Option (ExecState n)
-  | 0, c => some c
-  | m + 1, c => match step tm c with
-    | none => none
-    | some c' => stepn tm m c'
-
-def blank_side : ℕ → Bool := fun _ => false
-
-def InitES {n : ℕ} (h : 0 < n) : ExecState n := (⟨0, h⟩, ⟨blank_side, false, blank_side⟩)
-
 variable {n : ℕ} (h : 0 < n)
-
-def VisitsAt (tm : CTM n) (q : Fin n) (k : ℕ) : Prop :=
-  ∃ c, stepn tm k (InitES h) = some c ∧ c.1 = q
-
-def QuietAfter (tm : CTM n) (q : Fin n) (s : ℕ) : Prop :=
-  VisitsAt h tm q s ∧ ∀ k, s < k → ¬ VisitsAt h tm q k
-
-def Attains (tm : CTM n) (B : ℕ) : Prop := ∃ q s, QuietAfter h tm q s ∧ s + 1 = B
-
-def BBB_is (B : ℕ) : Prop :=
-  (∃ tm, Attains h tm B) ∧ ∀ tm B', Attains h tm B' → B' ≤ B
 
 /-! ## Translation between the two machine models -/
 
@@ -222,13 +167,6 @@ theorem BBBlit_is : BBB_is h (BBBlit n) := by
 A Coq-model machine halts after `t` steps if the configuration with index `t` does not
 exist (the step reading an undefined transition counts, so `1RB1LB_1LA---` takes 6). -/
 
-def HaltsIn (tm : CTM n) (t : ℕ) : Prop := stepn tm t (InitES h) = none
-
-/-- `B` is the maximal halting time of `n`-state Coq-model machines. -/
-def BB_is (B : ℕ) : Prop :=
-  (∃ tm, HaltsIn h tm B ∧ ∀ t < B, ¬ HaltsIn h tm t) ∧
-    ∀ tm t, HaltsIn h tm t → (∀ t' < t, ¬ HaltsIn h tm t') → t ≤ B
-
 theorem haltsIn_iff (M : TM n) (t : ℕ) : HaltsIn h (toC M) t ↔ M.HaltsBy t := by
   have hc := corr_at h M t
   simp only [HaltsIn, TM.HaltsBy]
@@ -263,7 +201,7 @@ theorem BB_is_BB : BB_is h (BB n) := by
     rw [← this]; exact rt_le_BB _ hH
 
 /-- The main explicit result, stated with the Coq-style BBB value. -/
-theorem iterBB_lt_coqBBB : ∀ N (hN : 4608 ≤ N), ∃ B, BBB_is (n := N) (by omega) B ∧
+theorem iterBB_lt_coqBBB : ∀ N (hN : 4608 ≤ N), ∃ B, @BBB_is N (Nat.lt_of_lt_of_le (Nat.succ_pos 4607) hN) B ∧
     BB^[BB N] N < B := fun N hN =>
   ⟨BBBlit N, BBBlit_is (by omega), BBBlit_gt_iterBB_4608 N hN⟩
 
@@ -289,12 +227,9 @@ theorem one_le_BB (k : ℕ) (hk : 0 < k) : 1 ≤ BB k := by
     · exact le_antisymm (not_lt.mp fun hlt => h2 1 hlt this) hl
   rw [← hrt]; exact rt_le_BB _ hH
 
-/-- **Main result, stated purely with the Coq-model definitions.** Let `bb k` be the
-Coq-model BB value and `B` the Coq-model BBB value for `N` states. Then
-`bb` iterated `bb N` times on `N` is `< B`, for every `N ≥ 4,608`. -/
-theorem main_coq (N : ℕ) (hN : 4608 ≤ N) (bb : ℕ → ℕ)
-    (hbb : ∀ k (hk : 0 < k), BB_is hk (bb k)) (B : ℕ) (hB : BBB_is (n := N) (by omega) B) :
-    bb^[bb N] N < B := by
+/-- **Main result, stated purely with the definitions of `BBB/Spec.lean`.** -/
+theorem main : MainStatement := by
+  intro N hN bb hbb B hB
   have e : ∀ k, 0 < k → bb k = BB k := fun k hk => BB_is_unique hk (hbb k hk) (BB_is_BB hk)
   have it : ∀ j x, 0 < x → bb^[j] x = BB^[j] x := by
     intro j; induction j with
@@ -305,6 +240,12 @@ theorem main_coq (N : ℕ) (hN : 4608 ≤ N) (bb : ℕ → ℕ)
       exact ih _ (lt_of_lt_of_le Nat.zero_lt_one (one_le_BB x hx))
   rw [e N (by omega), it _ _ (by omega), BBB_is_unique (by omega) hB (BBBlit_is (by omega))]
   exact BBBlit_gt_iterBB_4608 N hN
+
+/-- The same, with the hypotheses spelled out. -/
+theorem main_coq (N : ℕ) (hN : 4608 ≤ N) (bb : ℕ → ℕ)
+    (hbb : ∀ k (hk : 0 < k), BB_is hk (bb k)) (B : ℕ) (hB : @BBB_is N (Nat.lt_of_lt_of_le (Nat.succ_pos 4607) hN) B) :
+    bb^[bb N] N < B :=
+  main N hN bb hbb B hB
 
 end Coq
 end BBB
