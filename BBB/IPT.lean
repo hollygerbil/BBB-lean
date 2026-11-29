@@ -784,5 +784,133 @@ theorem compile_correct' {S : ℕ} {s : St} (hs : s.Ok S) :
   rw [sem_rassoc] at h
   exact h
 
+/-! ## Valid paths (positions of subtrees) -/
+
+def Valid (t : T) (p : List Bool) : Prop := ∃ u, sub t p = some u
+
+theorem Valid.prefix : ∀ {t : T} {q s : List Bool}, Valid t (q ++ s) → Valid t q
+  | t, [], _, _ => ⟨t, rfl⟩
+  | .nil, _ :: _, _, ⟨_, h⟩ => by simp [sub] at h
+  | .leaf _, _ :: _, _, ⟨_, h⟩ => by simp [sub] at h
+  | .cons a b, c :: q, s, ⟨u, h⟩ => by
+    simp only [List.cons_append, sub] at h
+    obtain ⟨v, hv⟩ := Valid.prefix (t := if c then b else a) ⟨u, h⟩
+    exact ⟨v, by simp only [sub]; exact hv⟩
+
+theorem descend_nil_zeros : ∀ u : T, ∃ m, (descend u []).2 = List.replicate m false
+  | .nil => ⟨0, by simp [descend]⟩
+  | .leaf _ => ⟨0, by simp [descend]⟩
+  | .cons a _ => by
+    obtain ⟨m, hm⟩ := descend_nil_zeros a
+    exact ⟨m + 1, by simp [descend, hm, List.replicate_succ]⟩
+
+theorem descend_valid {t : T} {p : List Bool} (h : Valid t p) :
+    ∃ m, (descend t p).2 = p ++ List.replicate m false := by
+  obtain ⟨u, hu⟩ := h
+  obtain ⟨m, hm⟩ := descend_nil_zeros u
+  refine ⟨m, ?_⟩
+  have := descend_sub t p [] u hu
+  rw [List.append_nil] at this
+  rw [this, hm]
+
+/-- The descent path is the position of its leaf (or of an empty tree, read as `halt`). -/
+theorem sub_descend : ∀ (t : T) (p : List Bool),
+    sub t (descend t p).2 = some (.leaf (descend t p).1) ∨
+      (sub t (descend t p).2 = some .nil ∧ (descend t p).1 = .halt)
+  | .nil, _ => .inr ⟨by simp [descend, sub], by simp [descend]⟩
+  | .leaf _, _ => .inl (by simp [descend, sub])
+  | .cons a b, [] => by
+    have := sub_descend a []
+    simpa [descend, sub] using this
+  | .cons a b, c :: p => by
+    have := sub_descend (if c then b else a) p
+    simpa [descend, sub] using this
+
+theorem sub_snoc : ∀ (t : T) (q : List Bool) (c : Bool) (u : T), sub t (q ++ [c]) = some u →
+    ∃ a b, sub t q = some (.cons a b) ∧ u = (if c then b else a)
+  | .nil, [], _, _, h => by simp [sub] at h
+  | .leaf _, [], _, _, h => by simp [sub] at h
+  | .cons a b, [], c, u, h => by
+    simp only [List.nil_append, sub, Option.some.injEq] at h
+    exact ⟨a, b, rfl, h.symm⟩
+  | .nil, _ :: _, _, _, h => by simp [sub] at h
+  | .leaf _, _ :: _, _, _, h => by simp [sub] at h
+  | .cons a b, d :: q, c, u, h => by
+    simp only [List.cons_append, sub] at h
+    obtain ⟨a', b', h1, h2⟩ := sub_snoc _ q c u h
+    exact ⟨a', b', by simp only [sub]; exact h1, h2⟩
+
+theorem brk_valid {t : T} : ∀ {k : ℕ} {q q' : List Bool}, Valid t q → brk k q = some q' →
+    Valid t q' := by
+  intro k q
+  induction q using List.reverseRecOn generalizing k with
+  | nil => intro q' _ h; simp [brk, brkR] at h
+  | append_singleton q0 b ih =>
+    intro q' hv h
+    cases b with
+    | true => rw [brk_true] at h; exact ih hv.prefix h
+    | false =>
+      cases k with
+      | zero =>
+        rw [brk_false0, Option.some.injEq] at h
+        subst h
+        obtain ⟨u, hu⟩ := hv
+        obtain ⟨a, b, hab, -⟩ := sub_snoc t q0 false u hu
+        exact ⟨b, sub_right t q0 a b hab⟩
+      | succ k => rw [brk_false] at h; exact ih hv.prefix h
+
+theorem cont_valid {t : T} {q : List Bool} (h : Valid t q) (k : ℕ) : Valid t (cont k q) := by
+  obtain ⟨d, hd⟩ := contR_drop k q.reverse
+  have hp : (contR k q.reverse).reverse = q.take (q.length - d) := by
+    rw [hd, List.reverse_drop]; simp
+  have h1 : Valid t (q.take (q.length - d)) :=
+    Valid.prefix (s := q.drop (q.length - d)) (by rw [List.take_append_drop]; exact h)
+  obtain ⟨z, hz⟩ := norm_eq_append (q.take (q.length - d))
+  have h2 : Valid t (norm (q.take (q.length - d))) := Valid.prefix (s := List.replicate z false)
+    (by rw [← hz]; exact h1)
+  simpa [cont, hp] using h2
+
+theorem descend_leaf_valid (t : T) (p : List Bool) : Valid t (descend t p).2 := by
+  rcases sub_descend t p with h | ⟨h, _⟩
+  · exact ⟨_, h⟩
+  · exact ⟨_, h⟩
+
+/-- Steps keep the path a position of the tree. -/
+theorem step_valid {t : T} {c c' : Cfg} {β : Bool} (h : step t c = some (c', β)) :
+    Valid t c'.p := by
+  have hv := descend_leaf_valid t c.p
+  unfold step at h
+  generalize hd : descend t c.p = d at h hv
+  obtain ⟨l, q⟩ := d
+  simp only at hv
+  cases l with
+  | inc x =>
+    dsimp only at h
+    simp only [Option.map_eq_some_iff] at h
+    obtain ⟨p', hp', he⟩ := h; cases he; exact brk_valid hv hp'
+  | dnz x =>
+    dsimp only at h
+    split_ifs at h
+    · simp only [Option.map_eq_some_iff] at h
+      obtain ⟨p', hp', he⟩ := h; cases he; exact brk_valid hv hp'
+    · simp only [Option.map_eq_some_iff] at h
+      obtain ⟨p', hp', he⟩ := h; cases he; exact brk_valid hv hp'
+  | brk k =>
+    dsimp only at h
+    simp only [Option.map_eq_some_iff] at h
+    obtain ⟨p', hp', he⟩ := h; cases he; exact brk_valid hv hp'
+  | cont k => dsimp only at h; simp only [Option.some.injEq] at h; cases h; exact cont_valid hv k
+  | beep =>
+    dsimp only at h
+    simp only [Option.map_eq_some_iff] at h
+    obtain ⟨p', hp', he⟩ := h; cases he; exact brk_valid hv hp'
+  | halt => simp at h
+  | exit _ => simp at h
+
+theorem Reach.valid {t : T} {c c' : Cfg} (h : Reach t c c') (hv : Valid t c.p) : Valid t c'.p := by
+  induction h with
+  | refl => exact hv
+  | tail hs _ ih => exact ih (step_valid hs)
+
 end IPT
 end BBB
