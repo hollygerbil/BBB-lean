@@ -785,5 +785,73 @@ theorem reach_dnzS (I : List Bool) (g : ℕ) (hg : 1 ≤ g) (w : ℕ) (A : List 
   · rw [hlen]; simp [hX0]; ring
   · rw [hB]; simp [List.replicate_succ']
 
+/-! ## The instruction pointer: break and continue -/
+
+/-- `BRK k` on the path `p` (head on its last bit, marker at cell `0`) realises `IPT.brk`:
+it ends in `W 0` one cell left of the last bit of the new path, cleared bits become `0`. -/
+theorem reach_brk (Rest : List Bool) :
+    ∀ (p : List Bool) (k : ℕ) (p' : List Bool), IPT.brk k p = some p' →
+      ∃ n, Reach (mach P) (.BRK k) (tapeL (true :: (p ++ Rest))) p.length n (.W 0)
+        (tapeL (true :: (p' ++ (List.replicate (p.length - p'.length) false ++ Rest))))
+        (p'.length - 1) := by
+  intro p
+  induction p using List.reverseRecOn generalizing Rest with
+  | nil => intro k p' h; simp [IPT.brk, IPT.brkR] at h
+  | append_singleton p0 b ih =>
+    intro k p' h
+    have hb : tapeL (true :: (p0 ++ [b] ++ Rest)) ((p0 ++ [b]).length : ℤ) = b := by
+      have := tapeL_at (true :: p0) Rest b
+      simp only [List.cons_append, List.append_assoc, List.singleton_append] at this ⊢
+      convert this using 2 <;> simp
+    cases b with
+    | true =>
+      rw [IPT.brk_true] at h
+      have r1 := step_at (A := mach P) (q := .BRK k) (q' := .BRK k) (w := false) (d := false) hb (by simp [mach, δ, brkT])
+      rw [moveHead_false] at r1
+      have eu : Function.update (tapeL (true :: (p0 ++ [true] ++ Rest)))
+          ((p0 ++ [true]).length : ℤ) false = tapeL (true :: (p0 ++ (false :: Rest))) := by
+        have := tapeL_update_mid (true :: p0) Rest true false
+        simp only [List.cons_append, List.append_assoc, List.singleton_append] at this ⊢
+        convert this using 2 <;> simp
+      rw [eu] at r1
+      obtain ⟨n, hn⟩ := ih (false :: Rest) k p' h
+      have hl : p'.length ≤ p0.length := by
+        obtain ⟨j, hj⟩ := IPT.brk_length k p0 p' h; omega
+      refine ⟨_, Reach.cast (r1.trans' hn rfl (by simp)) ?_ rfl⟩
+      congr 1; simp only [List.cons_append, List.append_assoc, List.length_append,
+        List.length_singleton]
+      rw [show p0.length + 1 - p'.length = (p0.length - p'.length) + 1 by omega,
+        List.replicate_succ']; simp
+    | false =>
+      cases k with
+      | zero =>
+        rw [IPT.brk_false0, Option.some.injEq] at h
+        subst h
+        have r1 := step_at (A := mach P) (q := .BRK 0) (q' := .W 0) (w := true) (d := false) hb (by simp [mach, δ, brkT])
+        rw [moveHead_false] at r1
+        have eu : Function.update (tapeL (true :: (p0 ++ [false] ++ Rest)))
+            ((p0 ++ [false]).length : ℤ) true = tapeL (true :: (p0 ++ [true] ++ Rest)) := by
+          have := tapeL_update_mid (true :: p0) Rest false true
+          simp only [List.cons_append, List.append_assoc, List.singleton_append] at this ⊢
+          convert this using 2 <;> simp
+        rw [eu] at r1
+        exact ⟨1, Reach.cast r1 (by simp) (by simp)⟩
+      | succ k =>
+        rw [IPT.brk_false] at h
+        have r1 := step_at (A := mach P) (q := .BRK (k + 1)) (q' := .BRK k) (w := false) (d := false) hb (by simp [mach, δ, brkT])
+        rw [moveHead_false] at r1
+        have eu : Function.update (tapeL (true :: (p0 ++ [false] ++ Rest)))
+            ((p0 ++ [false]).length : ℤ) false = tapeL (true :: (p0 ++ (false :: Rest))) := by
+          rw [upd_same hb]; simp
+        rw [eu] at r1
+        obtain ⟨n, hn⟩ := ih (false :: Rest) k p' h
+        have hl : p'.length ≤ p0.length := by
+          obtain ⟨j, hj⟩ := IPT.brk_length k p0 p' h; omega
+        refine ⟨_, Reach.cast (r1.trans' hn rfl (by simp)) ?_ rfl⟩
+        congr 1; simp only [List.cons_append, List.append_assoc, List.length_append,
+          List.length_singleton]
+        rw [show p0.length + 1 - p'.length = (p0.length - p'.length) + 1 by omega,
+          List.replicate_succ']; simp
+
 end IPTM
 end BBB

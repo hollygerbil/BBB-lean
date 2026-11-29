@@ -111,6 +111,22 @@ theorem brk_false0 (q : List Bool) : brk 0 (q ++ [false]) = some (q ++ [true]) :
 theorem brk_false (k : ℕ) (q : List Bool) : brk (k + 1) (q ++ [false]) = brk k q := by
   simp [brk, brkR]
 
+/-- `brk` only shortens the path (and ends it with a `1`). -/
+theorem brk_length : ∀ (k : ℕ) (p p' : List Bool), brk k p = some p' →
+    ∃ j, p.length = p'.length + j := by
+  intro k p
+  induction p using List.reverseRecOn generalizing k with
+  | nil => intro p' h; simp [brk, brkR] at h
+  | append_singleton p0 b ih =>
+    intro p' h
+    cases b with
+    | true =>
+      rw [brk_true] at h; obtain ⟨j, hj⟩ := ih k p' h; exact ⟨j + 1, by simp; omega⟩
+    | false =>
+      cases k with
+      | zero => rw [brk_false0, Option.some.injEq] at h; subst h; exact ⟨0, by simp⟩
+      | succ k => rw [brk_false] at h; obtain ⟨j, hj⟩ := ih k p' h; exact ⟨j + 1, by simp; omega⟩
+
 theorem cont_false (k : ℕ) (q : List Bool) : cont (k + 1) (q ++ [false]) = cont (k + 1) q := by
   simp [cont, contR]
 
