@@ -1928,5 +1928,76 @@ theorem exit_run {t : IPT.T} (hden : Den P (.node P.root) t) {q : List Bool} {e 
   rw [moveHead_false, show (1 : ℤ) + q.length - 1 = q.length by ring] at h
   exact ⟨_, h⟩
 
+/-! ## The writer -/
+
+/-- Writes `M` (from its first cell, the marker, to its last) right to left, starting on the
+cell of `M`'s last element, and stops one cell right of the first element. -/
+def writeR (M : List Bool) (hM : 0 < M.length) : Frag (Fin M.length) Unit where
+  δ i _ :=
+    if h : i.val + 1 < M.length then (M[M.length - 1 - i.val], false, .inl ⟨i.val + 1, h⟩)
+    else (M[M.length - 1 - i.val], true, .inr ())
+  start := ⟨0, hM⟩
+
+theorem writeR_runs (M : List Bool) (hM : 0 < M.length) :
+    (writeR M hM).Runs (writeR M hM).start (fun _ => false) 0 M.length ()
+      (shiftT (-((M.length : ℤ) - 1)) (tapeL M)) (-((M.length : ℤ) - 1) + 1) := by
+  -- the tape after `i` writes: the last `i` cells of `M`, ending at cell `0`
+  let Ti : ℕ → ℤ → Bool := fun i x =>
+    if -(i : ℤ) < x ∧ x ≤ 0 then M.getD (M.length - 1 - (-x).toNat) false else false
+  have hstep : ∀ i (hi : i < M.length), (writeR M hM).step^[i]
+      ⟨.inl (writeR M hM).start, fun _ => false, 0⟩ = ⟨.inl ⟨i, hi⟩, Ti i, -(i : ℤ)⟩ := by
+    intro i
+    induction i with
+    | zero =>
+      intro hi
+      simp only [Function.iterate_zero, id, FCfg.mk.injEq]
+      refine ⟨rfl, ?_, by simp⟩
+      funext x; simp only [Ti]; rw [if_neg (by omega)]
+    | succ i ih =>
+      intro hi
+      rw [Function.iterate_succ_apply', ih (by omega)]
+      have hδ : (writeR M hM).δ ⟨i, by omega⟩ (Ti i (-(i : ℤ))) =
+          (M[M.length - 1 - i], false, .inl ⟨i + 1, hi⟩) := by
+        simp only [writeR, dite_eq_left_iff]; rw [dif_pos hi]
+      simp only [Frag.step, hδ, FCfg.mk.injEq]
+      refine ⟨trivial, ?_, by simp [moveHead]; ring⟩
+      funext x
+      simp only [Function.update_apply, Ti]
+      by_cases hx : x = -(i : ℤ)
+      · subst hx
+        rw [if_pos rfl, if_pos (by omega)]
+        simp [List.getD_eq_getElem?_getD, show M.length - 1 - i < M.length by omega]
+      · rw [if_neg hx]
+        by_cases h1 : -(i : ℤ) < x ∧ x ≤ 0
+        · rw [if_pos h1, if_pos (by omega)]
+        · rw [if_neg h1, if_neg (by omega)]
+  refine ⟨?_, fun j hj => ?_⟩
+  · obtain ⟨m, hm⟩ : ∃ m, M.length = m + 1 := ⟨M.length - 1, by omega⟩
+    have hδ : (writeR M hM).δ ⟨m, by omega⟩ (Ti m (-(m : ℤ))) = (M[M.length - 1 - m], true, .inr ()) := by
+      simp only [writeR]; rw [dif_neg (by omega)]
+    have e := congrArg (fun n => (writeR M hM).step^[n]
+      ⟨.inl (writeR M hM).start, fun _ => false, 0⟩) hm
+    rw [e, Function.iterate_succ_apply', hstep m (by omega)]
+    simp only [Frag.step, hδ, FCfg.mk.injEq]
+    refine ⟨trivial, ?_, by simp [moveHead]; omega⟩
+    funext x
+    simp only [Function.update_apply, shiftT, tapeL, Ti]
+    by_cases hx : x = -(m : ℤ)
+    · subst hx
+      rw [if_pos rfl, if_pos (by omega)]
+      simp only [List.getD_eq_getElem?_getD]
+      rw [show (-(m : ℤ) - -((M.length : ℤ) - 1)).toNat = M.length - 1 - m by omega]
+      simp [show M.length - 1 - m < M.length by omega]
+    · rw [if_neg hx]
+      by_cases h1 : -(m : ℤ) < x ∧ x ≤ 0
+      · rw [if_pos h1, if_pos (by omega)]
+        congr 1; omega
+      · rw [if_neg h1]
+        split_ifs with h2
+        · simp only [List.getD_eq_getElem?_getD]
+          rw [List.getElem?_eq_none (by omega)]; rfl
+        · rfl
+  · rw [hstep j hj]; rfl
+
 end IPTM
 end BBB
