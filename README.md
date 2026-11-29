@@ -66,7 +66,7 @@ constant. The specialised beeper above is the "collapsed" form of that construct
 this one function.
 
 B has `n + c` states for input n: n states write n ones; the c states are fixed. B first
-sets `N := n + K` (K = 4312 = 22·14² here), so B has N states as long as c ≤ K (smaller machines
+sets `N := n + K` (K = 539 = 11·7² here), so B has N states as long as c ≤ K (smaller machines
 are padded with unreachable states, which changes nothing). Hence the theorem for every
 N ≥ K.
 

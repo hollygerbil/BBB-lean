@@ -180,3 +180,24 @@ the real constants (3, 14, 2) and gaps 11 to 29 agrees.
 Next levers: the DAG (program-level: fewer and shared operations), the 27 writer blocks
 (a bootstrap loop creating empty registers, as Wade's 6-state boot), fewer registers
 (each costs 4 states: 2 chain + 2 writer).
+
+## 9. Proved (2026-11-30): N0 = 539
+
+Files: `BBB/IPT.lean` (abstract machine, compiler, validity), `BBB/IPTM.lean` (Turing machine,
+tape-level lemmas, `sim_reach`, writer, restriction), `BBB/IPSmall.lean` (concrete machine,
+kernel checks, rounds, final theorem `BBB_gt_iterBB_539`).
+
+| part | states |
+|---|---|
+| machine states (276 DAG nodes, 52 chain, 29 framework, BRK 0/1, CONT 1, W 0..4, SEEK) | 366 |
+| writer (marker, path bit, gap 89, dummy block, 26 register blocks) | n + a + b + e + 145 |
+| beep and back states of `topM` | 2 |
+
+K = 11 * 7^2 = 539, overhead 533. The proof uses a static gap (89 = depth 61 + 26 registers
++ 3 - 1), which is the difference from the prototype's 448: there the gap starts at 11 and
+grows with every `dnz` before deep nodes are reached. Making that argument formal is the
+next step.
+
+Differences from prototype 2: rounds end at `exit` leaves (Frag exits for `Rounds.topM`,
+which adds 2 states), the body restarts at `CONT 1`, and the beep state of the prototype is
+replaced by `topM`'s beep state.

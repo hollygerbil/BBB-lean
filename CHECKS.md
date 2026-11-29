@@ -1,7 +1,7 @@
 # Independent checks
 
 All run with the toolchain `leanprover/lean4:v4.36.0` (the checkers ship with it).
-Date: 2026-11-29, commit after `e69665b`.
+Date: 2026-11-30, after commit `8b441ca` (N₀ = 539). (First run: 2026-11-29, N₀ = 4608.)
 
 ## 1. Lean build
 
@@ -30,7 +30,7 @@ files, independently of the elaborator. Result: exit code 0, no errors (16 s).
 Export the main theorem and everything it depends on, then check it with a different kernel:
 
 ```
-lake env <toolchain>/bin/leanexport BBB.Coq -- BBB.Coq.main > main.export   # 62 MB, 84 s
+lake env <toolchain>/bin/leanexport BBB.Coq -- BBB.Coq.main > main.export   # 71 MB, 8 s
 <toolchain>/bin/nanoda_bin config.json
 ```
 with `config.json`:
@@ -48,16 +48,17 @@ with `config.json`:
 }
 ```
 Only the three standard axioms are permitted; any declaration using another axiom would fail.
+(On Windows, give `export_file_path` relative to the directory where `nanoda_bin` runs.)
 Result:
 ```
 def BBB.Coq.MainStatement : Prop :=
-  forall (N : Nat) (hN : LE.le (OfNat.ofNat 4608) N) (bb : Nat → Nat),
+  forall (N : Nat) (hN : LE.le (OfNat.ofNat 539) N) (bb : Nat → Nat),
   (forall (k : Nat) (hk : LT.lt (OfNat.ofNat 0) k), BBB.Coq.BB_is _ (bb k)) → (forall (B : Nat),
   BBB.Coq.BBB_is _ B → LT.lt (Nat.iterate bb (bb N) N) B)
 
 theorem BBB.Coq.main : BBB.Coq.MainStatement := _
 
-Checked 10177 declarations with no errors
+Checked 10936 declarations with no errors
 ```
 
 ## What these checks do not cover
