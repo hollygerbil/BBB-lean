@@ -97,7 +97,7 @@ theorem sem_half {u h b : ℕ} (huh : u ≠ h) (hub : u ≠ b) (hhb : h ≠ b) (
     sem_rep_eq (fun n (p : ℕ × ℕ) => update (update (update r u n) h p.1) b p.2) hstepF
       (fun n a => by simp [update_of_ne huh, update_of_ne hub]) (fun n p => by
         simp only [sem_ifz, sem_inc, sem_seq, sem_dec, hstepF]
-        by_cases hp : p.2 = 0 <;> simp only [hp, if_true, if_false] <;> regs) (r u) (0, 0),
+        by_cases hp : p.2 = 0 <;> simp only [hp, ite_true, ite_false] <;> regs) (r u) (0, 0),
     hstepF_iter]
   regs
 
@@ -114,10 +114,10 @@ theorem dmF_iter {B : ℕ} (hB : 0 < B) : ∀ n, (dmF B)^[n] (0, B) = (n / B, B 
     rcases Nat.lt_or_ge (n % B + 1) B with h | h
     · obtain ⟨h1, h2⟩ := (Nat.div_mod_unique hB (a := n + 1) (d := n / B) (c := n % B + 1)).mpr
         ⟨by omega, h⟩
-      rw [if_neg (by omega), h1, h2]; ext <;> simp <;> omega
+      rw [ite_eq_right (by omega), h1, h2]; ext <;> simp <;> omega
     · obtain ⟨h1, h2⟩ := (Nat.div_mod_unique hB (a := n + 1) (d := n / B + 1) (c := 0)).mpr
         ⟨by rw [Nat.mul_add]; omega, hB⟩
-      rw [if_pos (by omega), h1, h2]; ext <;> simp
+      rw [ite_eq_left (by omega), h1, h2]; ext <;> simp
 
 /-- `skip` (using register `z`). -/
 def skip (z : ℕ) : Stmt := .seq (.inc z) (.dec z)
@@ -146,9 +146,9 @@ theorem sem_divmod {u B q e rm t z : ℕ} (h : [u, B, q, e, rm, t].Nodup) (r : R
     (fun n p => by
       simp only [sem_seq, sem_dec, sem_ifz, sem_inc, sem_skip, dmF]
       by_cases hp : p.2 - 1 = 0
-      · simp only [update_apply, if_pos rfl, if_true, hp, if_neg (Ne.symm hqe)]
+      · simp only [update_apply, ite_eq_left rfl, ite_true, hp, ite_eq_right (Ne.symm hqe)]
         rw [sem_mov (Ne.symm hBe)]; regs
-      · simp only [update_apply, if_pos rfl, hp, if_false]; regs)
+      · simp only [update_apply, ite_eq_left rfl, hp, ite_false]; regs)
     (r u) (0, r B)
   show sem (.seq (.rep u _) _) (sem (mov e B) r) = _
   rw [sem_seq, e1, hloop, dmF_iter hB]

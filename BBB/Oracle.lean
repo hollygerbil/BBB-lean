@@ -232,7 +232,7 @@ theorem approxOf_stable (k t : ℕ) (ht : bb rts hne k ≤ t) :
   have hmem : (rts k).max' (hne k) ∈ (rts k).filter (· ≤ t) :=
     Finset.mem_filter.mpr ⟨Finset.max'_mem _ _, ht⟩
   unfold approxOf
-  rw [dite_cond_eq_true (eq_true ⟨_, hmem⟩)]
+  rw [dite_eq_left_of_eq_true (eq_true ⟨_, hmem⟩)]
   congr 1
   apply le_antisymm
   · exact Finset.max'_subset _ (Finset.filter_subset _ _)

@@ -254,8 +254,8 @@ theorem foldR_bex {P : ℕ → ℕ → Prop} [∀ n, DecidablePred (P n)] (n : �
   | j + 1 => by
     simp only [foldR, foldR_bex n j]
     by_cases h : P n j
-    · simp only [h, if_true]; rw [if_pos ⟨j, by omega, h⟩]
-    · simp only [h, if_false]
+    · simp only [h, ite_true]; rw [ite_eq_left ⟨j, by omega, h⟩]
+    · simp only [h, ite_false]
       congr 1
       apply propext
       constructor

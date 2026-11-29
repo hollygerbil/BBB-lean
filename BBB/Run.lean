@@ -110,12 +110,12 @@ def itStepB (t : ℕ) (x : IS) : IS :=
 theorem itStepB_eq (t : ℕ) (x : IS) : S.itStepB t x = S.itStep (approxN t) x := by
   unfold itStepB itStep
   by_cases h0 : x.2.2.2 = 0
-  · simp only [h0, beq_self_eq_true, Bool.not_true, cond_false, ne_eq, not_true_eq_false, if_false]
+  · simp only [h0, beq_self_eq_true, Bool.not_true, Bool.cond_false, ne_eq, not_true_eq_false, ite_false]
     by_cases hk : S.kind x.1 = 0
     · simp [hk]
     · by_cases hk1 : S.kind x.1 = 1
       · simp [hk1]
-      · simp only [hk, hk1, beq_iff_eq, if_false, Bool.false_eq_true, cond_false,
+      · simp only [hk, hk1, beq_iff_eq, ite_false, Bool.false_eq_true, Bool.cond_false,
           show (S.kind x.1 == 0) = false by simpa using hk,
           show (S.kind x.1 == 1) = false by simpa using hk1]
         cases approxN t (S.qk x.1) <;> rfl

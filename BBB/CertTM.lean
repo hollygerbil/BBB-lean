@@ -52,11 +52,11 @@ theorem encN_step (k m : ℕ) (c : NZ) : encN (nstep k m c) = nstepN (Nat.pair k
   simp only [encN, nstep, nstepN, Nat.unpair_pair]
   by_cases hq : q = 0
   · simp [hq, encN]
-  · simp only [hq, if_false]
+  · simp only [hq, ite_false]
     set d := digit k m (2 * (q - 1) + a.toNat)
     by_cases hm : d / 2 % 2 = 1
-    · simp only [hm, beq_self_eq_true, if_true, bin, toNat_beq, bin_mod, bin_div]
-    · simp only [hm, beq_iff_eq, if_false, bin, toNat_beq, bin_mod, bin_div]
+    · simp only [hm, beq_self_eq_true, ite_true, bin, toNat_beq, bin_mod, bin_div]
+    · simp only [hm, beq_iff_eq, ite_false, bin, toNat_beq, bin_mod, bin_div]
 
 def nzInitN (k : ℕ) : ℕ := Nat.pair (if 0 < k then 1 else 0) 0
 
@@ -121,8 +121,8 @@ def haltCC : Pred fun x => haltC x.unpair.1.unpair.1 x.unpair.1.unpair.2 x.unpai
     have := haltC_eq x.unpair.1.unpair.1 x.unpair.1.unpair.2 x.unpair.2
     simp only [Nat.pair_unpair] at this
     by_cases h : haltC x.unpair.1.unpair.1 x.unpair.1.unpair.2 x.unpair.2 = true
-    · rw [if_pos h, if_pos (this.mp h)]
-    · rw [if_neg h, if_neg (mt this.mpr h)]
+    · rw [ite_eq_left h, ite_eq_left (this.mp h)]
+    · rw [ite_eq_right h, ite_eq_right (mt this.mpr h)]
 
 /-- Simulation step that also remembers whether the previous configuration was halted. -/
 def step2 (P w : ℕ) : ℕ := Nat.pair (nstepN P w.unpair.1) (if w.unpair.1.unpair.1 = 0 then 1 else 0)
@@ -192,7 +192,7 @@ theorem approxN_foldR (t k : ℕ) : ∀ j,
     simp only [List.foldl_cons, List.foldl_nil, foldR, Nat.unpair_pair]
     by_cases h : obsP k j = true
     · simp [h]
-    · simp only [h, Bool.false_eq_true, if_false]
+    · simp only [h, Bool.false_eq_true, ite_false]
 
 theorem optN_approxN (t k : ℕ) :
     optN (approxN t k) = foldR (fun x s acc => if obsP x.unpair.2 s = true then s + 1 else acc)

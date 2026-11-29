@@ -35,13 +35,13 @@ theorem haltsBy_mono {M : TM n} {t t' : ℕ} (h : M.HaltsBy t) (ht : t ≤ t') :
   | step _ ih => exact haltsBy_succ ih
 
 theorem rt_haltsBy {M : TM n} (h : M.Halts) : M.HaltsBy M.rt := by
-  unfold TM.rt; rw [dite_cond_eq_true (eq_true h)]; exact @Nat.find_spec _ (fun _ => Classical.propDecidable _) h
+  unfold TM.rt; rw [dite_eq_left_of_eq_true (eq_true h)]; exact @Nat.find_spec _ (fun _ => Classical.propDecidable _) h
 
 /-- For a halting machine, being halted at `t` means `rt ≤ t`. -/
 theorem haltsBy_iff {M : TM n} (h : M.Halts) (t : ℕ) : M.HaltsBy t ↔ M.rt ≤ t := by
   constructor
   · intro ht
-    unfold TM.rt; rw [dite_cond_eq_true (eq_true h)]; exact @Nat.find_min' _ (fun _ => Classical.propDecidable _) h _ ht
+    unfold TM.rt; rw [dite_eq_left_of_eq_true (eq_true h)]; exact @Nat.find_min' _ (fun _ => Classical.propDecidable _) h _ ht
   · intro ht; exact haltsBy_mono (rt_haltsBy h) ht
 
 /-- `s` is the first halting time of `M`. -/

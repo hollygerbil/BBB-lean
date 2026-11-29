@@ -70,7 +70,7 @@ theorem writer_fill (n : ℕ) : ∀ (d j : ℕ) (hj : j < n), j + d + 1 = n →
   | 0, j, hj, hd => by
     have hδ : (writer n).δ (.inl ⟨j, hj⟩) (ones j j) = (true, true, .inl (.inr false)) := by
       show (true, true, if h : j + 1 < n then _ else _) = _
-      rw [dif_neg (by omega)]
+      rw [dite_eq_right (by omega)]
     obtain ⟨K, hK⟩ := writer_ret n
     refine ⟨K + 1, Runs.cons hδ ?_⟩
     rw [ones_succ, show j + 1 = n by omega]
@@ -81,7 +81,7 @@ theorem writer_fill (n : ℕ) : ∀ (d j : ℕ) (hj : j < n), j + d + 1 = n →
     have hδ : (writer n).δ (.inl ⟨j, hj⟩) (ones j j) =
         (true, true, .inl (.inl ⟨j + 1, by omega⟩)) := by
       show (true, true, if h : j + 1 < n then _ else _) = _
-      rw [dif_pos (by omega)]
+      rw [dite_eq_left (by omega)]
     refine ⟨K + 1, Runs.cons hδ ?_⟩
     rw [ones_succ]
     simpa [moveHead] using hK

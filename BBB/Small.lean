@@ -131,11 +131,11 @@ theorem G_lt_BBB (a b e : ℕ) (hK : cB a b e ≤ a * b ^ e) (hpos : 0 < a * b ^
       funext i
       by_cases hi : i = 0
       · subst hi
-        simp only [if_true, update_self]
+        simp only [ite_true, update_self]
         rw [Nat.sub_add_cancel (by unfold Rr; omega), ← sum_raw Rr n,
           ← Fin.sum_univ_eq_sum_range (fun j => rawN j) Rr]
         apply Finset.sum_congr rfl; intro j _; simp [rawN, j.isLt]
-      · simp only [hi, if_false, update_of_ne hi]
+      · simp only [hi, ite_false, update_of_ne hi]
         split_ifs with h
         · rfl
         · simp [rawN, show ¬ i < Rr by omega]
@@ -158,7 +158,7 @@ theorem G_lt_BBB (a b e : ℕ) (hK : cB a b e ≤ a * b ^ e) (hpos : 0 < a * b ^
       by_cases hz : z = fidx Rr rf
       · subst hz; simp only [hf_val]; split_ifs <;> simp_all
       · have : z.val ≠ rf := fun h => hz (Fin.ext (by rw [h, hf_val]))
-        simp only [hz, this, if_false, pv]
+        simp only [hz, this, ite_false, pv]
     · clear hP hc
       simp only [restrict, hf_val, update_self]
       rcases j with _ | j

@@ -42,10 +42,10 @@ theorem encS_step (k m : ℕ) (c : NZ) (cnt : ℕ) :
   simp only [encS, sstep, nstep]
   by_cases hq : q = 0
   · simp [hq]
-  · simp only [hq, if_false]
+  · simp only [hq, ite_false]
     by_cases hm : digit k m (2 * (q - 1) + a.toNat) / 2 % 2 = 1
-    · simp only [hm, beq_self_eq_true, if_true, bin, toNat_beq, bin_mod, bin_div]
-    · simp only [hm, beq_iff_eq, if_false, bin, toNat_beq, bin_mod, bin_div]
+    · simp only [hm, beq_self_eq_true, ite_true, bin, toNat_beq, bin_mod, bin_div]
+    · simp only [hm, beq_iff_eq, ite_false, bin, toNat_beq, bin_mod, bin_div]
 
 def sinit (k : ℕ) : SS := ⟨if 0 < k then 1 else 0, 0, 0, 0, 0⟩
 
@@ -125,7 +125,7 @@ theorem gh_eq {t k : ℕ} (ht : BB k ≤ t) : gh t k = BB k := by
     have hH : M.Halts := by classical exact (Finset.mem_filter.mp hM).2
     have hm := (le_foldl_max (fun m => val k m t) (List.range (Bk k ^ (2 * k))) 0).2
       (codeOfTM M) (List.mem_range.mpr (codeOfTM_lt M))
-    rw [val_eq, tmOfCode_codeOfTM, if_pos ((haltsBy_iff hH t).mpr (hmax ▸ ht))] at hm
+    rw [val_eq, tmOfCode_codeOfTM, ite_eq_left ((haltsBy_iff hH t).mpr (hmax ▸ ht))] at hm
     rw [← hmax]; exact hm
 
 /-! ## The chain -/
@@ -153,7 +153,7 @@ theorem cstep_run (t N : ℕ) (h0 : gh t N ≠ 0) : ∀ j, j ≤ gh t N →
   | 0, _ => by simp [cstep, h0, Nat.pos_of_ne_zero h0]
   | j + 1, hj => by
     rw [Function.iterate_succ_apply', cstep_run t N h0 j (by omega)]
-    simp only [cstep, show j < gh t N from by omega, if_true, one_ne_zero, if_false, ne_eq,
+    simp only [cstep, show j < gh t N from by omega, ite_true, one_ne_zero, ite_false, ne_eq,
       not_true_eq_false]
     rw [Function.iterate_succ_apply']
     congr 1 <;> (try split_ifs) <;> omega
@@ -192,7 +192,7 @@ theorem V_eventually {N : ℕ} (hN : 0 < N) : ∃ T, ∀ t ≥ T, V t N = G N :=
     | succ j ih =>
       rw [Function.iterate_succ_apply', Function.iterate_succ_apply', ih (by omega),
         gh_eq (hb j (by omega))]
-  rw [V_eq, h1, if_neg (by have := one_le_BB' hN; omega), hit _ le_rfl]; rfl
+  rw [V_eq, h1, ite_eq_right (by have := one_le_BB' hN; omega), hit _ le_rfl]; rfl
 
 /-! ## Beep bits -/
 

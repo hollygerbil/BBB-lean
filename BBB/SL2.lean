@@ -218,11 +218,11 @@ theorem comp_eval {S : ℕ} : ∀ (s : St) (d : ℕ) (r : Regs), s.Ok S → Clea
     refine .seq e1 ?_
     simp only [sem]
     by_cases h0 : r x = 0
-    · rw [if_pos h0]
+    · rw [ite_eq_left h0]
       have er : update r (S + 1) (r x) = r := by rw [h0, ← hf]; exact update_eq_self _ _
       rw [er]
       exact ite_neg' (by omega) hf hg (comp_eval s d r hs hc) (by rw [sem_hi hs r (by omega)]; exact hg)
-    · rw [if_neg h0]
+    · rw [ite_eq_right h0]
       have er : update (update r (S + 1) (r x)) (S + 1) 0 = r := by
         rw [update_idem, ← hf]; exact update_eq_self _ _
       refine ite_pos' (by omega) (by simp [h0]) (by rw [update_of_ne (by omega)]; exact hg) ?_
@@ -233,9 +233,9 @@ theorem comp_eval {S : ℕ} : ∀ (s : St) (d : ℕ) (r : Regs), s.Ok S → Clea
     have hg : r (S + 2) = 0 := hc _ (by omega)
     simp only [sem]
     by_cases h0 : r x = 0
-    · rw [if_pos h0]
+    · rw [ite_eq_left h0]
       exact ite_neg' (by omega) h0 hg (comp_eval s d r hs hc) (by rw [sem_hi hs r (by omega)]; exact hg)
-    · rw [if_neg h0]
+    · rw [ite_eq_right h0]
       have hc2 : Clear S d (update r x 0) := fun z hz => by
         rw [update_of_ne (by omega)]; exact hc z hz
       exact ite_pos' (by omega) h0 hg (comp_eval t d _ ht hc2)

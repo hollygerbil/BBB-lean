@@ -92,7 +92,7 @@ theorem gather_eval (r : Regs) : ∀ k, (gather k).Eval r
     · subst hi; simp
     · by_cases h0 : i = 0
       · subst h0; simp [Finset.sum_range_succ]
-      · simp only [hi, h0, if_false]
+      · simp only [hi, h0, ite_false]
         by_cases hk : i ≤ k
         · simp [hk, show i ≤ k + 1 by omega, Ne.symm h0]
         · simp [hk, show ¬ i ≤ k + 1 by omega, Ne.symm h0]
@@ -199,11 +199,11 @@ theorem BBB_ge_of_codes (S : OracleMachine) (inp : ℕ → S.Cfg) (cInit cRound 
       funext i
       by_cases hi : i = 0
       · subst hi
-        simp only [if_true, base, Function.update_self]
+        simp only [ite_true, base, Function.update_self]
         rw [Nat.sub_add_cancel (by omega), ← sum_raw R n,
           ← Fin.sum_univ_eq_sum_range (fun j => rawN j) R]
         apply Finset.sum_congr rfl; intro j _; simp [rawN, j.isLt]
-      · simp only [hi, if_false, base, Function.update_of_ne hi]
+      · simp only [hi, ite_false, base, Function.update_of_ne hi]
         split_ifs with h
         · rfl
         · simp [rawN, show ¬ i < R by omega]

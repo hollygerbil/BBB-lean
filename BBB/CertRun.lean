@@ -63,12 +63,12 @@ theorem encIS_step (t : ℕ) (x : POM.IS) :
   rcases x with ⟨c, s, acc, st⟩
   simp only [encIS, POM.itStep, stepN, Nat.unpair_pair]
   by_cases h0 : st = 0
-  · simp only [h0, ne_eq, not_true_eq_false, if_false]
+  · simp only [h0, ne_eq, not_true_eq_false, ite_false]
     by_cases hk : S.kind c = 0
     · simp [hk, encIS]
     · by_cases hk1 : S.kind c = 1
       · simp [hk1, encIS]
-      · simp only [hk, hk1, if_false]
+      · simp only [hk, hk1, ite_false]
         cases ha : approxN t (S.qk c) with
         | none => simp [optN, encIS]
         | some a => simp [optN, encIS, encL]

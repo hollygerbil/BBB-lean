@@ -122,7 +122,7 @@ theorem tapeOf_inc (regs : Fin R → ℕ) (i : Fin R) :
   · subst hp; simp [offOf_block, block_ediv]; positivity
   · rw [Function.update_of_ne hp]
     by_cases ho : offOf R p = i
-    · rw [if_pos ho]
+    · rw [ite_eq_left ho]
       have hd := decomp (R := R) p
       rw [ho] at hd
       have hne : p / R ≠ (regs i : ℤ) := fun h => hp (by rw [hd, h])
@@ -132,7 +132,7 @@ theorem tapeOf_inc (regs : Fin R → ℕ) (i : Fin R) :
         simp only [h0, decide_true, Bool.true_and, decide_eq_decide]
         omega
       · simp [h0]
-    · rw [if_neg ho]
+    · rw [ite_eq_right ho]
 
 /-- Decrementing a positive register `i` clears one cell. -/
 theorem tapeOf_dec (regs : Fin R → ℕ) (i : Fin R) (hpos : 0 < regs i) :
@@ -144,7 +144,7 @@ theorem tapeOf_dec (regs : Fin R → ℕ) (i : Fin R) (hpos : 0 < regs i) :
   · subst hp; simp [offOf_block, block_ediv]
   · rw [Function.update_of_ne hp]
     by_cases ho : offOf R p = i
-    · rw [if_pos ho]
+    · rw [ite_eq_left ho]
       have hd := decomp (R := R) p
       rw [ho] at hd
       have hne : p / R ≠ ((regs i - 1 : ℕ) : ℤ) := fun h => hp (by rw [hd, h])
@@ -154,7 +154,7 @@ theorem tapeOf_dec (regs : Fin R → ℕ) (i : Fin R) (hpos : 0 < regs i) :
         simp only [h0, decide_true, Bool.true_and, decide_eq_decide]
         omega
       · simp [h0]
-    · rw [if_neg ho]
+    · rw [ite_eq_right ho]
 
 /-! ## Basic run lemmas -/
 
@@ -214,14 +214,14 @@ theorem hRule_runs : ∀ (d : ℕ) (p : ℤ) (q : Λ) (t : ℤ → Bool), p = -1
     A.δ q (t p) = hRule home ex (offOf R p) (t p) → A.Runs q t p (d + 1) ex t 0
   | 0, p, q, t, hp, _, hq => by
     have hl : (offOf R p).val + 1 = R := (offOf_eq_last (by omega) (by omega)).mpr (by omega)
-    rw [hRule, if_pos hl] at hq
+    rw [hRule, ite_eq_left hl] at hq
     have := Runs.one hq
     rw [Function.update_eq_self] at this
     simpa [moveHead, hp] using this
   | d + 1, p, q, t, hp, hR, hq => by
     have hl : ¬ (offOf R p).val + 1 = R := fun h => by
       have := (offOf_eq_last hR (by omega)).mp h; omega
-    rw [hRule, if_neg hl] at hq
+    rw [hRule, ite_eq_right hl] at hq
     refine Runs.cons' hq ?_
     show A.Runs (home (nxt (offOf R p))) t (p + 1) (d + 1) ex t 0
     rw [← offOf_succ]
@@ -253,7 +253,7 @@ theorem back_runs (regs : Fin R → ℕ) : ∀ (d : ℕ) (p : ℤ), p = (i : ℤ
     simp only [Nat.cast_zero, add_zero]
     have hneg : (i : ℤ) - R < 0 := by have := i.isLt; omega
     refine home_from_col A home ex hhome i _ _ (tapeOf_neg regs hneg) ?_
-    rw [hback, offOf_left, if_pos ⟨rfl, tapeOf_neg regs hneg⟩]
+    rw [hback, offOf_left, ite_eq_left ⟨rfl, tapeOf_neg regs hneg⟩]
   | d + 1, p, hp, hlt => by
     have hR := R_pos (R := R)
     have hcond : ¬ (offOf R p = i ∧ tapeOf R regs p = false) := by
@@ -272,7 +272,7 @@ theorem back_runs (regs : Fin R → ℕ) : ∀ (d : ℕ) (p : ℤ), p = (i : ℤ
       simp [hb0] at hs
       omega
     obtain ⟨K, hK⟩ := back_runs regs d (p - 1) (by push_cast at hp; omega) (by omega)
-    refine ⟨K + 1, Runs.cons' (by rw [hback, if_neg hcond]) ?_⟩
+    refine ⟨K + 1, Runs.cons' (by rw [hback, ite_eq_right hcond]) ?_⟩
     show A.Runs (bk (prv (offOf R p))) _ (p - 1) K ex _ 0
     rw [← offOf_pred]; exact hK
 
@@ -304,7 +304,7 @@ theorem inc_seek_runs (sk : Fin R → Λ)
       (by have := NeZero.pos R; push_cast [Nat.sub_add_cancel (show 1 ≤ regs i * R + R by nlinarith)]
           ring_nf; omega)
       (by simp; nlinarith)
-    refine ⟨K + 1, Runs.cons (by rw [hseek, offOf_block, if_pos ⟨rfl, hs⟩]) ?_⟩
+    refine ⟨K + 1, Runs.cons (by rw [hseek, offOf_block, ite_eq_left ⟨rfl, hs⟩]) ?_⟩
     rw [← tapeOf_inc]
     rw [show prv i = offOf R ((regs i : ℤ) * R + i - 1) by rw [offOf_pred, offOf_block]]
     exact hK
@@ -323,7 +323,7 @@ theorem inc_seek_runs (sk : Fin R → Λ)
       simp [hb0] at hs
       omega
     obtain ⟨K, hK⟩ := inc_seek_runs sk hseek regs d (p + 1) (by push_cast at hp; omega) (by omega)
-    refine ⟨K + 1, Runs.cons' (by rw [hseek, if_neg hcond]) ?_⟩
+    refine ⟨K + 1, Runs.cons' (by rw [hseek, ite_eq_right hcond]) ?_⟩
     show A.Runs (sk (nxt (offOf R p))) _ (p + 1) K ex _ 0
     rw [← offOf_succ]; exact hK
 
@@ -345,7 +345,7 @@ theorem dec_back1_runs (b1 : Fin R → Λ)
       have hneg : p < 0 := by have := i.isLt; omega
       subst hp'
       refine home_from_col A home ex hhome i _ _ (tapeOf_neg regs hneg) ?_
-      rw [hb1, ho, if_pos rfl, tapeOf_neg regs hneg]; rfl
+      rw [hb1, ho, ite_eq_left rfl, tapeOf_neg regs hneg]; rfl
     · have hs : tapeOf R regs p = true := by
         rw [hpb, tapeOf_block]; simp; omega
       have hpc : p = ((regs i - 1 : ℕ) : ℤ) * R + i := by
@@ -354,7 +354,7 @@ theorem dec_back1_runs (b1 : Fin R → Λ)
         (Function.update regs i (regs i - 1)) (regs i * R - 1) (p - 1)
         (by rw [hpb]; push_cast [Nat.cast_sub (show 1 ≤ regs i * R by nlinarith)]; ring)
         (by simp; rw [hpb]; push_cast [Nat.cast_sub (show 1 ≤ regs i by omega)]; ring_nf; omega)
-      refine ⟨K + 1, Runs.cons (by rw [hb1, ho, if_pos rfl, hs]; rfl) ?_⟩
+      refine ⟨K + 1, Runs.cons (by rw [hb1, ho, ite_eq_left rfl, hs]; rfl) ?_⟩
       rw [hpc, ← tapeOf_dec regs i hpos, ← hpc]
       rw [show prv i = offOf R (p - 1) by rw [offOf_pred, ho]]
       exact hK
@@ -372,7 +372,7 @@ theorem dec_back1_runs (b1 : Fin R → Λ)
       have : R ≤ (p / R - (regs i - 1)) * R := by nlinarith
       omega
     obtain ⟨K, hK⟩ := dec_back1_runs b1 hb1 regs d (p - 1) (by push_cast at hp; omega) (by omega)
-    refine ⟨K + 1, Runs.cons' (by rw [hb1, if_neg ho]) ?_⟩
+    refine ⟨K + 1, Runs.cons' (by rw [hb1, ite_eq_right ho]) ?_⟩
     show A.Runs (b1 (prv (offOf R p))) _ (p - 1) K ex _ 0
     rw [← offOf_pred]; exact hK
 
@@ -395,7 +395,7 @@ theorem dec_seek_runs (sk b1 : Fin R → Λ)
       ((regs i : ℤ) * R + i - 1)
       (by have := NeZero.pos R; push_cast [Nat.cast_sub (show 1 ≤ R by omega)]; ring)
       (by have := NeZero.pos R; omega)
-    refine ⟨K + 1, Runs.cons' (by rw [hseek, offOf_block, if_pos ⟨rfl, hs⟩, hs]) ?_⟩
+    refine ⟨K + 1, Runs.cons' (by rw [hseek, offOf_block, ite_eq_left ⟨rfl, hs⟩, hs]) ?_⟩
     rw [show prv i = offOf R ((regs i : ℤ) * R + i - 1) by rw [offOf_pred, offOf_block]]
     exact hK
   | d + 1, p, hp, h0 => by
@@ -414,7 +414,7 @@ theorem dec_seek_runs (sk b1 : Fin R → Λ)
       omega
     obtain ⟨K, hK⟩ := dec_seek_runs sk b1 hseek hb1 regs d (p + 1)
       (by push_cast at hp; omega) (by omega)
-    refine ⟨K + 1, Runs.cons' (by rw [hseek, if_neg hcond]) ?_⟩
+    refine ⟨K + 1, Runs.cons' (by rw [hseek, ite_eq_right hcond]) ?_⟩
     show A.Runs (sk (nxt (offOf R p))) _ (p + 1) K ex _ 0
     rw [← offOf_succ]; exact hK
 
@@ -435,14 +435,14 @@ theorem test_back_runs (b : Bool) (t : ℤ → Bool) : ∀ (d : ℕ) (p : ℤ), 
   | 0, p, hp, _ => by
     have hl : (offOf R p).val + 1 = R :=
       (offOf_eq_last (by have := NeZero.pos R; omega) (by omega)).mpr (by omega)
-    have := Runs.one (by rw [hbt, if_pos hl] : A.δ (bt b (offOf R p)) (t p) = _)
+    have := Runs.one (by rw [hbt, ite_eq_left hl] : A.δ (bt b (offOf R p)) (t p) = _)
     rw [Function.update_eq_self] at this
     simpa [moveHead, hp] using this
   | d + 1, p, hp, hi => by
     have hiR := i.isLt
     have hl : ¬ (offOf R p).val + 1 = R := by
       have := offOf_small (R := R) (p := p) (by omega) (by omega); omega
-    refine Runs.cons' (by rw [hbt, if_neg hl]) ?_
+    refine Runs.cons' (by rw [hbt, ite_eq_right hl]) ?_
     show A.Runs (bt b (prv (offOf R p))) t (p - 1) (d + 1) (exb b) t 0
     rw [← offOf_pred]
     exact test_back_runs b t d (p - 1) (by push_cast at hp; omega) (by omega)
@@ -458,7 +458,7 @@ theorem test_seek_runs (sk : Fin R → Λ)
     subst hp
     have ho : offOf R (i : ℤ) = i := by
       have := offOf_block (R := R) 0 i; simpa using this
-    refine ⟨(i : ℕ) + 1 + 1, Runs.cons' (by rw [hseek, if_pos ho]) ?_⟩
+    refine ⟨(i : ℕ) + 1 + 1, Runs.cons' (by rw [hseek, ite_eq_left ho]) ?_⟩
     rw [show prv (offOf R (i : ℤ)) = offOf R ((i : ℤ) - 1) by rw [offOf_pred]]
     exact test_back_runs A i exb bt hbt (t i) t i ((i : ℤ) - 1) (by ring) (by omega)
   | d + 1, p, hp, h0 => by
@@ -468,7 +468,7 @@ theorem test_seek_runs (sk : Fin R → Λ)
       have := offOf_small (R := R) (p := p) h0 (by push_cast at hp; omega)
       rw [ho] at this; push_cast at hp; omega
     obtain ⟨K, hK⟩ := test_seek_runs sk hseek t d (p + 1) (by push_cast at hp; omega) (by omega)
-    refine ⟨K + 1, Runs.cons' (by rw [hseek, if_neg ho]) ?_⟩
+    refine ⟨K + 1, Runs.cons' (by rw [hseek, ite_eq_right ho]) ?_⟩
     show A.Runs (sk (nxt (offOf R p))) t (p + 1) K _ t 0
     rw [← offOf_succ]; exact hK
 

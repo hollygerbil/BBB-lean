@@ -213,12 +213,12 @@ theorem comp_eval {S : ℕ} : ∀ (s : Stmt) (d : ℕ) (r : Regs), s.Ok S → Cl
     refine .seq e1 ?_
     simp only [sem]
     by_cases h0 : r x = 0
-    · rw [if_pos h0]
+    · rw [ite_eq_left h0]
       have er : r' = r := by
         simp only [r', h0]; rw [← hf]; exact Function.update_eq_self _ _
       rw [er]
       exact ite_eval_neg (by omega) (nwg s hs) hf hg (comp_eval s (d + 1) r hs hc')
-    · rw [if_neg h0]
+    · rw [ite_eq_right h0]
       have er : Function.update r' (S + 3 * d) 0 = r := by
         simp only [r', Function.update_idem]; rw [← hf]; exact Function.update_eq_self _ _
       refine ite_eval_pos (by omega) (nwf t ht) (nwg t ht) (by simp [r', h0]) ?_ ?_

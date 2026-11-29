@@ -238,14 +238,14 @@ theorem nextA_eval {x y f2 g2 t1 t2 t3 : ℕ}
       (by simp; omega) (by regs_ext) (Eval.inc x (Function.update (Function.update r f2
         (r y - (r x + 1))) f2 0))
     convert this using 1
-    simp only [nextP, hlt, hlt2, if_true]
+    simp only [nextP, hlt, hlt2, ite_true]
     regs_ext
   · have := ite_eval_neg (p := .inc x) (q := .seq (clr x) (addTo y x [])) hf2g2 (nw_A2 (Ne.symm hxg2) (Ne.symm hyg2))
       (by simp; omega) (by regs_ext)
       (.seq (clr_eval x _ _ rfl) (addTo_eval y x [] (by simp [Ne.symm hxy]) _
         (Function.update (Function.update r f2 (r y - (r x + 1))) x 0) rfl))
     convert this using 1
-    simp only [nextP, hlt, hlt2, if_true, if_false]
+    simp only [nextP, hlt, hlt2, ite_true, ite_false]
     regs_ext
 
 theorem nextB_eval {x y f2 g2 t1 t2 : ℕ}
@@ -267,7 +267,7 @@ theorem nextB_eval {x y f2 g2 t1 t2 : ℕ}
       (by simp; omega) (by regs_ext) (Eval.inc y (Function.update (Function.update r f2
         (r x - r y)) f2 0))
     convert this using 1
-    simp only [nextP, hlt, hlt3, if_true, if_false]
+    simp only [nextP, hlt, hlt3, ite_true, ite_false]
     regs_ext
   · have := ite_eval_neg (p := .inc y) (q := .seq (clr y) (.seq (addTo x y []) (.inc y))) hf2g2 (nw_B2 (Ne.symm hxg2) (Ne.symm hyg2))
       (by simp; omega) (by regs_ext)
@@ -275,7 +275,7 @@ theorem nextB_eval {x y f2 g2 t1 t2 : ℕ}
         (Function.update (Function.update r f2 (r x - r y)) y 0) rfl)
         (Eval.inc y _)))
     convert this using 1
-    simp only [nextP, hlt, hlt3, if_false]
+    simp only [nextP, hlt, hlt3, ite_false]
     regs_ext
 
 theorem nw_A {x y f2 g2 t1 t2 t3 z : ℕ}

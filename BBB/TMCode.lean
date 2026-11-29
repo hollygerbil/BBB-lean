@@ -54,7 +54,7 @@ theorem rel_step (M : TM n) {c : Cfg n} {z : ZCfg n} (h : Rel c z) : Rel (M.step
     rw [ha]
     cases hd : (M q a).2.1
     · -- move left
-      simp only [Bool.false_eq_true, if_false]
+      simp only [Bool.false_eq_true, ite_false]
       refine ⟨rfl, ?_, fun i => ?_, fun i => ?_⟩
       · simp only
         rw [Function.update_of_ne (by omega), headD_eq, ← hl 0]; congr 1; ring
@@ -67,7 +67,7 @@ theorem rel_step (M : TM n) {c : Cfg n} {z : ZCfg n} (h : Rel c z) : Rel (M.step
           simp only [List.getD_cons_succ]
           rw [← hr i]; congr 1; push_cast; ring
     · -- move right
-      simp only [if_true]
+      simp only [ite_true]
       refine ⟨rfl, ?_, fun i => ?_, fun i => ?_⟩
       · simp only
         rw [Function.update_of_ne (by omega), headD_eq, ← hr 0]; congr 1; ring
@@ -135,7 +135,7 @@ theorem decT_encT {k : ℕ} (x : Bool × Bool × Option (Fin k)) : decT k (encT 
     | some q =>
       have := q.isLt
       simp only [hj, Option.map_some, Option.getD_some]
-      rw [dif_pos ⟨by omega, by omega⟩]
+      rw [dite_eq_left ⟨by omega, by omega⟩]
       congr 1
 
 def tmOfCode (k m : ℕ) : TM k := fun q s => decT k (digit k m (2 * q.val + s.toNat))
@@ -171,7 +171,7 @@ theorem tmOfCode_codeOfTM {k : ℕ} (M : TM k) : tmOfCode k (codeOfTM M) = M := 
     (by intro x hx; simp only [codeList, List.mem_ofFn] at hx; obtain ⟨i, rfl⟩ := hx; exact encT_lt _)]
   have hq := q.isLt
   have hi : 2 * q.val + s.toNat < 2 * k := by cases s <;> simp <;> omega
-  simp only [codeList, List.getD_eq_getElem?_getD, List.getElem?_ofFn, dif_pos hi,
+  simp only [codeList, List.getD_eq_getElem?_getD, List.getElem?_ofFn, dite_eq_left hi,
     Option.getD_some]
   rw [← decT_encT (M q s)]
   congr 3
@@ -199,7 +199,7 @@ theorem encZ_step (k m : ℕ) (z : ZCfg k) : encZ (zstep (tmOfCode k m) z) = nst
   rcases z with ⟨_ | q, l, a, r⟩
   · simp [encZ, zstep, nstep]
   · simp only [encZ, zstep, nstep, Option.map_some, Option.getD_some, Nat.add_one_ne_zero,
-      if_false, Nat.add_sub_cancel, tmOfCode, decT]
+      ite_false, Nat.add_sub_cancel, tmOfCode, decT]
     have hd := digit_lt k m (2 * q.val + a.toNat)
     set d := digit k m (2 * q.val + a.toNat)
     have hnext : ((if h : 0 < d / 4 ∧ d / 4 - 1 < k then some (⟨d / 4 - 1, h.2⟩ : Fin k)
@@ -253,7 +253,7 @@ theorem approxC_zero (k : ℕ) : approxC 0 k = if obsP k 0 then some 0 else none
   unfold approxC
   by_cases h : obsP k 0 = true
   · have hn : (obs k 0).Nonempty := ⟨0, (mem_obs k 0 0).mpr ⟨le_rfl, h⟩⟩
-    rw [dif_pos hn, if_pos h]
+    rw [dite_eq_left hn, ite_eq_left h]
     congr 1
     apply le_antisymm
     · exact Finset.max'_le _ _ _ fun s hs => ((mem_obs k 0 s).mp hs).1
@@ -263,14 +263,14 @@ theorem approxC_zero (k : ℕ) : approxC 0 k = if obsP k 0 then some 0 else none
       obtain ⟨h1, h2⟩ := (mem_obs k 0 s).mp hs
       obtain rfl : s = 0 := by omega
       exact h h2
-    rw [dif_neg hn]; simp [h]
+    rw [dite_eq_right hn]; simp [h]
 
 theorem approxC_succ (k t : ℕ) :
     approxC (t + 1) k = if obsP k (t + 1) then some (t + 1) else approxC t k := by
   unfold approxC
   by_cases h : obsP k (t + 1) = true
   · have hn : (obs k (t + 1)).Nonempty := ⟨t + 1, (mem_obs k _ _).mpr ⟨le_rfl, h⟩⟩
-    rw [dif_pos hn, if_pos h]
+    rw [dite_eq_left hn, ite_eq_left h]
     congr 1
     apply le_antisymm
     · exact Finset.max'_le _ _ _ fun s hs => ((mem_obs k _ s).mp hs).1
@@ -285,7 +285,7 @@ theorem approxC_succ (k t : ℕ) :
         · obtain rfl : s = t + 1 := by omega
           exact absurd h2 h
       · rintro ⟨h1, h2⟩; exact ⟨by omega, h2⟩
-    simp only [h, if_false, Bool.false_eq_true, he]
+    simp only [h, ite_false, Bool.false_eq_true, he]
 
 theorem approxN_eq (t k : ℕ) : approxN t k = approxC t k := by
   induction t with

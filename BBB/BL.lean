@@ -167,7 +167,7 @@ theorem tapeL_update_mid (F W : List Bool) (s c : Bool) :
   simp only [Function.update_apply, tapeL]
   by_cases hp : p = F.length
   · subst hp; simp [List.getD_append_right]
-  · rw [if_neg hp]
+  · rw [ite_eq_right hp]
     split_ifs with h0
     · rcases Nat.lt_or_ge p.toNat F.length with h | h
       · rw [List.getD_append _ _ _ _ h, List.getD_append _ _ _ _ h]
@@ -204,7 +204,7 @@ theorem tapeL_len (F : List Bool) : tapeL F F.length = false :=
 
 theorem tapeL_rep (P W : List Bool) (m : ℕ) (b : Bool) {i : ℕ} (hi : i < m) :
     tapeL (P ++ (List.replicate m b ++ W)) ((P.length : ℤ) + i) = b := by
-  simp only [tapeL, show (0 : ℤ) ≤ (P.length : ℤ) + i by positivity, if_true]
+  simp only [tapeL, show (0 : ℤ) ≤ (P.length : ℤ) + i by positivity, ite_true]
   rw [show ((P.length : ℤ) + i).toNat = P.length + i by omega,
     List.getD_append_right _ _ _ _ (by omega), show P.length + i - P.length = i by omega,
     List.getD_append _ _ _ _ (by simpa using hi), List.getD_replicate _ hi]
@@ -308,7 +308,7 @@ theorem getLast_encL : ∀ (vs : List ℕ) (h : encL vs ≠ []), (encL vs).getLa
     simp only [encL_cons]
     by_cases hv : encL vs = []
     · simp only [hv, List.append_nil, blk]; simp
-    · rw [List.getLast_append, dif_neg (by simpa using hv)]; exact getLast_encL vs hv
+    · rw [List.getLast_append, dite_eq_right (by simpa using hv)]; exact getLast_encL vs hv
 
 theorem tapeL_dropLast_false (F : List Bool) (vs : List ℕ) :
     tapeL (F ++ (false :: encL vs).dropLast) = tapeL (F ++ false :: encL vs) := by
@@ -405,7 +405,7 @@ theorem reach_del : ∀ (W F : List Bool) (j b : Bool), List.IsChain OrR (j :: W
     have hb : b = true := by simpa using hne
     have hj := hbj hb
     subst hb hj
-    simp only [if_true]
+    simp only [ite_true]
     have e1 : tapeL (F ++ [false]) ((F.length : ℤ) + 1) = false :=
       tapeL_blank _ (Or.inr (by simp))
     have r1 := Reach.step1 (A := A) (q := Y) (t := tapeL (F ++ [false])) (h := F.length + 1)
@@ -444,7 +444,7 @@ theorem reach_del : ∀ (W F : List Bool) (j b : Bool), List.IsChain OrR (j :: W
       rw [Function.update_eq_self, moveHead_true] at r3
       obtain ⟨k, r4⟩ := reach_del W (F ++ [true]) true false hch' (by simp) (Or.inr hW)
         (fun h => by rw [← hlast (by simp)]; simp [List.getLast_cons h])
-      simp only [Bool.false_eq_true, if_false, List.append_assoc, List.singleton_append,
+      simp only [Bool.false_eq_true, ite_false, List.append_assoc, List.singleton_append,
         List.length_append, List.length_singleton] at r4
       have r4' : Reach A Ee (tapeL (F ++ true :: true :: W)) ((F.length : ℤ) + 1 + 1) k h1
           (tapeL (F ++ true :: W)) (((F.length + (true :: W).length : ℕ) : ℤ) - 1) := by
@@ -468,7 +468,7 @@ theorem reach_del : ∀ (W F : List Bool) (j b : Bool), List.IsChain OrR (j :: W
       rw [Function.update_eq_self, moveHead_true] at r3
       obtain ⟨k, r4⟩ := reach_del W (F ++ [false]) false true hch' (fun _ => rfl) (Or.inl rfl)
         (fun h => by rw [← hlast (by simp)]; simp [List.getLast_cons h])
-      simp only [if_true, List.append_assoc, List.singleton_append,
+      simp only [ite_true, List.append_assoc, List.singleton_append,
         List.length_append, List.length_singleton] at r4
       have r4' : Reach A Y (tapeL (F ++ false :: false :: W)) ((F.length : ℤ) + 1 + 1) k h1
           (tapeL (F ++ false :: W)) (((F.length + (false :: W).length : ℕ) : ℤ) - 1) := by
@@ -522,9 +522,9 @@ theorem nav_props {k : ℕ} (ph : Fin k) {A : Frag (Fin p ⊕ Fin k) E}
   -- extend `nvS` to a total navigation function
   let nv : ℕ → Fin p ⊕ Fin k := fun j => nvS ph j
   have hnv1 : ∀ j, j < p → A.δ (nv j) true = (true, true, .inl (nv j)) := fun j hj => by
-    simp only [nv, nvS, dif_pos hj]; exact h1 ⟨j, hj⟩
+    simp only [nv, nvS, dite_eq_left hj]; exact h1 ⟨j, hj⟩
   have hnv0 : ∀ j, j < p → A.δ (nv j) false = (false, true, .inl (nv (j + 1))) := fun j hj => by
-    simp only [nv, nvS, dif_pos hj]; exact h0 ⟨j, hj⟩
+    simp only [nv, nvS, dite_eq_left hj]; exact h0 ⟨j, hj⟩
   -- induction on a prefix of length ≤ p
   have key : ∀ (pre : List ℕ) (P R : List Bool) (j : ℕ), j + pre.length ≤ p →
       Reach A (nv j) (tapeL (P ++ (encL pre ++ R))) P.length (encL pre).length
@@ -686,7 +686,7 @@ theorem decB_runs (pre post : List ℕ) (v : ℕ) :
     obtain ⟨K, hK⟩ := runs_home (A := A) (.inr 9) (.inr 10) (.inr 11) () rfl rfl rfl rfl rfl
       (encL (pre ++ 0 :: post)) (chain_encL' _) (encL_head _ (by simp)) (encL pre).length
       (by rw [eT']; simp) (Or.inl (by
-        have := ha; simp only [tapeL, Nat.cast_nonneg, if_true, Int.toNat_natCast] at this
+        have := ha; simp only [tapeL, Nat.cast_nonneg, ite_true, Int.toNat_natCast] at this
         exact this))
     exact ⟨_, ((r1.trans r2).trans r3).runs' hK rfl (by push_cast; ring)⟩
   · -- delete one cell of the block
@@ -707,7 +707,7 @@ theorem decB_runs (pre post : List ℕ) (v : ℕ) :
         have := getLast_encL (w :: post) (by rw [← hTW]; simp)
         simp only [← hTW] at this
         rwa [List.getLast_cons h] at this)
-    simp only [Bool.false_eq_true, if_false] at r4
+    simp only [Bool.false_eq_true, ite_false] at r4
     have eN : F ++ W = encL (pre ++ w :: post) := by
       rw [hF, List.append_assoc, List.singleton_append, hTW, encL_append]
     rw [eN] at r4
@@ -762,7 +762,7 @@ theorem testB_runs (pre post : List ℕ) (v : ℕ) :
   rw [Function.update_eq_self_iff.mpr ha.symm, moveHead_true] at r2
   have hlen : (encL pre).length < D.length := by rw [eT']; simp
   have hval : D.getD (encL pre).length false = true := by
-    have := ha; simp only [tapeL, Nat.cast_nonneg, if_true, Int.toNat_natCast] at this; exact this
+    have := ha; simp only [tapeL, Nat.cast_nonneg, ite_true, Int.toNat_natCast] at this; exact this
   have hv1 : tapeL D ((encL pre).length + 1) = decide (0 < v) := by
     rw [eT']
     rcases v with _ | w
@@ -844,7 +844,7 @@ theorem tdB_runs (pre post : List ℕ) (v : ℕ) :
     obtain ⟨K, hK⟩ := runs_home (A := A) (.inr 12) (.inr 13) (.inr 14) false rfl rfl rfl rfl rfl
       (encL (pre ++ 0 :: post)) (chain_encL' _) (encL_head _ (by simp)) (encL pre).length
       (by rw [eT']; simp) (Or.inl (by
-        have := ha; simp only [tapeL, Nat.cast_nonneg, if_true, Int.toNat_natCast] at this
+        have := ha; simp only [tapeL, Nat.cast_nonneg, ite_true, Int.toNat_natCast] at this
         exact this))
     exact ⟨_, ((r1.trans r2).trans r3).runs' hK rfl (by push_cast; ring)⟩
   · -- delete one cell of the block
@@ -865,7 +865,7 @@ theorem tdB_runs (pre post : List ℕ) (v : ℕ) :
         have := getLast_encL (w :: post) (by rw [← hTW]; simp)
         simp only [← hTW] at this
         rwa [List.getLast_cons h] at this)
-    simp only [Bool.false_eq_true, if_false] at r4
+    simp only [Bool.false_eq_true, ite_false] at r4
     have eN : F ++ W = encL (pre ++ w :: post) := by
       rw [hF, List.append_assoc, List.singleton_append, hTW, encL_append]
     rw [eN] at r4

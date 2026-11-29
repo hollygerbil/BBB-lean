@@ -31,7 +31,7 @@ theorem tapeL_take_succ (L : List Bool) (i : ℕ) (hi : i < L.length) :
   have := tapeL_update_mid (L.take i) [] false L[i]
   rw [show (L.take i ++ [false]) = L.take i ++ false :: [] from rfl] at this
   rw [← tapeL_snoc_false (L.take i), show (L.take i ++ [false]) = L.take i ++ false :: [] from rfl,
-    show ((i : ℕ) : ℤ) = ((L.take i).length : ℤ) by rw [h1], this, List.take_succ,
+    show ((i : ℕ) : ℤ) = ((L.take i).length : ℤ) by rw [h1], this, List.take_add_one,
     List.getElem?_eq_getElem hi]
   rfl
 

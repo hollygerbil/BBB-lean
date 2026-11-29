@@ -57,7 +57,7 @@ def view (T : ℤ → Bool) (hd : ℤ) : Tape :=
 theorem tape_move_view (T : ℤ → Bool) (hd : ℤ) (w d : Bool) :
     tape_move (if d then .DR else .DL) w (view T hd) =
       view (Function.update T hd w) (if d then hd + 1 else hd - 1) := by
-  cases d <;> simp only [Bool.false_eq_true, if_false, if_true, tape_move, view] <;> congr 1 <;>
+  cases d <;> simp only [Bool.false_eq_true, ite_false, ite_true, tape_move, view] <;> congr 1 <;>
     (try funext i) <;> (try rcases i with _ | i) <;>
     simp only [tail_side, push_side, Function.update_apply] <;> split_ifs <;>
     first | rfl | (push_cast at *; omega) | (congr 1; push_cast; omega)
@@ -81,7 +81,7 @@ theorem stepn_succ' (tm : CTM n) : ∀ (m : ℕ) (c : ExecState n),
 
 theorem corr_at (M : TM n) : ∀ k, Corr (M.cfgAt k) (stepn (toC M) k (InitES h))
   | 0 => by
-    simp only [Corr, TM.cfgAt, Function.iterate_zero, id, Cfg.init, h, dif_pos, stepn, InitES]
+    simp only [Corr, TM.cfgAt, Function.iterate_zero, id, Cfg.init, h, dite_eq_left, stepn, InitES]
     simp [view, blank_side]; rfl
   | k + 1 => by
     have ih := corr_at M k
@@ -102,7 +102,7 @@ theorem corr_at (M : TM n) : ∀ k, Corr (M.cfgAt k) (stepn (toC M) k (InitES h)
 theorem visits_iff (M : TM n) (q : Fin n) (k : ℕ) :
     VisitsAt h (toC M) q k ↔ k ∈ BeepTM.beepSet (M, q) := by
   have hc := corr_at h M k
-  simp only [VisitsAt, BeepTM.beepSet, Set.mem_setOf_eq]
+  simp only [VisitsAt, BeepTM.beepSet, Set.mem_ofPred_eq]
   revert hc
   generalize M.cfgAt k = c
   rcases c with ⟨_ | q', T, hd⟩ <;> intro hc <;> simp only [Corr] at hc <;> rw [hc]
@@ -138,7 +138,7 @@ theorem BBBlit_is : BBB_is h (BBBlit n) := by
     refine ⟨_, Set.mem_image_of_mem _ (show BeepTM.QuasiHalts (haltM n, ⟨0, h⟩) from ?_)⟩
     have hb : BeepTM.beepSet (haltM n, ⟨0, h⟩) ⊆ {0} := by
       intro k hk
-      simp only [BeepTM.beepSet, Set.mem_setOf_eq] at hk
+      simp only [BeepTM.beepSet, Set.mem_ofPred_eq] at hk
       rcases k with _ | k
       · rfl
       · exfalso
@@ -175,7 +175,7 @@ theorem haltsIn_iff (M : TM n) (t : ℕ) : HaltsIn h (toC M) t ↔ M.HaltsBy t :
   rcases c with ⟨_ | q', T, hd⟩ <;> intro hc <;> simp only [Corr] at hc <;> rw [hc] <;> simp
 
 theorem rt_spec (M : TM n) (hM : M.Halts) : M.HaltsBy M.rt ∧ ∀ t < M.rt, ¬ M.HaltsBy t := by
-  unfold TM.rt; rw [dif_pos hM]
+  unfold TM.rt; rw [dite_eq_left hM]
   have e : @Nat.find _ (fun a => Classical.propDecidable (M.HaltsBy a)) hM = Nat.find hM :=
     @Nat.find_congr' M.HaltsBy M.HaltsBy (fun a => Classical.propDecidable _) _ hM hM Iff.rfl
   rw [e]
