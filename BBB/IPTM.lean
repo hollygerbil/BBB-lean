@@ -853,5 +853,127 @@ theorem reach_brk (Rest : List Bool) :
         rw [show p0.length + 1 - p'.length = (p0.length - p'.length) + 1 by omega,
           List.replicate_succ']; simp
 
+/-- `CONT k` (`k ≥ 1`, at least `k` ones on the path) realises `IPT.contR`: it ends in `W 0`
+on the last bit of the remaining path. -/
+theorem reach_cont (Rest : List Bool) :
+    ∀ (p : List Bool) (k : ℕ), 1 ≤ k → k ≤ p.count true →
+      ∃ n, Reach (mach P) (.CONT k) (tapeL (true :: (p ++ Rest))) p.length n (.W 0)
+        (tapeL (true :: ((IPT.contR k p.reverse).reverse ++
+          (List.replicate (p.length - (IPT.contR k p.reverse).length) false ++ Rest))))
+        (IPT.contR k p.reverse).length := by
+  intro p
+  induction p using List.reverseRecOn generalizing Rest with
+  | nil => intro k hk hc; simp at hc; omega
+  | append_singleton p0 b ih =>
+    intro k hk hc
+    have hb : tapeL (true :: (p0 ++ [b] ++ Rest)) ((p0 ++ [b]).length : ℤ) = b := by
+      have := tapeL_at (true :: p0) Rest b
+      simp only [List.cons_append, List.append_assoc] at this ⊢
+      convert this using 2 <;> simp
+    have hlen : ∀ (k : ℕ) (s : List Bool), (IPT.contR k s).length ≤ s.length := by
+      intro k s
+      induction s generalizing k with
+      | nil => cases k <;> simp [IPT.contR]
+      | cons c s ihs =>
+        rcases k with _ | _ | k
+        · simp [IPT.contR]
+        · have := ihs 1; cases c <;> simp [IPT.contR] <;> omega
+        · have := ihs (k + 1); have := ihs (k + 1 + 1); cases c <;> simp [IPT.contR] <;> omega
+    have eclr : Function.update (tapeL (true :: (p0 ++ [b] ++ Rest)))
+        ((p0 ++ [b]).length : ℤ) false = tapeL (true :: (p0 ++ (false :: Rest))) := by
+      have := tapeL_update_mid (true :: p0) Rest b false
+      simp only [List.cons_append, List.append_assoc] at this ⊢
+      convert this using 2 <;> simp
+    obtain ⟨j, rfl⟩ : ∃ j, k = j + 1 := ⟨k - 1, by omega⟩
+    cases b with
+    | false =>
+      have r1 := step_at (A := mach P) (q := .CONT (j + 1)) (q' := .CONT (j + 1)) (w := false)
+        (d := false) hb (by simp [mach, δ, contT])
+      rw [eclr, moveHead_false] at r1
+      obtain ⟨n, hn⟩ := ih (false :: Rest) (j + 1) hk (by simpa using hc)
+      have hl := hlen (j + 1) p0.reverse
+      simp only [List.length_reverse] at hl
+      refine ⟨_, Reach.cast (r1.trans' hn rfl (by simp)) ?_ ?_⟩
+      · congr 1
+        simp only [List.reverse_append, List.reverse_singleton, List.singleton_append,
+          IPT.contR, List.length_append, List.length_singleton, List.cons_append,
+          List.append_assoc, List.nil_append]
+        rw [show p0.length + 1 - (IPT.contR (j + 1) p0.reverse).length =
+          (p0.length - (IPT.contR (j + 1) p0.reverse).length) + 1 by omega,
+          List.replicate_succ']; simp
+      · simp [IPT.contR]
+    | true =>
+      cases j with
+      | zero =>
+        have r1 := step_at (A := mach P) (q := .CONT 1) (q' := .W 0) (w := false) (d := false)
+          hb (by simp [mach, δ, contT])
+        rw [eclr, moveHead_false] at r1
+        refine ⟨1, Reach.cast r1 ?_ ?_⟩
+        · simp [IPT.contR]
+        · simp [IPT.contR]
+      | succ j =>
+        have r1 := step_at (A := mach P) (q := .CONT (j + 2)) (q' := .CONT (j + 1)) (w := false)
+          (d := false) hb (by simp [mach, δ, contT])
+        rw [eclr, moveHead_false] at r1
+        obtain ⟨n, hn⟩ := ih (false :: Rest) (j + 1) (by omega) (by simp at hc; omega)
+        have hl := hlen (j + 1) p0.reverse
+        simp only [List.length_reverse] at hl
+        refine ⟨_, Reach.cast (r1.trans' hn rfl (by simp)) ?_ ?_⟩
+        · congr 1
+          simp only [List.reverse_append, List.reverse_singleton, List.singleton_append,
+            IPT.contR, List.length_append, List.length_singleton, List.cons_append,
+            List.append_assoc, List.nil_append]
+          rw [show p0.length + 1 - (IPT.contR (j + 1) p0.reverse).length =
+            (p0.length - (IPT.contR (j + 1) p0.reverse).length) + 1 by omega,
+            List.replicate_succ']; simp
+        · simp [IPT.contR]
+
+/-! ## Back to the root -/
+
+/-- Number of trailing zeros. -/
+def trail (p : List Bool) : ℕ := (p.reverse.takeWhile (· = false)).length
+
+/-- No run of more than `Z` zeros. -/
+def RunLe (Z : ℕ) (p : List Bool) : Prop := ∀ n ≤ p.length, trail (p.take n) ≤ Z
+
+theorem RunLe.take {Z : ℕ} {p : List Bool} (h : RunLe Z p) (m : ℕ) : RunLe Z (p.take m) := by
+  intro n hn
+  rw [List.take_take]
+  simp only [List.length_take] at hn
+  exact h _ (by omega)
+
+/-- Left of the marker: `Z + 1` zeros, then `SEEK` returns to the marker and enters the root. -/
+theorem reach_seek (T : ℤ → Bool) (hneg : ∀ x : ℤ, x < 0 → T x = false) (h0 : T 0 = true) :
+    ∃ n, Reach (mach P) (.W 0) T (-1) n (.node P.root) T 1 := by
+  have key : ∀ m, m ≤ P.Z → ∃ n, Reach (mach P) (.W (P.Z - m)) T (-((P.Z - m : ℕ) : ℤ) - 1) n
+      .SEEK T (-(P.Z : ℤ)) := by
+    intro m
+    induction m with
+    | zero =>
+      intro _
+      have hz := hneg (-((P.Z - 0 : ℕ) : ℤ) - 1) (by omega)
+      have r := step_at (A := mach P) (q := .W (P.Z - 0)) (q' := .SEEK) (w := false) (d := true)
+        hz (by simp [mach, δ])
+      rw [upd_same hz, moveHead_true] at r
+      exact ⟨1, Reach.cast_end r (by simp)⟩
+    | succ m ih =>
+      intro hm
+      have hz := hneg (-((P.Z - (m + 1) : ℕ) : ℤ) - 1) (by omega)
+      have r := step_at (A := mach P) (q := .W (P.Z - (m + 1))) (q' := .W (P.Z - m)) (w := false)
+        (d := false) hz (by
+          simp only [mach, δ]
+          rw [ite_eq_right (by omega), show P.Z - (m + 1) + 1 = P.Z - m by omega])
+      rw [upd_same hz, moveHead_false] at r
+      obtain ⟨n, hn⟩ := ih (by omega)
+      exact ⟨_, r.trans' hn rfl (by push_cast; omega)⟩
+  obtain ⟨n1, r1⟩ := key P.Z le_rfl
+  simp only [Nat.sub_self, Nat.cast_zero, neg_zero, zero_sub] at r1
+  have r2 := reach_runR (A := mach P) (q := .SEEK) (b := false) (by simp [mach, δ]) P.Z T
+    (-(P.Z : ℤ)) (fun i hi => hneg _ (by omega))
+  have r3 := step_at (A := mach P) (q := .SEEK) (q' := .node P.root) (w := true) (d := true)
+    (x := -(P.Z : ℤ) + P.Z) (by simpa using h0) (by simp [mach, δ])
+  rw [upd_same (by simpa using h0), moveHead_true] at r3
+  exact ⟨_, Reach.cast_end ((r1.trans r2).trans r3) (by ring)⟩
+
 end IPTM
 end BBB
