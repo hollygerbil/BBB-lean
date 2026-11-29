@@ -26,3 +26,7 @@ import BBB.SLMacro
 import BBB.Gh
 import BBB.BProg
 import BBB.Small
+import BBB.SL2
+import BBB.SLMacro2
+import BBB.BProg2
+import BBB.Small2

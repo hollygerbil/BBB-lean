@@ -219,3 +219,11 @@ would give an explicit N for statements like "BBB(n) > BB(BB(n)) for all n ≥ N
   CHAIN/ROUND, sem_ROUND), Small.lean (INIT N := n + 7·3^9, G_lt_BBB, cB_value by
   decide +kernel: overhead 136,939 ≤ K = 137,781). R = 45 regs, round 2396 units.
   Stage 2 (next): backend cheaper than column layout (each unit costs R states now).
+- STAGE 2 (2026-11-29): SL2/SLMacro2/BProg2/Small2 = v2 language `St` with mv/mv2
+  (destructive moves), ifzD (destructive test), ONE shared temp + TWO shared ifz flags
+  (semantic ite lemmas ite_pos'/ite_neg': branches leave regs ≥ S at 0 by sem_hi), so
+  R = 25 + 3 = 28; half via ifzD. Round 1593 units, overhead cB 2 13 4 = 56,648.
+  **N0 = 57,122** (`BBB_gt_iterBB_57122`, `Coq.main_coq` ∀ N ≥ 57122). Stage-1 files
+  (SL/SLMacro/BProg/Small, N0 137,781) kept. Next lever: a real TM backend (block
+  layout, ~8 states/instr à la Morse) instead of column layout (cost ∝ R per unit);
+  also gather costs 10R² (writer layout), sinit-q trick (k ≥ 1 only) saves ~60 units.
