@@ -1999,5 +1999,53 @@ theorem writeR_runs (M : List Bool) (hM : 0 < M.length) :
         · rfl
   · rw [hstep j hj]; rfl
 
+/-! ## Restriction to a finite set of states -/
+
+/-- A set of states closed under the transitions. -/
+def Closed {E : Type} (A : Frag Q E) (S : Finset Q) : Prop :=
+  ∀ q ∈ S, ∀ b q', (A.δ q b).2.2 = .inl q' → q' ∈ S
+
+def restrict {E : Type} (A : Frag Q E) (S : Finset Q) (hS : Closed A S) (s0 : Q) (h0 : s0 ∈ S) :
+    Frag {q // q ∈ S} E where
+  δ q b :=
+    ((A.δ q.1 b).1, (A.δ q.1 b).2.1,
+      match h : (A.δ q.1 b).2.2 with
+      | .inl q' => .inl ⟨q', hS q.1 q.2 b q' h⟩
+      | .inr e => .inr e)
+  start := ⟨s0, h0⟩
+
+def liftC {E : Type} {S : Finset Q} (c : FCfg {q // q ∈ S} E) : FCfg Q E :=
+  ⟨c.state.elim (fun q => .inl q.1) .inr, c.tape, c.head⟩
+
+theorem step_liftC {E : Type} (A : Frag Q E) (S : Finset Q) (hS : Closed A S) (s0 : Q)
+    (h0 : s0 ∈ S) (c : FCfg {q // q ∈ S} E) :
+    A.step (liftC c) = liftC ((restrict A S hS s0 h0).step c) := by
+  rcases c with ⟨_ | e, t, h⟩
+  · rename_i q
+    simp only [liftC, Frag.step, Sum.elim_inl, restrict]
+    congr 1
+    split <;> simp_all
+  · rfl
+
+theorem Runs.restrict {E : Type} {A : Frag Q E} {S : Finset Q} (hS : Closed A S) {s0 : Q}
+    (h0 : s0 ∈ S) {q : Q} (hq : q ∈ S) {t t' : ℤ → Bool} {x x' : ℤ} {n : ℕ} {e : E}
+    (r : A.Runs q t x n e t' x') :
+    (IPTM.restrict A S hS s0 h0).Runs ⟨q, hq⟩ t x n e t' x' := by
+  have key := iterate_comm A.step (IPTM.restrict A S hS s0 h0).step liftC (fun _ => True)
+    (fun c _ => step_liftC A S hS s0 h0 c) n ⟨.inl ⟨q, hq⟩, t, x⟩ (fun _ _ => trivial)
+  have key' : ∀ j, A.step^[j] ⟨.inl q, t, x⟩ =
+      liftC ((IPTM.restrict A S hS s0 h0).step^[j] ⟨.inl ⟨q, hq⟩, t, x⟩) := fun j =>
+    iterate_comm A.step (IPTM.restrict A S hS s0 h0).step liftC (fun _ => True)
+      (fun c _ => step_liftC A S hS s0 h0 c) j ⟨.inl ⟨q, hq⟩, t, x⟩ (fun _ _ => trivial)
+  refine ⟨?_, fun j hj => ?_⟩
+  · have h1 := r.1
+    rw [key' n] at h1
+    generalize (IPTM.restrict A S hS s0 h0).step^[n] ⟨.inl ⟨q, hq⟩, t, x⟩ = c at h1
+    rcases c with ⟨_ | e', t2, x2⟩ <;> simp_all [liftC]
+  · have h1 := r.2 j hj
+    rw [key' j] at h1
+    generalize (IPTM.restrict A S hS s0 h0).step^[j] ⟨.inl ⟨q, hq⟩, t, x⟩ = c at h1
+    rcases c with ⟨_ | e', t2, x2⟩ <;> simp_all [liftC]
+
 end IPTM
 end BBB
