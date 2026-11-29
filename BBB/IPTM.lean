@@ -1358,6 +1358,14 @@ theorem op_prefix {t : IPT.T} (hden : Den P (.node P.root) t) {q : List Bool}
   · rw [eT0, tapeL_update_mid]; simp [hQ0]
   · simp [hQ0]; ring
 
+theorem rep_merge (b : Bool) (m n : ℕ) (L : List Bool) :
+    List.replicate m b ++ (List.replicate n b ++ L) = List.replicate (m + n) b ++ L := by
+  rw [← List.append_assoc, List.replicate_append_replicate]
+
+theorem rep_cons_merge (b : Bool) (m : ℕ) (L : List Bool) :
+    List.replicate m b ++ b :: L = List.replicate (m + 1) b ++ L := by
+  rw [List.replicate_succ', List.append_assoc]; rfl
+
 theorem encL_set {vs : List ℕ} {j : ℕ} (hj : j < vs.length) (w : ℕ) :
     encL (0 :: vs.set j w) = encL (0 :: vs.take j) ++ (blk w ++ encL (vs.drop (j + 1))) := by
   rw [List.set_eq_take_append_cons_drop, if_pos hj]
@@ -1408,6 +1416,74 @@ theorem op_inc {t : IPT.T} (hden : Den P (.node P.root) t) {q : List Bool}
     rw [show q.length + k - q'.length + g = (q.length + k - q'.length) + 1 + (g - 1) by omega,
       List.replicate_add, List.replicate_add]
     simp
+
+/-- `dnz` on a zero register: registers unchanged, the path breaks (`brk 1`). -/
+theorem op_dnz0 {t : IPT.T} (hden : Den P (.node P.root) t) {q : List Bool}
+    (hq : (IPT.descend t q).2 = q) {x : ℕ} (hl : (IPT.descend t q).1 = .dnz x) {k : ℕ}
+    (hk : P.kOf x = k) (hk1 : 1 ≤ k) {g : ℕ} (hg : 2 ≤ g) (hR : RunLe P.Z q) {vs : List ℕ}
+    {j : ℕ} (hj : j < vs.length) (hv : vs[j] = 0) {q' : List Bool}
+    (hbrk : IPT.brk 1 q = some q') :
+    ∃ n, Reach (mach P) (.node P.root) (tpc q k g vs j) 1 n (.node P.root)
+      (tpc q' 0 (q.length + k - q'.length + g + 1) vs vs.length) 1 := by
+  obtain ⟨n1, r1⟩ := op_prefix (P := P) (op := true) (k := k) hden hq
+    (fun b => by rw [hl]; simp [into, hk]) hk1 (g := g) (by omega) (vs := vs) (j := j)
+  simp only [ite_true] at r1
+  set I' := true :: (q ++ List.replicate k true) with hI'
+  rw [fileH_at hj, hv] at r1
+  obtain ⟨n2, r2⟩ := reach_dnz0 (P := P) I' (g - 1) (by omega) 0 (vs.take j)
+    (encL (vs.drop (j + 1)))
+  rw [show I' ++ true :: (List.replicate (g - 1) false ++ (encL (0 :: vs.take j) ++ false ::
+    (blk 0 ++ encL (vs.drop (j + 1))))) = true :: (q ++ List.replicate k true ++ [true]) ++
+      (List.replicate (g - 1) false ++ (encL (0 :: vs.take j) ++ false ::
+        (blk 0 ++ encL (vs.drop (j + 1))))) by simp [hI']] at r2
+  set Rest := false :: (List.replicate (g - 1 + 1) false ++ (encL (0 :: vs.take j) ++
+    (blk 0 ++ encL (vs.drop (j + 1))))) with hRest
+  obtain ⟨n4, r4⟩ := finish_brk (P := P) Rest hR k 1 hbrk
+  rw [show true :: (q ++ (List.replicate k true ++ Rest)) = I' ++ Rest by simp [hI', hRest]] at r4
+  refine ⟨_, Reach.cast ((r1.trans' r2 rfl ?_).trans' r4 rfl ?_) ?_ rfl⟩
+  · simp [hI']; ring
+  · simp [hI']
+  · rw [tpc_end]
+    congr 1
+    have hset : encL (0 :: vs) = encL (0 :: vs.take j) ++ (blk 0 ++ encL (vs.drop (j + 1))) := by
+      rw [← encL_set hj 0, ← hv, List.set_getElem_self]
+    simp only [hRest, hset, List.cons_append, List.append_assoc]
+    simp only [rep_cons_merge, rep_merge]
+    rw [show q.length + k - q'.length + 1 + (g - 1 + 1) = q.length + k - q'.length + g + 1 by
+      omega]
+
+/-- `dnz` on a nonzero register: it decreases by one, the path advances (`brk 0`). -/
+theorem op_dnzS {t : IPT.T} (hden : Den P (.node P.root) t) {q : List Bool}
+    (hq : (IPT.descend t q).2 = q) {x : ℕ} (hl : (IPT.descend t q).1 = .dnz x) {k : ℕ}
+    (hk : P.kOf x = k) (hk1 : 1 ≤ k) {g : ℕ} (hg : 2 ≤ g) (hR : RunLe P.Z q) {vs : List ℕ}
+    {j : ℕ} (hj : j < vs.length) {u : ℕ} (hv : vs[j] = u + 1) {q' : List Bool}
+    (hbrk : IPT.brk 0 q = some q') :
+    ∃ n, Reach (mach P) (.node P.root) (tpc q k g vs j) 1 n (.node P.root)
+      (tpc q' 0 (q.length + k - q'.length + g + 2) (vs.set j u) (vs.set j u).length) 1 := by
+  obtain ⟨n1, r1⟩ := op_prefix (P := P) (op := true) (k := k) hden hq
+    (fun b => by rw [hl]; simp [into, hk]) hk1 (g := g) (by omega) (vs := vs) (j := j)
+  simp only [ite_true] at r1
+  set I' := true :: (q ++ List.replicate k true) with hI'
+  rw [fileH_at hj, hv] at r1
+  obtain ⟨n2, r2⟩ := reach_dnzS (P := P) I' (g - 1) (by omega) 0 (vs.take j) u
+    (encL (vs.drop (j + 1)))
+  rw [show I' ++ true :: (List.replicate (g - 1) false ++ (encL (0 :: vs.take j) ++ false ::
+    (blk (u + 1) ++ encL (vs.drop (j + 1))))) = true :: (q ++ List.replicate k true ++ [true]) ++
+      (List.replicate (g - 1) false ++ (encL (0 :: vs.take j) ++ false ::
+        (blk (u + 1) ++ encL (vs.drop (j + 1))))) by simp [hI']] at r2
+  set Rest := false :: (List.replicate (g - 1 + 2) false ++ (encL (0 :: vs.take j) ++
+    (blk u ++ encL (vs.drop (j + 1))))) with hRest
+  obtain ⟨n4, r4⟩ := finish_brk (P := P) Rest hR k 0 hbrk
+  rw [show true :: (q ++ (List.replicate k true ++ Rest)) = I' ++ Rest by simp [hI', hRest]] at r4
+  refine ⟨_, Reach.cast ((r1.trans' r2 rfl ?_).trans' r4 rfl ?_) ?_ rfl⟩
+  · simp [hI']; ring
+  · simp [hI']
+  · rw [tpc_end]
+    congr 1
+    simp only [hRest, encL_set hj, List.cons_append, List.append_assoc]
+    simp only [rep_cons_merge, rep_merge]
+    rw [show q.length + k - q'.length + 1 + (g - 1 + 2) = q.length + k - q'.length + g + 2 by
+      omega]
 
 end IPTM
 end BBB
