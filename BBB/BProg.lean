@@ -190,12 +190,10 @@ theorem sem_STEP (k : ℕ) (r : Regs) (hc : StepClear r) (hB : r rB = Bk k) (hq 
   · rw [ite_eq_left hm, sem_LEFT _ (by simp [h9]) (by simp [update_apply])]
     rw [ite_eq_right (show ¬ (d / 2 % 2 = 1) by omega)]
     simp only [setSS]
-    try dsimp only
     regs
   · rw [ite_eq_right hm, sem_RIGHT _ (by simp [h9]) (by simp [update_apply])]
     rw [ite_eq_left (show d / 2 % 2 = 1 by omega)]
     simp only [setSS]
-    try dsimp only
     regs
 
 /-! ## Simulating one machine for `t` steps -/

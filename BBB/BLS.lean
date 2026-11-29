@@ -164,7 +164,7 @@ theorem sem_mvD {x y : ℕ} (h : x ≠ y) (r : ℕ → ℕ) :
     _ = sem (.mv x y) r := by
         have := iter_add 1 (r y) (r x)
         simp only [one_mul] at this
-        rw [this]; simp only [sem_mv]; try regs
+        rw [this]; simp only [sem_mv]
 
 theorem sem_mv2D {x y : ℕ} (h : x ≠ y) (r : ℕ → ℕ) :
     sem (.rep y (.seq (.inc x) (.inc x))) r = sem (.mv2 x y) r := by
@@ -178,7 +178,7 @@ theorem sem_mv2D {x y : ℕ} (h : x ≠ y) (r : ℕ → ℕ) :
           ((fun n v => update (update r y n) x v) (r y) (r x)) := by rw [← e]
     _ = _ := h1
     _ = sem (.mv2 x y) r := by
-        rw [iter_add 2 (r y) (r x)]; simp only [sem_mv2]; try regs
+        rw [iter_add 2 (r y) (r x)]; simp only [sem_mv2]
 
 theorem sem_addD {x y T : ℕ} (hxy : x ≠ y) (hxT : x ≠ T) (hyT : y ≠ T) (r : ℕ → ℕ)
     (hT : r T = 0) :

@@ -170,13 +170,13 @@ theorem tmOfCode_codeOfTM {k : ℕ} (M : TM k) : tmOfCode k (codeOfTM M) = M := 
   rw [ofDigits_digit (Bk k) (by simp [Bk]; omega) _
     (by intro x hx; simp only [codeList, List.mem_ofFn] at hx; obtain ⟨i, rfl⟩ := hx; exact encT_lt _)]
   have hq := q.isLt
-  have hi : 2 * q.val + s.toNat < 2 * k := by cases s <;> simp <;> omega
+  have hi : 2 * q.val + s.toNat < 2 * k := by cases s <;> simp ; omega
   simp only [codeList, List.getD_eq_getElem?_getD, List.getElem?_ofFn, dite_eq_left hi,
     Option.getD_some]
   rw [← decT_encT (M q s)]
   congr 3
-  · apply Fin.ext; simp; cases s <;> simp <;> omega
-  · cases s <;> simp <;> omega
+  · apply Fin.ext; simp; cases s <;> simp ; omega
+  · cases s <;> simp
 
 /-! ## Fully numeric simulation -/
 

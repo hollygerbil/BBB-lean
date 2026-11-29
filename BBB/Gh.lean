@@ -156,7 +156,7 @@ theorem cstep_run (t N : ℕ) (h0 : gh t N ≠ 0) : ∀ j, j ≤ gh t N →
     simp only [cstep, show j < gh t N from by omega, ite_true, one_ne_zero, ite_false, ne_eq,
       not_true_eq_false]
     rw [Function.iterate_succ_apply']
-    congr 1 <;> (try split_ifs) <;> omega
+    congr 1 ; (try split_ifs) <;> omega
 
 theorem V_eq (t N : ℕ) : V t N = if gh t N = 0 then 0 else (gh t)^[gh t N] N := by
   unfold V

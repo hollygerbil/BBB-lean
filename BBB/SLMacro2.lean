@@ -109,7 +109,7 @@ theorem dmF_iter {B : ℕ} (hB : 0 < B) : ∀ n, (dmF B)^[n] (0, B, 0) = (n / B,
     rcases Nat.lt_or_ge (n % B + 1) B with h | h
     · obtain ⟨h1, h2⟩ := (Nat.div_mod_unique hB (a := n + 1) (d := n / B) (c := n % B + 1)).mpr
         ⟨by omega, h⟩
-      rw [ite_eq_right (by omega), h1, h2]; ext <;> simp <;> omega
+      rw [ite_eq_right (by omega), h1, h2]; ext <;> simp ; omega
     · obtain ⟨h1, h2⟩ := (Nat.div_mod_unique hB (a := n + 1) (d := n / B + 1) (c := 0)).mpr
         ⟨by rw [Nat.mul_add]; omega, hB⟩
       rw [ite_eq_left (by omega), h1, h2]; ext <;> simp

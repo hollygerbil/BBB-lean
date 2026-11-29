@@ -26,7 +26,7 @@ theorem bin_mod (L : List Bool) : bin L % 2 = (L.headD false).toNat := by
 theorem bin_div (L : List Bool) : bin L / 2 = bin L.tail := by
   cases L with
   | nil => rfl
-  | cons b L => cases b <;> simp [bin] <;> omega
+  | cons b L => cases b <;> simp [bin] ; omega
 
 def encN (c : NZ) : ℕ :=
   Nat.pair c.1 (Nat.pair (bin c.2.1) (Nat.pair c.2.2.1.toNat (bin c.2.2.2)))

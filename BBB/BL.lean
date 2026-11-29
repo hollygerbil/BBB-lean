@@ -140,7 +140,6 @@ theorem reach_skip {A : Frag Λ E} {q : Λ} (hq : A.δ q true = (true, true, .in
     have r2 := reach_skip hq m t (x + 1) fun i hi => by
       have := h (i + 1) (by omega); push_cast at this; rwa [add_assoc, add_comm (1 : ℤ)]
     have := r1.trans r2
-    try simp only [moveHead_true] at this
     rwa [show 1 + m = m + 1 by omega, show x + 1 + (m : ℤ) = x + ((m + 1 : ℕ) : ℤ) by push_cast; ring]
       at this
 
@@ -155,7 +154,6 @@ theorem reach_skipL {A : Frag Λ E} {q : Λ} (hq : A.δ q true = (true, false, .
     have r2 := reach_skipL hq m t (x - 1) fun i hi => by
       have := h (i + 1) (by omega); push_cast at this; rwa [sub_sub, add_comm (1 : ℤ)]
     have := r1.trans r2
-    try simp only [moveHead_false] at this
     rwa [show 1 + m = m + 1 by omega, show x - 1 - (m : ℤ) = x - ((m + 1 : ℕ) : ℤ) by push_cast; ring]
       at this
 
@@ -296,7 +294,7 @@ theorem reach_carry {A : Frag Λ E} (C : Bool → Λ)
     simp only [List.append_assoc, List.singleton_append, List.length_append,
       List.length_singleton, Nat.cast_add, Nat.cast_one] at r2
     have := r1.trans r2
-    simp only [List.getLast_cons_cons, List.dropLast_cons₂]
+    simp only [List.getLast_cons_cons, List.dropLast_cons_cons]
     have e1 : (s :: W).length = 1 + W.length := by simp; omega
     have e2 : (F.length : ℤ) + ((s :: W).length : ℕ) = F.length + 1 + W.length := by simp; ring
     rw [e1, show (F.length : ℤ) + ((1 + W.length : ℕ) : ℤ) = F.length + 1 + W.length by push_cast; ring]
@@ -448,7 +446,7 @@ theorem reach_del : ∀ (W F : List Bool) (j b : Bool), List.IsChain OrR (j :: W
         List.length_append, List.length_singleton] at r4
       have r4' : Reach A Ee (tapeL (F ++ true :: true :: W)) ((F.length : ℤ) + 1 + 1) k h1
           (tapeL (F ++ true :: W)) (((F.length + (true :: W).length : ℕ) : ℤ) - 1) := by
-        convert r4 using 2 <;> simp <;> ring
+        convert r4 using 2 <;> simp ; ring
       exact ⟨_, ((r1.trans r2).trans r3).trans r4'⟩
     | false =>
       have hb : b = false := by
@@ -472,7 +470,7 @@ theorem reach_del : ∀ (W F : List Bool) (j b : Bool), List.IsChain OrR (j :: W
         List.length_append, List.length_singleton] at r4
       have r4' : Reach A Y (tapeL (F ++ false :: false :: W)) ((F.length : ℤ) + 1 + 1) k h1
           (tapeL (F ++ false :: W)) (((F.length + (false :: W).length : ℕ) : ℤ) - 1) := by
-        convert r4 using 2 <;> simp <;> ring
+        convert r4 using 2 <;> simp ; ring
       exact ⟨_, ((r1.trans r2).trans r3).trans r4'⟩
 
 end del
@@ -688,7 +686,7 @@ theorem decB_runs (pre post : List ℕ) (v : ℕ) :
       (by rw [eT']; simp) (Or.inl (by
         have := ha; simp only [tapeL, Nat.cast_nonneg, ite_true, Int.toNat_natCast] at this
         exact this))
-    exact ⟨_, ((r1.trans r2).trans r3).runs' hK rfl (by push_cast; ring)⟩
+    exact ⟨_, ((r1.trans r2).trans r3).runs' hK rfl (by ring)⟩
   · -- delete one cell of the block
     set W := List.replicate w true ++ false :: encL post with hW
     set F := encL pre ++ [true] with hF
@@ -776,14 +774,14 @@ theorem testB_runs (pre post : List ℕ) (v : ℕ) :
     rw [Function.update_eq_self_iff.mpr hv1.symm, moveHead_false, add_sub_cancel_right] at r3
     obtain ⟨K, hK⟩ := runs_home (A := A) (.inr 5) (.inr 6) (.inr 7) false rfl rfl rfl rfl rfl D
       (chain_encL' _) (encL_head _ (by simp)) (encL pre).length hlen (Or.inl hval)
-    exact ⟨_, ((r1.trans r2).trans r3).runs' hK rfl (by push_cast; ring)⟩
+    exact ⟨_, ((r1.trans r2).trans r3).runs' hK rfl (by ring)⟩
   · rw [hv] at hv1
     have r3 := Reach.step1 (A := A) (q := .inr 1) (t := tapeL D)
       (h := (encL pre).length + 1) (w := true) (d := false) (q' := .inr 2) (by rw [hv1]; rfl)
     rw [Function.update_eq_self_iff.mpr hv1.symm, moveHead_false, add_sub_cancel_right] at r3
     obtain ⟨K, hK⟩ := runs_home (A := A) (.inr 2) (.inr 3) (.inr 4) true rfl rfl rfl rfl rfl D
       (chain_encL' _) (encL_head _ (by simp)) (encL pre).length hlen (Or.inl hval)
-    exact ⟨_, ((r1.trans r2).trans r3).runs' hK rfl (by push_cast; ring)⟩
+    exact ⟨_, ((r1.trans r2).trans r3).runs' hK rfl (by ring)⟩
 
 abbrev TDS (p : ℕ) := Fin p ⊕ Fin 15
 
@@ -846,7 +844,7 @@ theorem tdB_runs (pre post : List ℕ) (v : ℕ) :
       (by rw [eT']; simp) (Or.inl (by
         have := ha; simp only [tapeL, Nat.cast_nonneg, ite_true, Int.toNat_natCast] at this
         exact this))
-    exact ⟨_, ((r1.trans r2).trans r3).runs' hK rfl (by push_cast; ring)⟩
+    exact ⟨_, ((r1.trans r2).trans r3).runs' hK rfl (by ring)⟩
   · -- delete one cell of the block
     set W := List.replicate w true ++ false :: encL post with hW
     set F := encL pre ++ [true] with hF

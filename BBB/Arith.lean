@@ -72,7 +72,7 @@ theorem mulLoop_eval {t a c s : ℕ} (hta : t ≠ a) (htc : t ≠ c) (hts : t �
       (Function.update r t (r t - 1) c + Function.update r t (r t - 1) a)) (by regs_ext) (by regs_ext)
     convert this using 1
     funext x; simp only [Function.update_apply]
-    split_ifs <;> (try subst_vars) <;> simp_all <;> ring
+    split_ifs <;> (try subst_vars) <;> simp_all ; ring
 
 /-- `c += a * b`, keeping `a, b`. Scratch `t1 t2`. -/
 def mulAdd (a b c t1 t2 : ℕ) : NProg :=
@@ -88,7 +88,7 @@ theorem mulAdd_eval {a b c t1 t2 : ℕ} (hac : a ≠ c) (ha1 : a ≠ t1) (ha2 : 
   refine .seq e1 ?_
   convert e2 using 1
   funext x; simp only [Function.update_apply]
-  split_ifs <;> (try subst_vars) <;> simp_all <;> ring
+  split_ifs <;> (try subst_vars) <;> simp_all ; ring
 
 theorem writes_mulAdd {a b c t1 t2 x : ℕ} :
     (mulAdd a b c t1 t2).Writes x ↔ x = a ∨ x = b ∨ x = c ∨ x = t1 ∨ x = t2 := by
@@ -141,7 +141,7 @@ theorem pairInto_eval {a b c f g t1 t2 : ℕ}
       (by rw [show Function.update (Function.update r f (r b - r a)) f 0 = r by regs_ext]
           exact .seq eT1 eT2)
     have := Eval.seq eL (.seq eI (tail _ (by
-      simp [Function.update_apply, hac, Nat.pair, hlt, hc]; try ring)))
+      simp [Function.update_apply, hac, Nat.pair, hlt, hc])))
     convert this using 1 <;> first | rfl | regs_ext
   · -- else-branch
     have eE1 := mulAdd_eval hac ha1 ha2 hac ha1 ha2 hc1 hc2 h12 r h1 h2
@@ -156,7 +156,7 @@ theorem pairInto_eval {a b c f g t1 t2 : ℕ}
       (by rw [show Function.update r f (r b - r a) = r by regs_ext]
           exact .seq eE1 (.seq eE2 eE3))
     have := Eval.seq eL (.seq eI (tail _ (by
-      simp [Function.update_apply, hac, hbc, Nat.pair, hlt, hc, Ne.symm hab]; try ring)))
+      simp [Function.update_apply, hac, hbc, Nat.pair, hlt, hc, Ne.symm hab])))
     convert this using 1 <;> first | rfl | regs_ext
 
 /-! ## Unpairing by iteration -/
