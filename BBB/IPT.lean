@@ -609,5 +609,111 @@ theorem compile_correct {S : ℕ} {s : St} (hs : s.Ok S) :
   · exact .inr ⟨h, fun t q r q' h1 h2 h0 => by
       rw [← sem_desugar S s hs r h0]; exact hsp t q r q' h1 h2⟩
 
+/-! ## Right association of sequences (saves a state in the shared DAG) -/
+
+/-- Append to a right-nested sequence. -/
+def app : St → St → St
+  | .seq a b, c => .seq a (app b c)
+  | a, c => .seq a c
+
+/-- Right-associate all sequences. -/
+def rassoc : St → St
+  | .seq s t => app (rassoc s) (rassoc t)
+  | .rep x b => .rep x (rassoc b)
+  | .ifz x s t => .ifz x (rassoc s) (rassoc t)
+  | .ifzD x s t => .ifzD x (rassoc s) (rassoc t)
+  | s => s
+
+theorem W_app : ∀ (a c : St) (z : ℕ), (app a c).W z ↔ a.W z ∨ c.W z
+  | .seq a b, c, z => by simp only [app, St.W, W_app b c z, or_assoc]
+  | .inc _, _, _ => Iff.rfl
+  | .nop, _, _ => Iff.rfl
+  | .dec _, _, _ => Iff.rfl
+  | .clr _, _, _ => Iff.rfl
+  | .add _ _, _, _ => Iff.rfl
+  | .mv _ _, _, _ => Iff.rfl
+  | .mv2 _ _, _, _ => Iff.rfl
+  | .rep _ _, _, _ => Iff.rfl
+  | .ifz _ _ _, _, _ => Iff.rfl
+  | .ifzD _ _ _, _, _ => Iff.rfl
+
+theorem W_rassoc : ∀ (s : St) (z : ℕ), (rassoc s).W z ↔ s.W z
+  | .seq s t, z => by simp only [rassoc, W_app, St.W, W_rassoc s z, W_rassoc t z]
+  | .rep x b, z => by simp only [rassoc, St.W, W_rassoc b z]
+  | .ifz x s t, z => by simp only [rassoc, St.W, W_rassoc s z, W_rassoc t z]
+  | .ifzD x s t, z => by simp only [rassoc, St.W, W_rassoc s z, W_rassoc t z]
+  | .inc _, _ => Iff.rfl
+  | .nop, _ => Iff.rfl
+  | .dec _, _ => Iff.rfl
+  | .clr _, _ => Iff.rfl
+  | .add _ _, _ => Iff.rfl
+  | .mv _ _, _ => Iff.rfl
+  | .mv2 _ _, _ => Iff.rfl
+
+theorem Ok_app {S : ℕ} : ∀ {a c : St}, a.Ok S → c.Ok S → (app a c).Ok S
+  | .seq a b, c, ⟨ha, hb⟩, hc => ⟨ha, Ok_app hb hc⟩
+  | .inc _, _, ha, hc => ⟨ha, hc⟩
+  | .nop, _, ha, hc => ⟨ha, hc⟩
+  | .dec _, _, ha, hc => ⟨ha, hc⟩
+  | .clr _, _, ha, hc => ⟨ha, hc⟩
+  | .add _ _, _, ha, hc => ⟨ha, hc⟩
+  | .mv _ _, _, ha, hc => ⟨ha, hc⟩
+  | .mv2 _ _, _, ha, hc => ⟨ha, hc⟩
+  | .rep _ _, _, ha, hc => ⟨ha, hc⟩
+  | .ifz _ _ _, _, ha, hc => ⟨ha, hc⟩
+  | .ifzD _ _ _, _, ha, hc => ⟨ha, hc⟩
+
+theorem Ok_rassoc {S : ℕ} : ∀ {s : St}, s.Ok S → (rassoc s).Ok S
+  | .seq s t, ⟨hs, ht⟩ => Ok_app (Ok_rassoc hs) (Ok_rassoc ht)
+  | .rep x b, ⟨hx, hb, hW⟩ => ⟨hx, Ok_rassoc hb, by rwa [W_rassoc]⟩
+  | .ifz x s t, ⟨hx, hs, ht⟩ => ⟨hx, Ok_rassoc hs, Ok_rassoc ht⟩
+  | .ifzD x s t, ⟨hx, hs, ht, hW⟩ => ⟨hx, Ok_rassoc hs, Ok_rassoc ht, by rwa [W_rassoc]⟩
+  | .inc _, h => h
+  | .nop, h => h
+  | .dec _, h => h
+  | .clr _, h => h
+  | .add _ _, h => h
+  | .mv _ _, h => h
+  | .mv2 _ _, h => h
+
+theorem sem_app : ∀ (a c : St) (r : Regs), sem (app a c) r = sem c (sem a r)
+  | .seq a b, c, r => by simp only [app, sem_seq, sem_app b c]
+  | .inc _, _, _ => rfl
+  | .nop, _, _ => rfl
+  | .dec _, _, _ => rfl
+  | .clr _, _, _ => rfl
+  | .add _ _, _, _ => rfl
+  | .mv _ _, _, _ => rfl
+  | .mv2 _ _, _, _ => rfl
+  | .rep _ _, _, _ => rfl
+  | .ifz _ _ _, _, _ => rfl
+  | .ifzD _ _ _, _, _ => rfl
+
+theorem sem_rassoc : ∀ s : St, sem (rassoc s) = sem s
+  | .seq s t => by funext r; simp only [rassoc, sem_app, sem_seq, sem_rassoc s, sem_rassoc t]
+  | .rep x b => by funext r; simp only [rassoc, sem, sem_rassoc b]
+  | .ifz x s t => by funext r; simp only [rassoc, sem, sem_rassoc s, sem_rassoc t]
+  | .ifzD x s t => by funext r; simp only [rassoc, sem, sem_rassoc s, sem_rassoc t]
+  | .inc _ => rfl
+  | .nop => rfl
+  | .dec _ => rfl
+  | .clr _ => rfl
+  | .add _ _ => rfl
+  | .mv _ _ => rfl
+  | .mv2 _ _ => rfl
+
+/-- The pipeline used by the backend. -/
+def compile (S : ℕ) (s : St) : T := comp (desugar S (rassoc s))
+
+/-- **Correctness of `compile`.** -/
+theorem compile_correct' {S : ℕ} {s : St} (hs : s.Ok S) :
+    (compile S s = .nil ∧ ∀ r, r S = 0 → sem s r = r) ∨
+    (compile S s ≠ .nil ∧ ∀ (t : T) (q : List Bool) (r : Regs) (q' : List Bool),
+      sub t q = some (compile S s) → brk 0 q = some q' → r S = 0 →
+      Reach t ⟨norm q, r⟩ ⟨q', sem s r⟩) := by
+  have h := compile_correct (Ok_rassoc hs)
+  rw [sem_rassoc] at h
+  exact h
+
 end IPT
 end BBB
