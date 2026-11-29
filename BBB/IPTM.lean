@@ -1630,5 +1630,80 @@ theorem sim_inc {t : IPT.T} (hden : Den P (.node P.root) t) {lay : List ℕ} (hn
   obtain ⟨d, hd⟩ := IPT.brk_length 0 qd q' hbrk
   omega
 
+/-- Simulation of an abstract `dnz x` step. -/
+theorem sim_dnz0 {t : IPT.T} (hden : Den P (.node P.root) t) {lay : List ℕ} (hnd : lay.Nodup)
+    {p : List Bool} {r : ℕ → ℕ} {x m : ℕ} (hdes : IPT.descend t p = (.dnz x, p ++ List.replicate m false))
+    (hx : x ∈ lay) (h0 : r x = 0) (hk : P.kOf x = lay.length - lay.idxOf x)
+    (hR : RunLe P.Z (p ++ List.replicate m false)) {q' : List Bool}
+    (hbrk : IPT.brk 1 (p ++ List.replicate m false) = some q') {g : ℕ}
+    (hF : (p ++ List.replicate m false).length + lay.length + 3 ≤ p.length + g) :
+    ∃ n g', Reach (mach P) (.node P.root) (tpc p 0 g (lay.map r) lay.length) 1 n (.node P.root)
+      (tpc q' 0 g' (lay.map r) lay.length) 1 ∧
+      p.length + g ≤ q'.length + g' := by
+  set qd := p ++ List.replicate m false with hqd
+  have hid := IPT.descend_idem t p
+  rw [hdes] at hid
+  have hqd' : (IPT.descend t qd).2 = qd := by rw [hid]
+  have hl : (IPT.descend t qd).1 = .dnz x := by rw [hid]
+  have hqdl : qd.length = p.length + m := by simp [hqd]
+  set R := lay.length
+  set K := P.kOf x with hK
+  have hidx : lay.idxOf x < R := List.idxOf_lt_length_of_mem hx
+  have hK1 : 1 ≤ K := by omega
+  have hKR : K ≤ (lay.map r).length := by simp; omega
+  have hinto : ∀ b, into P b (.leaf (IPT.descend t qd).1) = (b, true, .inl (.D true K)) := by
+    intro b; rw [hl]; rfl
+  have hT : tpc p 0 g (lay.map r) lay.length = tpc qd 0 (g - m) (lay.map r) (lay.map r).length := by
+    rw [hqd, tpc_pad, List.length_map]; congr 1; omega
+  obtain ⟨n1, r1⟩ := passes (P := P) hden hqd' hinto hR hKR (g := g - m) (by omega)
+    K le_rfl
+  have hj : (lay.map r).length - K = lay.idxOf x := by simp; omega
+  rw [hj] at r1
+  have hv : (lay.map r)[lay.idxOf x]'(by simpa using hidx) = r x := getElem_map_idxOf hx r _
+  obtain ⟨n2, r2⟩ := op_dnz0 (P := P) hden hqd' hl hK.symm hK1 (g := g - m - K) (by omega)
+    hR (vs := lay.map r) (j := lay.idxOf x) (by simpa using hidx) (by rw [hv, h0]) hbrk
+  rw [List.length_map] at r2
+  refine ⟨_, _, Reach.cast_start (r1.trans r2) hT.symm, ?_⟩
+  obtain ⟨d, hd⟩ := IPT.brk_length 1 qd q' hbrk
+  omega
+
+/-- Simulation of an abstract `dnz x` step. -/
+theorem sim_dnzS {t : IPT.T} (hden : Den P (.node P.root) t) {lay : List ℕ} (hnd : lay.Nodup)
+    {p : List Bool} {r : ℕ → ℕ} {x m : ℕ} (hdes : IPT.descend t p = (.dnz x, p ++ List.replicate m false))
+    (hx : x ∈ lay) (h0 : r x ≠ 0) (hk : P.kOf x = lay.length - lay.idxOf x)
+    (hR : RunLe P.Z (p ++ List.replicate m false)) {q' : List Bool}
+    (hbrk : IPT.brk 0 (p ++ List.replicate m false) = some q') {g : ℕ}
+    (hF : (p ++ List.replicate m false).length + lay.length + 3 ≤ p.length + g) :
+    ∃ n g', Reach (mach P) (.node P.root) (tpc p 0 g (lay.map r) lay.length) 1 n (.node P.root)
+      (tpc q' 0 g' (lay.map (Function.update r x (r x - 1))) lay.length) 1 ∧
+      p.length + g ≤ q'.length + g' := by
+  set qd := p ++ List.replicate m false with hqd
+  have hid := IPT.descend_idem t p
+  rw [hdes] at hid
+  have hqd' : (IPT.descend t qd).2 = qd := by rw [hid]
+  have hl : (IPT.descend t qd).1 = .dnz x := by rw [hid]
+  have hqdl : qd.length = p.length + m := by simp [hqd]
+  set R := lay.length
+  set K := P.kOf x with hK
+  have hidx : lay.idxOf x < R := List.idxOf_lt_length_of_mem hx
+  have hK1 : 1 ≤ K := by omega
+  have hKR : K ≤ (lay.map r).length := by simp; omega
+  have hinto : ∀ b, into P b (.leaf (IPT.descend t qd).1) = (b, true, .inl (.D true K)) := by
+    intro b; rw [hl]; rfl
+  have hT : tpc p 0 g (lay.map r) lay.length = tpc qd 0 (g - m) (lay.map r) (lay.map r).length := by
+    rw [hqd, tpc_pad, List.length_map]; congr 1; omega
+  obtain ⟨n1, r1⟩ := passes (P := P) hden hqd' hinto hR hKR (g := g - m) (by omega)
+    K le_rfl
+  have hj : (lay.map r).length - K = lay.idxOf x := by simp; omega
+  rw [hj] at r1
+  have hv : (lay.map r)[lay.idxOf x]'(by simpa using hidx) = r x := getElem_map_idxOf hx r _
+  obtain ⟨u, hu⟩ : ∃ u, r x = u + 1 := ⟨r x - 1, by omega⟩
+  obtain ⟨n2, r2⟩ := op_dnzS (P := P) hden hqd' hl hK.symm hK1 (g := g - m - K) (by omega)
+    hR (vs := lay.map r) (j := lay.idxOf x) (by simpa using hidx) (u := u) (by rw [hv, hu]) hbrk
+  rw [map_set_idxOf hnd hx, List.length_map, show u = r x - 1 by omega] at r2
+  refine ⟨_, _, Reach.cast_start (r1.trans r2) hT.symm, ?_⟩
+  obtain ⟨d, hd⟩ := IPT.brk_length 0 qd q' hbrk
+  omega
+
 end IPTM
 end BBB
