@@ -1306,5 +1306,57 @@ theorem finish_brk (Rest : List Bool) {q : List Bool} (hR : RunLe P.Z q) (c k' :
   · rw [hm]; simp
   · rw [hm]; simp
 
+/-! ## Executing a register operation (selection finished) -/
+
+/-- Dispatch, read the full counter `1^k`, write the end mark: the operation's first state
+at the first gap cell. -/
+theorem op_prefix {t : IPT.T} (hden : Den P (.node P.root) t) {q : List Bool}
+    (hq : (IPT.descend t q).2 = q) {op : Bool} {k : ℕ}
+    (hinto : ∀ b, into P b (.leaf (IPT.descend t q).1) = (b, true, .inl (.D op k)))
+    (hk : 1 ≤ k) {g : ℕ} (hg : 1 ≤ g) {vs : List ℕ} {j : ℕ} :
+    ∃ n, Reach (mach P) (.node P.root) (tpc q k g vs j) 1 n (if op then .DNZg else .INCg)
+      (tapeL (true :: (q ++ List.replicate k true ++ [true]) ++
+        (List.replicate (g - 1) false ++ fileH vs j)))
+      ((true :: (q ++ List.replicate k true ++ [true])).length) := by
+  obtain ⟨g1, rfl⟩ : ∃ g1, g = g1 + 1 := ⟨g - 1, by omega⟩
+  rw [show g1 + 1 - 1 = g1 by omega]
+  set M := mach P
+  set Q0 := true :: (q ++ List.replicate k true) with hQ0
+  have eT0 : tpc q k (g1 + 1) vs j = tapeL (Q0 ++ false :: (List.replicate g1 false ++ fileH vs j)) := by
+    simp [tpc, hQ0, List.replicate_succ]
+  obtain ⟨n1, i', b, r1, hb, hδ⟩ := reach_descend (P := P) (tpc q k (g1 + 1) vs j) t P.root q 1
+    hden (by intro i hi; rw [hq] at hi ⊢; exact tpc_cell q k (g1 + 1) vs j i hi)
+  rw [hq] at r1 hb
+  have r2 := step_at (A := M) (q := .node i') (q' := .D op k) (w := b) (d := true) hb
+    (hδ.trans (hinto b))
+  rw [upd_same hb, moveHead_true] at r2
+  have hcnt : ∀ i < k - 1, (tpc q k (g1 + 1) vs j) ((1 + (q.length : ℤ) - 1 + 1) + i) = true := by
+    intro i hi
+    have := tapeL_rep (true :: q) (List.replicate (g1 + 1) false ++ fileH vs j) k true
+      (i := i) (by omega)
+    simp only [List.cons_append, List.length_cons] at this
+    simp only [tpc]
+    convert this using 2; push_cast; ring
+  have r3 := reach_chain (P := P) op (tpc q k (g1 + 1) vs j) _ (k - 1) k (by omega) hcnt
+  rw [show k - (k - 1) = 1 by omega] at r3
+  have hlast : (tpc q k (g1 + 1) vs j) ((1 + (q.length : ℤ) - 1 + 1) + ((k - 1 : ℕ) : ℤ)) = true := by
+    have := tapeL_rep (true :: q) (List.replicate (g1 + 1) false ++ fileH vs j) k true
+      (i := k - 1) (by omega)
+    simp only [List.cons_append, List.length_cons] at this
+    simp only [tpc]
+    convert this using 2; push_cast; ring
+  have r4 := step_at (A := M) (q := .D op 1) (q' := opStart op) (w := true) (d := true) hlast
+    (by simp [M, mach, δ])
+  rw [upd_same hlast, moveHead_true] at r4
+  have hz : (tpc q k (g1 + 1) vs j) (Q0.length : ℤ) = false := by
+    rw [eT0]; exact tapeL_at _ _ _
+  have r5 := step_at (A := M) (q := opStart op) (q' := if op then .DNZg else .INCg) (w := true)
+    (d := true) hz (by cases op <;> simp [M, mach, δ, opStart])
+  rw [moveHead_true] at r5
+  refine ⟨_, Reach.cast (((r1.trans r2).trans' r3 rfl rfl).trans' (r4.trans' r5 rfl ?_) rfl rfl) ?_ ?_⟩
+  · simp [hQ0]; push_cast; omega
+  · rw [eT0, tapeL_update_mid]; simp [hQ0]
+  · simp [hQ0]; ring
+
 end IPTM
 end BBB
