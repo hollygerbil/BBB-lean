@@ -110,8 +110,8 @@ theorem inLay_of_bounded {lay : List ℕ} {R : ℕ} (hR : ∀ i < R, i ∈ lay) 
     ∀ {p : NProg}, p.Bounded R → InLay lay p
   | .inc i, h => hR i h
   | .dec i, h => hR i h
-  | .seq p q, h => ⟨inLay_of_bounded hR h.1, inLay_of_bounded hR h.2⟩
-  | .loop i b, h => ⟨hR i h.1, inLay_of_bounded hR h.2⟩
+  | .seq _p _q, h => ⟨inLay_of_bounded hR h.1, inLay_of_bounded hR h.2⟩
+  | .loop i _b, h => ⟨hR i h.1, inLay_of_bounded hR h.2⟩
 
 end BL
 end BBB

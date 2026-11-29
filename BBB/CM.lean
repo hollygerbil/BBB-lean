@@ -233,7 +233,7 @@ variable (i : Fin R) (bk : Fin R → Λ)
 
 include hhome in
 /-- From the left end of column `i` walk home. -/
-theorem home_from_col (t : ℤ → Bool) (q : Λ) (ht : t ((i : ℤ) - R) = false)
+theorem home_from_col (t : ℤ → Bool) (q : Λ) (_ht : t ((i : ℤ) - R) = false)
     (hq : A.δ q (t ((i : ℤ) - R)) = hRule home ex (offOf R ((i : ℤ) - R)) (t ((i : ℤ) - R))) :
     ∃ K, A.Runs q t ((i : ℤ) - R) K ex t 0 := by
   have hi := i.isLt

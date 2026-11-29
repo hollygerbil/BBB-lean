@@ -280,10 +280,10 @@ instance (lay : List ℕ) (T : ℕ) (s : BBB.St) : Fintype (SS lay T s) := finS 
 instance (lay : List ℕ) (T : ℕ) (s : BBB.St) : DecidableEq (SS lay T s) := deqS lay T s
 
 def compileS (lay : List ℕ) (T : ℕ) : (s : BBB.St) → Frag (SS lay T s) Unit
-  | .inc x => incB _
+  | .inc _x => incB _
   | .nop => nopF
-  | .dec x => decB _
-  | .clr x => clrF _
+  | .dec _x => decB _
+  | .clr _x => clrF _
   | .add x y => seqF (repF (lay.idxOf y) (seqF (incB (lay.idxOf x)) (incB (lay.idxOf T))))
       (repF (lay.idxOf T) (incB (lay.idxOf y)))
   | .mv x y => repF (lay.idxOf y) (incB (lay.idxOf x))

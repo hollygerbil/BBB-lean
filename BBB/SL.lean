@@ -116,13 +116,13 @@ theorem sem_frame : ∀ (s : Stmt) (r : Regs) (z : ℕ), ¬ s.W z → sem s r z 
     · exact sem_frame t r z h.2
 
 theorem W_lt {S : ℕ} : ∀ {s : Stmt}, s.Ok S → ∀ {z}, s.W z → z < S
-  | .inc x, h, z, hz => hz ▸ h
-  | .dec x, h, z, hz => hz ▸ h
-  | .clr x, h, z, hz => hz ▸ h
-  | .add x _, h, z, hz => hz ▸ h.1
-  | .seq s t, h, z, hz => hz.elim (W_lt h.1) (W_lt h.2)
-  | .rep x b, h, z, hz => hz.elim (fun e => e ▸ h.1) (W_lt h.2.1)
-  | .ifz x s t, h, z, hz => hz.elim (W_lt h.2.1) (W_lt h.2.2)
+  | .inc _x, h, _z, hz => hz ▸ h
+  | .dec _x, h, _z, hz => hz ▸ h
+  | .clr _x, h, _z, hz => hz ▸ h
+  | .add _x _, h, _z, hz => hz ▸ h.1
+  | .seq _s _t, h, _z, hz => hz.elim (W_lt h.1) (W_lt h.2)
+  | .rep _x _b, h, _z, hz => hz.elim (fun e => e ▸ h.1) (W_lt h.2.1)
+  | .ifz _x _s _t, h, _z, hz => hz.elim (W_lt h.2.1) (W_lt h.2.2)
 
 theorem sem_hi {S : ℕ} {s : Stmt} (h : s.Ok S) (r : Regs) {z : ℕ} (hz : S ≤ z) :
     sem s r z = r z :=

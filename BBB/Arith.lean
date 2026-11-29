@@ -36,7 +36,7 @@ theorem decPair_eval {t f : ℕ} (htf : t ≠ f) :
 def ltF (a b f t1 t2 : ℕ) : NProg :=
   .seq (copy a t1 t2) (.seq (copy b f t2) (.loop t1 (.seq (.dec t1) (.dec f))))
 
-theorem ltF_eval {a b f t1 t2 : ℕ} (hab : a ≠ b) (haf : a ≠ f) (ha1 : a ≠ t1) (ha2 : a ≠ t2)
+theorem ltF_eval {a b f t1 t2 : ℕ} (_hab : a ≠ b) (haf : a ≠ f) (ha1 : a ≠ t1) (ha2 : a ≠ t2)
     (hbf : b ≠ f) (hb1 : b ≠ t1) (hb2 : b ≠ t2) (hf1 : f ≠ t1) (hf2 : f ≠ t2) (h12 : t1 ≠ t2)
     (r : Regs) (hf : r f = 0) (h1 : r t1 = 0) (h2 : r t2 = 0) :
     (ltF a b f t1 t2).Eval r (Function.update r f (r b - r a)) := by
