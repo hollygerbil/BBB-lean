@@ -1089,5 +1089,44 @@ decreasing_by
   all_goals
     split_ifs at hv <;> subst hv <;> simp_wf <;> omega
 
+/-! ## The selection chain and first-step substitution -/
+
+/-- `D op k` reads `c < k` counter ones. -/
+theorem reach_chain (op : Bool) (T : ℤ → Bool) (y : ℤ) :
+    ∀ (c k : ℕ), c < k → (∀ j < c, T (y + j) = true) →
+      Reach (mach P) (.D op k) T y c (.D op (k - c)) T (y + c)
+  | 0, k, _, _ => by simpa using Reach.refl (mach P) (.D op k) T y
+  | c + 1, k, hc, h => by
+    have h0 : T y = true := by simpa using h 0 (by omega)
+    have r1 := step_at (A := mach P) (q := .D op k) (q' := .D op (k - 1)) (w := true) (d := true)
+      h0 (by simp only [mach, δ]; rw [ite_eq_right (by omega)])
+    rw [upd_same h0, moveHead_true] at r1
+    have r2 := reach_chain op T (y + 1) c (k - 1) (by omega) (fun j hj => by
+      have := h (j + 1) (by omega); simpa [add_assoc, add_comm (1 : ℤ)] using this)
+    have := r1.trans r2
+    rw [show k - 1 - c = k - (c + 1) by omega, show y + 1 + (c : ℤ) = y + ((c + 1 : ℕ) : ℤ) by
+      push_cast; ring, show 1 + c = c + 1 by omega] at this
+    exact this
+
+/-- A run whose first step is taken by another state with the same action on the current
+cell. -/
+theorem Reach.swap_first {A : Frag Q Unit} {q q0 q' : Q} {T T' : ℤ → Bool} {x x' : ℤ} {n : ℕ}
+    (h : A.δ q (T x) = A.δ q0 (T x)) (r : Reach A q0 T x (n + 1) q' T' x') :
+    Reach A q T x (n + 1) q' T' x' := by
+  have hs : A.step ⟨.inl q, T, x⟩ = A.step ⟨.inl q0, T, x⟩ := by
+    simp only [Frag.step, h]
+  refine ⟨?_, fun j hj => ?_⟩
+  · rw [Function.iterate_succ_apply, hs, ← Function.iterate_succ_apply]; exact r.1
+  · rcases j with _ | j
+    · rfl
+    · rw [Function.iterate_succ_apply, hs, ← Function.iterate_succ_apply]; exact r.2 _ hj
+
+/-- A `Reach` between different states takes at least one step. -/
+theorem Reach.pos {A : Frag Q Unit} {q q' : Q} {T T' : ℤ → Bool} {x x' : ℤ} {n : ℕ}
+    (r : Reach A q T x n q' T' x') (hne : q ≠ q') : ∃ m, n = m + 1 := by
+  rcases n with _ | m
+  · have := r.1; simp at this; exact absurd this.1 hne
+  · exact ⟨m, rfl⟩
+
 end IPTM
 end BBB
