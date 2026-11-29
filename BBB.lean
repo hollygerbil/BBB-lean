@@ -41,3 +41,4 @@ import BBB.BProg5
 import BBB.Small5
 import BBB.Small6
 import BBB.IPT
+import BBB.IPSmall

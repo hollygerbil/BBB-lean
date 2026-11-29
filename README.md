@@ -1,9 +1,9 @@
-# BBB(N) > BB^[BB(N)](N) for every N ≥ 4312 — a Lean 4 formalization
+# BBB(N) > BB^[BB(N)](N) for every N ≥ 539 — a Lean 4 formalization
 
 This repository proves, in Lean 4 with Mathlib, that the **Beeping Busy Beaver** function
 dominates Busy Beaver iterated Busy-Beaver-many times, with an **explicit threshold**:
 
-> For every N ≥ 4312:  BBB(N) > BB(BB(⋯BB(N)⋯)), with BB applied BB(N) times.
+> For every N ≥ 539:  BBB(N) > BB(BB(⋯BB(N)⋯)), with BB applied BB(N) times.
 
 The qualitative fact (BBB eventually dominates every function computable with a BB / halting
 oracle) is known (Aaronson, *The Busy Beaver Frontier*, 2020). What is new here, as far as we
@@ -20,8 +20,9 @@ know, is a machine-checked proof and an explicit, small threshold.
   [carrino/Coq-BBB4](https://github.com/carrino/Coq-BBB4) (in which BBB(2) = 6, BBB(3) = 55,
   BBB(4) = 32,779,478 were proved), and states `MainStatement`. The theorem
   `BBB.Coq.main : MainStatement` is proved in `BBB/Coq.lean`.
-* The state count of the constructed machine (4,294 states beyond n) is computed **inside
-  the kernel** (`decide +kernel`), not by trusted evaluation.
+* The state count of the constructed machine (533 states beyond n: 366 machine states, the
+  writer, 2 beep states) is computed **inside the kernel** (`decide +kernel`), not by trusted
+  evaluation.
 
 Conventions (same as the bbchallenge wiki and the Coq development): 2 symbols, one
 bi-infinite tape, start in state 0 on a blank tape; the step that reads an undefined
@@ -86,8 +87,14 @@ BL.lean     block layout on the tape: register = block 1^(v+1)0; insert/delete/t
             look-ahead, walk home)
 BLS.lean    verified compiler `St → Turing-machine fragment`
 BodyB.lean  writer of the initial tape
-Small6.lean assembly: the writer pre-loads a, b, e; N := n + 22·14², overhead 4,294 ≤ 4312
-            (kernel), G N < BBB N
+Small6.lean assembly for the block backend (N₀ = 4312)
+IPT.lean    program trees with an instruction pointer: abstract machine, verified compiler
+            St → tree (`compile_correct'`), validity of paths
+IPTM.lean   the Turing machine of the instruction-pointer backend and its tape-level proofs
+            (selection by a hole, inc, dnz, break/continue, walk to the root, DAG descent),
+            `sim_reach`: abstract runs are realised by the machine; writer; restriction
+IPSmall.lean the concrete machine: tree, DAG table (276 nodes), kernel checks, 366 states,
+            rounds, N := n + 11·7², overhead 533 ≤ 539, G N < BBB N
 ```
 
 How a program becomes a Turing machine:
@@ -133,7 +140,8 @@ own version of the theorem):
 | `BL`, `BLC`, `BodyB`, `Small3` | block layout via counter programs: N₀ = 8,640 |
 | `BLS`, `Small4` | direct compiler: N₀ = 5,120 |
 | `BProg5`, `Small5` | tuned program: N₀ = 4,608 |
-| `Small6` | writer pre-loads the init constants: **N₀ = 4,312** |
+| `Small6` | writer pre-loads the init constants: N₀ = 4,312 |
+| `IPT`, `IPTM`, `IPSmall` | instruction-pointer backend: **N₀ = 539** |
 
 ## History: how the number came down
 
@@ -148,7 +156,8 @@ own version of the theorem):
 | block layout | 8,640 | registers as contiguous unary blocks: an operation costs its position, not the number of registers |
 | direct compiler | 5,120 | `ifz` = one test instead of ~14 counter instructions; fused test-and-decrement |
 | tuning | 4,608 | empty skip, max and flag computations as single loops, re-sorted layout |
-| pre-loaded constants | **4,312** | the writer writes a, b, e of K = a·bᵉ directly (1 state per unit instead of ~15) |
+| pre-loaded constants | 4,312 | the writer writes a, b, e of K = a·bᵉ directly (1 state per unit instead of ~15) |
+| instruction-pointer backend | **539** | the program counter lives on the tape: one state per node of the shared program DAG, a shared 41-state framework, register selection by a hole (after A. J. Wade's ZF machines) |
 
 The threshold is an upper bound produced by this construction, not the true point where
 BBB overtakes G.

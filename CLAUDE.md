@@ -305,3 +305,10 @@ would give an explicit N for statements like "BBB(n) > BB(BB(n)) for all n ≥ N
   negative cell). (4) Fintype subtype of reachable Q, kernel count, TreeOK/Den by decide,
   apply Bits.lt_BBB_of_body (topM adds beep+back = 2 states). (5) static gap first
   (writer gap ≈ Dmax+R+3), later the dynamic-gap argument (gap 11).
+- **N0 = 539 PROVED (2026-11-30)**: BBB/IPSmall.lean `BBB_gt_iterBB_539`, `BBBlit_gt_iterBB_539`,
+  Spec/Coq updated (`Coq.main` ∀ N ≥ 539), standard axioms only. Machine: 366 states (276 DAG
+  nodes + 52 chains + 29 framework + BRK0/1, CONT1, W0..4, SEEK), writer n+a+b+e+145 (static gap
+  g0 = 89 = Dmax 61 + R 26 + 3 - 1), topM +2. K = 11·7², overhead 533.
+  Kernel checks: den_main, leaves_main (TreeOK), closedB, card_S (~2 min total).
+  NEXT: dynamic gap (g0 ≈ 11, needs dnz counting through compile_correct) ⇒ ≈ 460; then
+  program-level savings (fewer registers: 4 states each; LEFT/RIGHT mirror; divmod nop).

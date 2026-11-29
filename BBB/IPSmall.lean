@@ -334,5 +334,92 @@ theorem tm_round (n a b e j : ℕ) {T : ℤ → Bool} {h : ℤ} (hb : Bdry n a b
     have h2 : (pathAt j).length + (z + g) ≤ qe.length + g' := hF'
     omega
 
+/-! ## The writer and the sequence of rounds -/
+
+/-- Initial gap (static bound: `Dmax + R + 3 ≤ 1 + g0`). -/
+def g0 : ℕ := 89
+
+/-- What the writer writes: marker, a path bit `1` (so that `CONT 1` starts at the root),
+the gap, the register file with `N = n` and the constants `a, b, e`. -/
+def Mw (n a b e : ℕ) : List Bool :=
+  true :: ([true] ++ (List.replicate g0 false ++ encL (0 :: lay.map (BP7.r0 n a b e))))
+
+theorem Mw_length (n a b e : ℕ) : (Mw n a b e).length = n + a + b + e + 145 := by
+  simp only [Mw, List.length_cons, List.length_append, List.length_singleton,
+    List.length_replicate, BP3.encL_length, List.sum_cons, List.length_map]
+  rw [show (lay.map (BP7.r0 n a b e)).sum = n + a + b + e from BP7.sum_r0 n a b e]
+  simp [g0, lay, BP6.lay]; ring
+
+theorem bdry0 (n a b e : ℕ) : Bdry n a b e 0 (tapeL (Mw n a b e)) 1 := by
+  refine ⟨[true], g0, ?_, rfl, runLeB_sound (by decide), by decide, by decide, by decide⟩
+  have := tapeL_fileH_end (true :: ([true] ++ List.replicate g0 false))
+    (lay.map (regsAt n a b e 0))
+  simp only [regsAt, ite_true, List.length_map, List.cons_append, List.append_assoc] at this ⊢
+  rw [this]; rfl
+
+/-- The sequence of round boundaries (chosen; the gaps are not explicit). -/
+noncomputable def seqB (n a b e : ℕ) : ∀ j : ℕ, {x : (ℤ → Bool) × ℤ // Bdry n a b e j x.1 x.2}
+  | 0 => ⟨(tapeL (Mw n a b e), 1), bdry0 n a b e⟩
+  | j + 1 =>
+    let x := seqB n a b e j
+    let h := tm_round n a b e j x.2
+    ⟨(h.choose_spec.choose, h.choose_spec.choose_spec.choose),
+      h.choose_spec.choose_spec.choose_spec.2⟩
+
+theorem seqB_runs (n a b e j : ℕ) : ∃ k, (mach P).Runs (.CONT 1) (seqB n a b e j).1.1
+    (seqB n a b e j).1.2 k (Gh.bit (n + a * b ^ e) j) (seqB n a b e (j + 1)).1.1
+    (seqB n a b e (j + 1)).1.2 :=
+  ⟨_, (tm_round n a b e j (seqB n a b e j).2).choose_spec.choose_spec.choose_spec.1⟩
+
+/-! ## The final theorem -/
+
+/-- The body: the machine restricted to its 366 reachable states, started at `CONT 1`. -/
+def Body : Frag {q // q ∈ S} Bool := restrict (mach P) S closed_S (.CONT 1) cont1_S
+
+theorem card_body : Fintype.card {q // q ∈ S} = 366 := by
+  rw [Fintype.card_coe]; exact card_S
+
+/-- The constant for `K = a * b ^ e`. -/
+def cIP (a b e : ℕ) : ℕ := (a + b + e + 145) + (366 + 2)
+
+theorem G_lt_BBB (a b e : ℕ) (hK : cIP a b e ≤ a * b ^ e) :
+    ∀ M ≥ a * b ^ e, G M < BBB M := by
+  classical
+  intro M hM
+  set n := M - a * b ^ e
+  have hN : n + a * b ^ e = M := by omega
+  have hpos : 0 < M := by simp [cIP] at hK; omega
+  obtain ⟨hfin, j1, hb1, hle⟩ := Gh.beeps (N := M) hpos
+  have hM0 : 0 < (Mw n a b e).length := by simp [Mw]
+  set d : ℤ := -(((Mw n a b e).length : ℤ) - 1)
+  let T : ℕ → (ℤ → Bool) × ℤ := fun j => (shiftT d (seqB n a b e j).1.1, (seqB n a b e j).1.2 + d)
+  choose k hk using seqB_runs n a b e
+  have key := lt_BBB_of_body (writeR (Mw n a b e) hM0) Body T k (Gh.bit M) (Mw n a b e).length
+    (by
+      have := writeR_runs (Mw n a b e) hM0
+      have e0 : (T 0).2 = -(((Mw n a b e).length : ℤ) - 1) + 1 := by
+        show (1 : ℤ) + d = _; simp only [d]; ring
+      rw [e0]; exact this)
+    (fun j => by
+      have := IPTM.Runs.shift (hk j) d
+      rw [hN] at this
+      exact Runs.restrict closed_S cont1_S cont1_S this)
+    hfin hb1 (N := M) (by
+      rw [Fintype.card_fin, card_body, Mw_length]
+      simp only [cIP] at hK; omega)
+  omega
+
+/-- The overhead for `K = 11 * 7 ^ 2 = 539`. -/
+theorem cIP_value : cIP 11 7 2 = 533 := by decide
+
 end IPS
+
+/-- **`BBB N > BB^[BB N] N` for every `N ≥ 539`** (our convention). -/
+theorem BBB_gt_iterBB_539 : ∀ N ≥ 539, BB^[BB N] N < BBB N := fun N hN =>
+  IPS.G_lt_BBB 11 7 2 (by rw [IPS.cIP_value]; norm_num) N (by norm_num; omega)
+
+/-- The same in the literature convention (one-based last-beep score). -/
+theorem BBBlit_gt_iterBB_539 : ∀ N ≥ 539, BB^[BB N] N < BBBlit N := fun N hN =>
+  lt_of_lt_of_le (BBB_gt_iterBB_539 N hN) (BBB_le_BBBlit N)
+
 end BBB
