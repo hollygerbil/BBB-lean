@@ -1130,5 +1130,44 @@ theorem Reach.pos {A : Frag Q Bool} {q q' : Q} {T T' : ℤ → Bool} {x x' : ℤ
   · have := r.1; simp at this; exact absurd this.1 hne
   · exact ⟨m, rfl⟩
 
+/-! ## Configurations -/
+
+/-- Register file with the hole before block `j` (`j = vs.length`: no hole). -/
+def fileH (vs : List ℕ) (j : ℕ) : List Bool := encL (0 :: vs.take j) ++ false :: encL (vs.drop j)
+
+/-- Tape: marker, descent path `q`, counter `1^c`, `g` zeros, register file with hole `j`. -/
+def tpc (q : List Bool) (c g : ℕ) (vs : List ℕ) (j : ℕ) : ℤ → Bool :=
+  tapeL (true :: (q ++ (List.replicate c true ++ (List.replicate g false ++ fileH vs j))))
+
+theorem fileH_succ {vs : List ℕ} {j : ℕ} (hj : j < vs.length) :
+    fileH vs (j + 1) = encL (0 :: (vs.take j ++ [vs[j]])) ++ false :: encL (vs.drop (j + 1)) := by
+  simp only [fileH]
+  rw [List.take_succ, List.getElem?_eq_getElem hj]
+  rfl
+
+theorem fileH_at {vs : List ℕ} {j : ℕ} (hj : j < vs.length) :
+    fileH vs j = encL (0 :: vs.take j) ++ false :: (blk vs[j] ++ encL (vs.drop (j + 1))) := by
+  simp only [fileH]
+  rw [List.drop_eq_getElem_cons hj]
+  simp only [encL_cons]
+
+theorem RunLe.append_ones {Z : ℕ} {q : List Bool} (h : RunLe Z q) (c : ℕ) :
+    RunLe Z (q ++ List.replicate c true) := by
+  induction c with
+  | zero => simpa using h
+  | succ c ih =>
+    intro n hn
+    rw [List.replicate_succ', ← List.append_assoc] at hn ⊢
+    rcases Nat.lt_or_ge n (q ++ List.replicate c true ++ [true]).length with h1 | h1
+    · rw [List.take_append_of_le_length (by simp at h1 ⊢; omega)]
+      exact ih n (by simp at h1 ⊢; omega)
+    · have : n = (q ++ List.replicate c true ++ [true]).length := by simp at h1 hn ⊢; omega
+      subst this
+      rw [List.take_length, trail_true]; exact Nat.zero_le _
+
+theorem trail_ones (q : List Bool) (c : ℕ) (hc : 0 < c) : trail (q ++ List.replicate c true) = 0 := by
+  obtain ⟨d, rfl⟩ : ∃ d, c = d + 1 := ⟨c - 1, by omega⟩
+  rw [List.replicate_succ', ← List.append_assoc, trail_true]
+
 end IPTM
 end BBB

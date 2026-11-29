@@ -172,6 +172,15 @@ theorem descend_norm (t : T) (p : List Bool) : descend t (norm p) = descend t p 
   conv_rhs => rw [hj]
   rw [descend_rep]
 
+/-- Descending along a descent path reproduces it. -/
+theorem descend_idem : ∀ (t : T) (p : List Bool), descend t (descend t p).2 = descend t p
+  | .nil, _ => by simp [descend]
+  | .leaf _, _ => by simp [descend]
+  | .cons a b, [] => by simp only [descend]; simp [descend_idem a []]
+  | .cons a b, c :: p => by
+    simp only [descend]
+    cases c <;> simp [descend_idem]
+
 /-! ## Subtrees -/
 
 def sub : T → List Bool → Option T
