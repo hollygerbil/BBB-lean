@@ -12,7 +12,7 @@ compiled with `IPT.compile`; its shared DAG; the machine data `P`; the checks
 namespace BBB
 namespace IPS
 
-open IPT IPTM
+open IPT IPTM BL
 
 abbrev lay : List ℕ := BP6.lay
 abbrev SR : ℕ := BP6.SR
@@ -145,7 +145,7 @@ theorem leafB_sound {q : List Bool} {l : IPT.Lf} (h : leafB q l = true) : LeafOK
     | exact ⟨h.1.1.1, runLeB_sound h.1.1.2, h.1.2, h.2⟩
     | trivial
 
-theorem den_main : denB tbl (.node root) mainT = true := by decide +kernel
+theorem den_main : denB P.tbl (.node P.root) mainT = true := by decide +kernel
 
 theorem leaves_main : checkLeaves leafB mainT [] = true := by decide +kernel
 
@@ -234,6 +234,105 @@ theorem abs_round (M j : ℕ) :
     simp only [ite_true]
     rw [← hnext]
     exact h1.trans (.single hs)
+
+/-! ## Rounds of the machine -/
+
+theorem den : Den P (.node P.root) mainT := denB_sound (P := P) _ _ den_main
+
+theorem treeOK : TreeOK P lay Dmax mainT := fun q l h => by
+  have := checkLeaves_sound leafB mainT [] leaves_main q l h
+  exact leafB_sound (by simpa using this)
+
+/-- Registers and loop path at the start of round `j` (round `0` also runs INIT). -/
+def regsAt (n a b e : ℕ) (j : ℕ) : ℕ → ℕ :=
+  if j = 0 then BP7.r0 n a b e else BP2.canon (n + a * b ^ e) j (BP2.pv (n + a * b ^ e) j)
+
+def pathAt (j : ℕ) : List Bool := if j = 0 then [] else [true]
+
+theorem abs_run (n a b e j : ℕ) :
+    IPT.Reach mainT ⟨pathAt j, regsAt n a b e j⟩
+      ⟨if Gh.bit (n + a * b ^ e) j then [true, true, false, true] else [true, true, true],
+        regsAt n a b e (j + 1)⟩ := by
+  have hr := abs_round (n + a * b ^ e) j
+  have h1 : regsAt n a b e (j + 1) = BP2.canon (n + a * b ^ e) (j + 1) (BP2.pv (n + a * b ^ e) (j + 1)) := by
+    simp [regsAt]
+  rw [h1]
+  by_cases hj : j = 0
+  · subst hj
+    have h0 : regsAt n a b e 0 = BP7.r0 n a b e := by simp [regsAt]
+    rw [h0, show pathAt 0 = [] from rfl]
+    rw [show BP2.pv (n + a * b ^ e) 0 = 0 from rfl] at hr
+    exact (abs_init n a b e).trans hr
+  · have h0 : regsAt n a b e j = BP2.canon (n + a * b ^ e) j (BP2.pv (n + a * b ^ e) j) := by
+      simp [regsAt, hj]
+    rw [h0, show pathAt j = [true] by simp [pathAt, hj]]
+    exact hr
+
+/-- A round boundary: the machine is about to restart the loop with `CONT 1`. -/
+def Bdry (n a b e j : ℕ) (T : ℤ → Bool) (h : ℤ) : Prop :=
+  ∃ pc g, T = tapeL (true :: (pc ++ (List.replicate g false ++
+      fileH (lay.map (regsAt n a b e j)) lay.length))) ∧ h = pc.length ∧ RunLe 4 pc ∧
+    1 ≤ pc.count true ∧ IPT.cont 1 pc = pathAt j ∧ Dmax + lay.length + 3 ≤ pc.length + g
+
+theorem tm_round (n a b e j : ℕ) {T : ℤ → Bool} {h : ℤ} (hb : Bdry n a b e j T h) :
+    ∃ k T' h', (mach P).Runs (.CONT 1) T h k (Gh.bit (n + a * b ^ e) j) T' h' ∧
+      Bdry n a b e (j + 1) T' h' := by
+  obtain ⟨pc, g, rfl, rfl, hR, hc, hcont, hF⟩ := hb
+  set vs := lay.map (regsAt n a b e j)
+  obtain ⟨n1, z, r1, hz⟩ := restart (P := P) (List.replicate g false ++ fileH vs lay.length) hR hc
+  rw [hcont] at r1 hz
+  have e1 : tapeL (true :: (pathAt j ++ (List.replicate z false ++ (List.replicate g false ++
+      fileH vs lay.length)))) = tpc (pathAt j) 0 (z + g) vs lay.length := by
+    simp [tpc, rep_merge]
+  rw [e1] at r1
+  have hv : IPT.Valid mainT (pathAt j) := by
+    unfold pathAt; split_ifs
+    · exact ⟨_, rfl⟩
+    · exact ⟨_, rfl⟩
+  obtain ⟨n2, g', r2, hF'⟩ := sim_reach (P := P) den BP6.lay_nodup treeOK (abs_run n a b e j) hv
+    (g := z + g) (by show Dmax + lay.length + 3 ≤ (pathAt j).length + (z + g); omega)
+  simp only at r2 hF'
+  set qe := if Gh.bit (n + a * b ^ e) j then [true, true, false, true] else [true, true, true]
+    with hqe
+  have hdes : IPT.descend mainT qe = (.exit (Gh.bit (n + a * b ^ e) j), qe) := by
+    rw [hqe]; split_ifs with hbit
+    · rw [hbit]; exact descend_exitT
+    · rw [Bool.not_eq_true] at hbit; rw [hbit]; exact descend_exitF
+  set vs' := lay.map (regsAt n a b e (j + 1))
+  obtain ⟨n3, r3⟩ := exit_run (P := P) den hdes
+    (List.replicate 0 true ++ (List.replicate g' false ++ fileH vs' lay.length))
+  rw [show tapeL (true :: (qe ++ (List.replicate 0 true ++ (List.replicate g' false ++
+    fileH vs' lay.length)))) = tpc qe 0 g' vs' lay.length by simp [tpc]] at r3
+  refine ⟨_, _, _, Reach.runs' (r1.trans r2) r3 rfl rfl, ?_⟩
+  -- the next boundary
+  have hqe0 : qe = qe.dropLast ++ [true] := by rw [hqe]; split_ifs <;> rfl
+  have hupd : Function.update (tpc qe 0 g' vs' lay.length) (qe.length : ℤ) false =
+      tapeL (true :: (qe.dropLast ++ (List.replicate (g' + 1) false ++ fileH vs' lay.length))) := by
+    have := tapeL_update_mid (true :: qe.dropLast)
+      (List.replicate g' false ++ fileH vs' lay.length) true false
+    have hl : ((true :: qe.dropLast).length : ℤ) = qe.length := by
+      conv_rhs => rw [hqe0]
+      simp
+    have ht : tpc qe 0 g' vs' lay.length = tapeL (true :: qe.dropLast ++ true ::
+        (List.replicate g' false ++ fileH vs' lay.length)) := by
+      have e2 : tpc qe 0 g' vs' lay.length = tapeL (true :: (qe ++ (List.replicate g' false ++
+          fileH vs' lay.length))) := by simp [tpc]
+      rw [e2]
+      conv_lhs => rw [hqe0]
+      simp
+    rw [ht, ← hl, this, List.replicate_succ]
+    simp
+  refine ⟨qe.dropLast, g' + 1, hupd, ?_, ?_, ?_, ?_, ?_⟩
+  · conv_lhs => rw [hqe0]
+    simp
+  · rw [hqe]; split_ifs <;> exact runLeB_sound (by decide)
+  · rw [hqe]; split_ifs <;> decide
+  · rw [hqe]; split_ifs <;> simp [pathAt, IPT.cont, IPT.contR, IPT.norm]
+  · have : qe.length = qe.dropLast.length + 1 := by conv_lhs => rw [hqe0]
+                                                    simp
+    show Dmax + lay.length + 3 ≤ qe.dropLast.length + (g' + 1)
+    have h2 : (pathAt j).length + (z + g) ≤ qe.length + g' := hF'
+    omega
 
 end IPS
 end BBB
