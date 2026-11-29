@@ -197,3 +197,13 @@ would give an explicit N for statements like "BBB(n) > BB(BB(n)) for all n ≥ N
   The example machine no longer writes / counts down answers: config (m, it, x),
   just asks G j for j = 2n..0 and halts. c 69,623,756 → **56,303,548**,
   N0 = **112,607,096** (round csz 788,576 → 637,210, R = 88).
+- PLAN "SMALL c" (2026-11-29, user approved all stages). Research: ZF machines went
+  7910 → 192 states (register machine, unary blocks `1^{v+1}0`, shared 7-state
+  arithmetic, selectors); Gregory Morse's beeping compiler (github GregoryMorse/NP-complete):
+  counter program ~177 instr / 17 regs → 1371 states, native 278, Lean-verified.
+  Our c is big because (a) Code-level program ~640K instr, (b) column layout R = 88.
+  Stage 1: specialised B (no POM): round t computes V_t = ĝ_t(ĝ_t^[ĝ_t N - 1] N),
+  ĝ_t(k) = max runtime ≤ t of k-state TMs (0 if none) ≤ t; beep iff V_t ≠ V_{t-1}.
+  Last change t1 has V_{t1} = G N ≤ t1. Hand-written NProg + Lean proof, old backend.
+  Stage 2: block-layout backend with shared routines. Stage 3: hand tuning.
+  N: add constant K in program (binary), pad states (BBB monotone / card ≤) → N0 ≈ c.
