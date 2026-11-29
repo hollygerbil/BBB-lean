@@ -182,6 +182,10 @@ theorem tapeL_get (L : List Bool) (i : ℕ) (hi : i < L.length) :
 theorem Reach.cast_end {A : Frag Q Bool} {q q' : Q} {t t' : ℤ → Bool} {x y y' : ℤ} {k : ℕ}
     (r : Reach A q t x k q' t' y) (e : y = y') : Reach A q t x k q' t' y' := e ▸ r
 
+/-- Rewrite the start tape of a `Reach`. -/
+theorem Reach.cast_start {A : Frag Q Bool} {q q' : Q} {t t0 t' : ℤ → Bool} {x y : ℤ} {k : ℕ}
+    (r : Reach A q t x k q' t' y) (e : t = t0) : Reach A q t0 x k q' t' y := e ▸ r
+
 /-- Rewrite the end tape and position of a `Reach`. -/
 theorem Reach.cast {A : Frag Q Bool} {q q' : Q} {t t' t'' : ℤ → Bool} {x y y' : ℤ} {k : ℕ}
     (r : Reach A q t x k q' t' y) (et : t' = t'') (e : y = y') : Reach A q t x k q' t'' y' :=
@@ -1567,6 +1571,64 @@ theorem passes {t : IPT.T} (hden : Den P (.node P.root) t) {q : List Bool}
       show g - c - 1 = g - (c + 1) by omega,
       show vs.length - c - 1 = vs.length - (c + 1) by omega] at r2
     exact ⟨_, r1.trans r2⟩
+
+theorem tpc_pad (p : List Bool) (m g : ℕ) (vs : List ℕ) (j : ℕ) :
+    tpc (p ++ List.replicate m false) 0 g vs j = tpc p 0 (m + g) vs j := by
+  simp [tpc, rep_merge]
+
+theorem map_set_idxOf {lay : List ℕ} (hnd : lay.Nodup) {x : ℕ} (hx : x ∈ lay) (r : ℕ → ℕ)
+    (w : ℕ) : (lay.map r).set (lay.idxOf x) w = lay.map (Function.update r x w) := by
+  apply List.ext_getElem (by simp)
+  intro i h1 h2
+  simp only [List.getElem_set, List.getElem_map, Function.update_apply]
+  have hi : lay.idxOf x < lay.length := List.idxOf_lt_length_of_mem hx
+  by_cases h : lay.idxOf x = i
+  · subst h; simp [List.getElem_idxOf hi]
+  · rw [if_neg h, if_neg]
+    intro hxi
+    apply h
+    rw [← hxi]
+    exact List.Nodup.idxOf_getElem hnd i (by simpa using h1)
+
+theorem getElem_map_idxOf {lay : List ℕ} {x : ℕ} (hx : x ∈ lay) (r : ℕ → ℕ)
+    (h : lay.idxOf x < (lay.map r).length) : (lay.map r)[lay.idxOf x] = r x := by
+  simp [List.getElem_idxOf (List.idxOf_lt_length_of_mem hx)]
+
+/-- Simulation of an abstract `inc x` step (selection passes, then the increment). -/
+theorem sim_inc {t : IPT.T} (hden : Den P (.node P.root) t) {lay : List ℕ} (hnd : lay.Nodup)
+    {p : List Bool} {r : ℕ → ℕ} {x m : ℕ} (hdes : IPT.descend t p = (.inc x, p ++ List.replicate m false))
+    (hx : x ∈ lay) (hk : P.kOf x = lay.length - lay.idxOf x)
+    (hR : RunLe P.Z (p ++ List.replicate m false)) {q' : List Bool}
+    (hbrk : IPT.brk 0 (p ++ List.replicate m false) = some q') {g : ℕ}
+    (hF : (p ++ List.replicate m false).length + lay.length + 3 ≤ p.length + g) :
+    ∃ n g', Reach (mach P) (.node P.root) (tpc p 0 g (lay.map r) lay.length) 1 n (.node P.root)
+      (tpc q' 0 g' (lay.map (Function.update r x (r x + 1))) lay.length) 1 ∧
+      q'.length + g' = p.length + g := by
+  set qd := p ++ List.replicate m false with hqd
+  have hid := IPT.descend_idem t p
+  rw [hdes] at hid
+  have hqd' : (IPT.descend t qd).2 = qd := by rw [hid]
+  have hl : (IPT.descend t qd).1 = .inc x := by rw [hid]
+  have hqdl : qd.length = p.length + m := by simp [hqd]
+  set R := lay.length
+  set K := P.kOf x with hK
+  have hidx : lay.idxOf x < R := List.idxOf_lt_length_of_mem hx
+  have hK1 : 1 ≤ K := by omega
+  have hKR : K ≤ (lay.map r).length := by simp; omega
+  have hinto : ∀ b, into P b (.leaf (IPT.descend t qd).1) = (b, true, .inl (.D false K)) := by
+    intro b; rw [hl]; rfl
+  have hT : tpc p 0 g (lay.map r) lay.length = tpc qd 0 (g - m) (lay.map r) (lay.map r).length := by
+    rw [hqd, tpc_pad, List.length_map]; congr 1; omega
+  obtain ⟨n1, r1⟩ := passes (P := P) hden hqd' hinto hR hKR (g := g - m) (by omega)
+    K le_rfl
+  have hj : (lay.map r).length - K = lay.idxOf x := by simp; omega
+  rw [hj] at r1
+  obtain ⟨n2, r2⟩ := op_inc (P := P) hden hqd' hl hK.symm hK1 (g := g - m - K) (by omega)
+    hR (vs := lay.map r) (j := lay.idxOf x) (by simpa using hidx) hbrk
+  rw [getElem_map_idxOf hx, map_set_idxOf hnd hx, List.length_map] at r2
+  refine ⟨_, _, Reach.cast_start (r1.trans r2) hT.symm, ?_⟩
+  obtain ⟨d, hd⟩ := IPT.brk_length 0 qd q' hbrk
+  omega
 
 end IPTM
 end BBB
