@@ -27,6 +27,8 @@ open Function St
 
 inductive Lf where
   | inc (x : ℕ) | dnz (x : ℕ) | brk (k : ℕ) | cont (k : ℕ) | beep | halt
+  /-- End of a round: the machine leaves the body with this bit (see `IPTM`). -/
+  | exit (b : Bool)
   deriving DecidableEq, Repr
 
 inductive T where
@@ -224,6 +226,7 @@ def step (t : T) (c : Cfg) : Option (Cfg × Bool) :=
   | (.cont k, p) => some (⟨cont k p, c.r⟩, false)
   | (.beep, p) => (brk 0 p).map fun p' => (⟨p', c.r⟩, true)
   | (.halt, _) => none
+  | (.exit _, _) => none
 
 /-- Reachability by quiet (non-beeping) steps. -/
 inductive Reach (t : T) : Cfg → Cfg → Prop
