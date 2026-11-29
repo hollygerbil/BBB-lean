@@ -262,3 +262,7 @@ would give an explicit N for statements like "BBB(n) > BB(BB(n)) for all n ≥ N
   tape as path in a binary cons tree, ONE state per (shared) tree node, shared framework
   ~68 states for register ops + IP advance (break/continue), ~3 states/register.
   Our round ≈ 224 primitive ops ⇒ estimate N0 ≈ 400-500 with such a backend.
+- IP BACKEND DESIGN (2026-11-29, notes/ip-backend.md): measured DAG of ROUND+flag = 258
+  distinct cons nodes (316 unshared), depth 42, 62 leaf kinds; estimate N0 ≈ 550.
+  Files planned: IPT (tree machine), IPC (St → Tree), IPDag (hash-consing), IPTM (TM +
+  tape: marker, path, end mark, gap, BL register file), IPTop (writer, beeps, N0).

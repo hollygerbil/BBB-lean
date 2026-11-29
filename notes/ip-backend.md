@@ -1,0 +1,121 @@
+# Design: an instruction-pointer / shared-DAG backend for the BBB beeper
+
+Status: design (2026-11-29). Replaces the inlining block-layout backend (`BL`, `BLS`), whose
+cost is `p + 6 ... p + 15` states per operation (p = register position), 3945 states for
+the round program. Model: the NQL / TMBuilder machines (see `zf-machines.md`).
+
+## 1. Measured size (prototype, `#eval` on `BP5.ROUND` + flag test)
+
+Compiling `St` into a binary tree (scheme in section 3) gives
+
+| | value |
+|---|---|
+| cons nodes, no sharing | 316 |
+| **distinct cons nodes (shared DAG)** | **258** |
+| depth | 42 |
+| distinct leaves (op, register) | 62 |
+
+Estimated total: DAG 258 + register chains ~70 + shared automata and IP walking ~40 +
+INIT ~40 + writer (registers 52 + gap ~45 + constants) ~ 120  =>  **N0 ~ 550** (now 4312).
+
+## 2. Tape layout
+
+```
+0^∞  1  b_1 b_2 ... b_d  [1]  0 0 ... 0  |  R_0  R_1  ...  R_25  0^∞
+     ^marker  path (IP)  ^end mark       ^ cell 0: register file (BL blocks 1^(v+1) 0)
+```
+
+* The **path** `b_1 ... b_d` is the position in the program tree: bit `b_i` says which child
+  (0 = left, 1 = right) of the i-th cons node on the way down. Cells after the path are 0,
+  so a path is implicitly extended by zeros (= leftmost descent).
+* The **end mark** is a 1 written right after the path while a leaf is being executed, so
+  the way back from the register file can find the end of the path.
+* The gap between the path and cell 0 holds at least `depth + 3` cells, so at least two
+  zeros always precede cell 0. That is the condition the `BL` home walk needs.
+* The register file is exactly the current `BL` encoding. Its left end stays at cell 0,
+  because insert and delete only shift the part to the right of the register. So the
+  existing lemmas `reach_carry`, `reach_del` and `runs_home` are reused.
+
+## 3. Program trees
+
+```
+Leaf ::= inc r | dec r | dnz r | brk k | cont k | beep
+Tree ::= leaf Leaf | cons Tree Tree
+```
+
+One TM state per **cons node**: it reads the current path bit and moves right into the
+left or right child. Reaching a leaf means jumping into the shared framework, so leaves
+cost no states of their own.
+
+* `inc r`, `dec r` (saturating): perform the operation, then **advance**.
+* `dnz r` (decrement-if-nonzero): nonzero, so decrement and advance; zero, so **break 1**.
+* `brk k`: finish k extra enclosing left subtrees, then advance.
+* `cont k`: clear the path back k right-steps (restart a loop), then go to the root.
+* `beep`: one transition through the designated beep state, then advance.
+
+Path updates, done by walking left from the end mark:
+
+* **advance** (= `brk 0`): turn trailing 1s into 0, then the first 0 into 1. This is binary
+  increment with truncation: the next leaf in left-to-right order.
+* **break k**: clear 1s; at a 0, clear it and do `break (k-1)`.
+* **continue k**: clear cells until k ones have been cleared, then walk to the root.
+
+All of these are position-independent, which is what makes sharing sound: a subtree means
+the same thing wherever it occurs.
+
+Compilation from `St` (as measured in section 1):
+
+| `St` | tree |
+|---|---|
+| `seq s t` | `cons (C s) (C t)` (`nop` dropped) |
+| `rep x b` | `cons (dnz x) (cons (C b) (cont 2))`, for `b = nop`: `cons (dnz x) (cont 1)` |
+| `clr x` | `rep x nop` |
+| `ifz x s t` | `cons (cons (dnz x) (inc x ; C t ; brk 1)) (C s)` |
+| `ifzD x s t` | `cons (cons (dnz x) (C t ; brk 1)) (C s)` |
+| `add`, `mv`, `mv2` | the usual loops (temporary register for `add`) |
+
+Whole program: `main = cons INIT (loop forever (ROUND ; ifz f nop (dec f ; beep)))`.
+INIT runs once, the round loop never exits, and there is no IP overflow and no Frag exit.
+
+## 4. The framework (shared states)
+
+1. **Leaf entry.** Write the end mark, then walk right over the zeros of the gap to cell 0.
+2. **Register chains.** For every operation type and every register index i, one state:
+   skip one block and go to the state for i-1. At index 0, enter the shared automaton.
+   About 3 states per register, shared by all instructions. This replaces the `p` states
+   that every single operation pays today.
+3. **Shared automata:** `inc` = BL carry insert, `dec` and `dnz` = BL look-ahead delete
+   with zero test (two exits).
+4. **Home and back to the IP:** BL home walk to cell 0, then left over the gap zeros to the
+   end mark, then erase it.
+5. **Path update** (advance / break k / continue k), then **return to root**: walk left to
+   the marker and step right into the root node's state. Two ways to find the marker:
+   (a) the NQL trick, where valid paths contain no run of more than Z zeros, so the walk
+   stops after Z+1 zeros and goes back to the first 1 (Z + 2 states); or (b) count.
+
+## 5. Proof plan (Lean files)
+
+* `IPT.lean`: syntax `Leaf`, `Tree`. Abstract machine: configuration = (path, registers),
+  step = dispatch the path in the tree, execute the leaf, update the path. Big-step lemmas
+  for seq, loops and branches, proved once for any position (context = list of ancestors).
+* `IPC.lean`: compiler `St → Tree`, theorem: from the start of `C s` the abstract machine
+  reaches "advance out of `C s`" with registers `St.sem s r` (under the `St.Ok` hypotheses).
+* `IPDag.lean`: hash-consing `Tree → table of distinct nodes`, with the lemma "entry i
+  denotes subtree s_i". The table and its length are checked by `decide +kernel`.
+* `IPTM.lean`: the TM (state type = framework ⊕ Fin (table length)), the tape encoding of
+  section 2, and the simulation theorem: one abstract step = a finite TM run between
+  encoded configurations. It visits the beep state exactly when the leaf is `beep`. The
+  register part reuses `BL` lemmas; the new tape reasoning covers the IP walks only.
+* `IPTop.lean`: writer (registers with pre-loaded a, b, e, then marker and gap); the
+  beep times of round j are increasing and occur iff `Gh.bit M j`; then reuse
+  `Gh.beeps` / `Bits` for `G N < BBB N`. Kernel-computed constant, new N0, update
+  `Spec`/`Coq`.
+
+## 6. Optimisations for later (not in the first version)
+
+* Balanced `seq` trees, which reduce the depth and hence the gap.
+* NQL alignment tricks: move `nop`s so that more subtrees coincide (Wade: 588 → 549).
+* Peephole removal of no-op transitions (Wade: 636 → 588).
+* Bootstrap loop that creates the empty registers instead of writing them (52 states).
+* Program-level changes (mirrored LEFT/RIGHT, `divmod` without `skip`) now pay off fully:
+  every operation removed saves about one state, and duplicated code is free.
