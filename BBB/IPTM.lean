@@ -1358,5 +1358,56 @@ theorem op_prefix {t : IPT.T} (hden : Den P (.node P.root) t) {q : List Bool}
   · rw [eT0, tapeL_update_mid]; simp [hQ0]
   · simp [hQ0]; ring
 
+theorem encL_set {vs : List ℕ} {j : ℕ} (hj : j < vs.length) (w : ℕ) :
+    encL (0 :: vs.set j w) = encL (0 :: vs.take j) ++ (blk w ++ encL (vs.drop (j + 1))) := by
+  rw [List.set_eq_take_append_cons_drop, if_pos hj]
+  simp [encL_append]
+
+theorem tapeL_fileH_end (L : List Bool) (vs : List ℕ) :
+    tapeL (L ++ fileH vs vs.length) = tapeL (L ++ encL (0 :: vs)) := by
+  simp only [fileH, List.take_length, List.drop_length, encL_nil]
+  rw [← List.append_assoc, tapeL_snoc_false]
+
+theorem tpc_end (q : List Bool) (g : ℕ) (vs : List ℕ) :
+    tpc q 0 g vs vs.length = tapeL (true :: (q ++ (List.replicate g false ++ encL (0 :: vs)))) := by
+  have := tapeL_fileH_end (true :: (q ++ List.replicate g false)) vs
+  simp only [tpc, List.replicate_zero, List.nil_append, List.cons_append, List.append_assoc]
+    at this ⊢
+  exact this
+
+/-- `inc`: the selected register grows by one, the path advances (`brk 0`). -/
+theorem op_inc {t : IPT.T} (hden : Den P (.node P.root) t) {q : List Bool}
+    (hq : (IPT.descend t q).2 = q) {x : ℕ} (hl : (IPT.descend t q).1 = .inc x) {k : ℕ}
+    (hk : P.kOf x = k) (hk1 : 1 ≤ k) {g : ℕ} (hg : 3 ≤ g) (hR : RunLe P.Z q) {vs : List ℕ}
+    {j : ℕ} (hj : j < vs.length) {q' : List Bool} (hbrk : IPT.brk 0 q = some q') :
+    ∃ n, Reach (mach P) (.node P.root) (tpc q k g vs j) 1 n (.node P.root)
+      (tpc q' 0 (q.length + k - q'.length + g) (vs.set j (vs[j] + 1))
+        (vs.set j (vs[j] + 1)).length) 1 := by
+  obtain ⟨n1, r1⟩ := op_prefix (P := P) (op := false) (k := k) hden hq
+    (fun b => by rw [hl]; simp [into, hk]) hk1 (g := g) (by omega) (vs := vs) (j := j)
+  simp only [Bool.false_eq_true, ite_false] at r1
+  set I := true :: (q ++ List.replicate k true ++ [true]) with hI
+  rw [fileH_at hj] at r1
+  obtain ⟨n2, r2⟩ := reach_inc (P := P) I (g - 1) 0 (vs.take j) vs[j] (encL (vs.drop (j + 1)))
+  set I' := true :: (q ++ List.replicate k true) with hI'
+  set Rb := blk (vs[j] + 1) ++ encL (vs.drop (j + 1)) with hRb
+  obtain ⟨n3, r3⟩ := reach_ret1 (P := P) I' (g - 1) (by omega) (0 :: vs.take j) 0 Rb
+  rw [show I' ++ true :: (List.replicate (g - 1) false ++ (encL (0 :: vs.take j) ++
+    (List.replicate 0 true ++ Rb))) = I ++ (List.replicate (g - 1) false ++
+      (encL (0 :: vs.take j) ++ Rb)) by simp [hI, hI']] at r3
+  set Rest := false :: (List.replicate (g - 1) false ++ (encL (0 :: vs.take j) ++ Rb)) with hRest
+  obtain ⟨n4, r4⟩ := finish_brk (P := P) Rest hR k 0 hbrk
+  rw [show true :: (q ++ (List.replicate k true ++ Rest)) = I' ++ false :: (List.replicate (g - 1)
+    false ++ (encL (0 :: vs.take j) ++ (List.replicate 0 true ++ Rb))) by simp [hI', hRest]] at r4
+  refine ⟨_, Reach.cast ((((r1.trans' r2 rfl rfl).trans' r3 rfl ?_).trans' r4 rfl ?_)) ?_ rfl⟩
+  · simp [hI, hI']; ring
+  · simp [hI']
+  · rw [tpc_end]
+    congr 1
+    simp only [hRest, hRb, encL_set hj, List.cons_append, List.append_assoc]
+    rw [show q.length + k - q'.length + g = (q.length + k - q'.length) + 1 + (g - 1) by omega,
+      List.replicate_add, List.replicate_add]
+    simp
+
 end IPTM
 end BBB
