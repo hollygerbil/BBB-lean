@@ -185,6 +185,9 @@ theorem Reach.cast {A : Frag Q Unit} {q q' : Q} {t t' t'' : ℤ → Bool} {x y y
     (r : Reach A q t x k q' t' y) (et : t' = t'') (e : y = y') : Reach A q t x k q' t'' y' :=
   et ▸ e ▸ r
 
+theorem upd_same {t : ℤ → Bool} {x : ℤ} {b : Bool} (h : t x = b) : Function.update t x b = t := by
+  rw [← h]; exact Function.update_eq_self _ _
+
 /-- One step at a known cell, as `Reach`. -/
 theorem step_at {A : Frag Q Unit} {q q' : Q} {t : ℤ → Bool} {x : ℤ} {s w d : Bool}
     (hs : t x = s) (hδ : A.δ q s = (w, d, .inl q')) :
@@ -563,6 +566,224 @@ theorem reach_ret2 (I : List Bool) (g : ℕ) (hg : 2 ≤ g) (B : List ℕ) (c : 
       (tapeL (I ++ false :: (List.replicate g false ++ (encL B ++ (List.replicate c true ++ R)))))
       (I.length - 1) :=
   reach_ret rfl rfl rfl rfl rfl rfl I g hg B c R
+
+/-! ## `DNZ` -/
+
+/-- A full pass whose first step is taken by another state `s0` (same action as `pd`). -/
+theorem reach_pass' {A : Frag Q Unit} {s0 pd pc : Q}
+    (hs : A.δ s0 true = (false, true, .inl pc))
+    (hd1 : A.δ pd true = (false, true, .inl pc)) (hc1 : A.δ pc true = (true, true, .inl pc))
+    (hc0 : A.δ pc false = (true, true, .inl pd)) (w : ℕ) (B : List ℕ) (X R : List Bool) :
+    ∃ k, Reach A s0 (tapeL (X ++ (encL (w :: B) ++ false :: R))) X.length k pd
+      (tapeL (X ++ (false :: (encL (w :: B) ++ R)))) (X.length + (encL (w :: B)).length) := by
+  have eL : X ++ (encL (w :: B) ++ false :: R) =
+      X ++ true :: (List.replicate w true ++ false :: (encL B ++ false :: R)) := by
+    simp [blk, List.replicate_succ]
+  rw [eL]
+  have r1 := step_at (A := A)
+    (tapeL_at X (List.replicate w true ++ false :: (encL B ++ false :: R)) true) hs
+  rw [tapeL_update_mid, moveHead_true] at r1
+  have r2 := reach_runR hc1 w
+    (tapeL ((X ++ [false]) ++ (List.replicate w true ++ false :: (encL B ++ false :: R))))
+    ((X.length : ℤ) + 1) (fun i hi => by
+      have := tapeL_rep (X ++ [false]) (false :: (encL B ++ false :: R)) w true hi
+      simpa using this)
+  rw [show (X ++ [false]) ++ (List.replicate w true ++ false :: (encL B ++ false :: R)) =
+    X ++ false :: (List.replicate w true ++ false :: (encL B ++ false :: R)) by simp] at r2
+  have hz : tapeL (X ++ false :: (List.replicate w true ++ false :: (encL B ++ false :: R)))
+      ((X.length : ℤ) + 1 + w) = false := by
+    have := tapeL_at (X ++ [false] ++ List.replicate w true) (encL B ++ false :: R) false
+    simp only [List.append_assoc, List.cons_append, List.nil_append] at this
+    convert this using 2; simp; ring
+  have r3 := step_at (A := A) hz hc0
+  have eu : Function.update (tapeL (X ++ false :: (List.replicate w true ++ false ::
+      (encL B ++ false :: R)))) ((X.length : ℤ) + 1 + w) true =
+      tapeL ((X ++ false :: List.replicate (w + 1) true) ++ (encL B ++ false :: R)) := by
+    have := tapeL_update_mid (X ++ false :: List.replicate w true) (encL B ++ false :: R)
+      false true
+    simp only [List.append_assoc, List.cons_append, List.nil_append] at this
+    rw [show ((X ++ false :: List.replicate w true).length : ℤ) = (X.length : ℤ) + 1 + w by
+      simp; ring] at this
+    rw [this, List.replicate_succ']; simp
+  rw [eu, moveHead_true] at r3
+  obtain ⟨k, r4⟩ := reach_pass hd1 hc1 hc0 B (X ++ false :: List.replicate (w + 1) true) R
+  refine ⟨_, Reach.cast (((r1.trans r2).trans r3).trans' r4 ?_ ?_) ?_ ?_⟩
+  · simp
+  · simp; ring
+  · simp [blk, List.replicate_succ]
+  · simp [blk]; ring
+
+/-- The last nonempty run of ones of a block list. -/
+theorem encL_last (w : ℕ) (A : List ℕ) :
+    ∃ B c, encL (w :: A) = encL B ++ (List.replicate (c + 1) true ++ [false]) := by
+  induction A using List.reverseRecOn generalizing w with
+  | nil => exact ⟨[], w, by simp [blk]⟩
+  | append_singleton A b _ => exact ⟨w :: A, b, by rw [← List.cons_append, encL_append]; simp [blk]⟩
+
+/-- Value at the end of a shifted block list: the last cell of `encL (w :: A)` is `0`. -/
+theorem tapeL_encL_last (X : List Bool) (w : ℕ) (A : List ℕ) (R : List Bool) :
+    tapeL (X ++ (false :: (encL (w :: A) ++ R))) ((X.length : ℤ) + (encL (w :: A)).length) =
+      false := by
+  obtain ⟨B, c, hB⟩ := encL_last w A
+  rw [hB]
+  have := tapeL_at (X ++ false :: (encL B ++ List.replicate (c + 1) true)) R false
+  simp only [List.append_assoc, List.cons_append, List.nil_append] at this ⊢
+  convert this using 2; simp; ring
+
+/-- `dnz` on a register with value `0`: the hole disappears (the gap grows by one), and the
+machine returns with `break 1`. -/
+theorem reach_dnz0 (I : List Bool) (g : ℕ) (hg : 1 ≤ g) (w : ℕ) (A : List ℕ) (R : List Bool) :
+    ∃ k, Reach (mach P) .DNZg
+      (tapeL (I ++ true :: (List.replicate g false ++ (encL (w :: A) ++ false :: (blk 0 ++ R)))))
+      (I.length + 1) k (.BRK 1)
+      (tapeL (I ++ false :: (List.replicate (g + 1) false ++ (encL (w :: A) ++ (blk 0 ++ R)))))
+      (I.length - 1) := by
+  set M := mach P
+  set X0 := I ++ true :: List.replicate g false with hX0
+  have e0 : I ++ true :: (List.replicate g false ++ (encL (w :: A) ++ false :: (blk 0 ++ R))) =
+      X0 ++ (encL (w :: A) ++ false :: (blk 0 ++ R)) := by simp [hX0]
+  rw [e0]
+  have r1 := reach_runR (A := M) (q := .DNZg) (b := false) rfl g
+    (tapeL (X0 ++ (encL (w :: A) ++ false :: (blk 0 ++ R)))) ((I.length : ℤ) + 1)
+    (fun i hi => by
+      have := tapeL_rep (I ++ [true]) (encL (w :: A) ++ false :: (blk 0 ++ R)) g false hi
+      simp only [List.append_assoc, List.cons_append, List.nil_append] at this
+      convert this using 2 <;> simp [hX0])
+  obtain ⟨k2, r2⟩ := reach_pass' (A := M) (s0 := .DNZg) (pd := .Pd1) (pc := .Pc1) rfl rfl rfl rfl
+    w A X0 (blk 0 ++ R)
+  have r3 := step_at (A := M) (tapeL_encL_last X0 w A (blk 0 ++ R))
+    (rfl : M.δ .Pd1 false = (false, true, .inl .C1))
+  rw [upd_same (tapeL_encL_last X0 w A (blk 0 ++ R)), moveHead_true] at r3
+  set T1 := tapeL (X0 ++ (false :: (encL (w :: A) ++ (blk 0 ++ R))))
+  have hY1 : T1 ((X0.length : ℤ) + (encL (w :: A)).length + 1) = true := by
+    have := tapeL_at (X0 ++ false :: encL (w :: A)) (false :: R) true
+    simp only [List.append_assoc, List.cons_append, List.nil_append] at this
+    simp only [T1, blk, List.replicate, List.cons_append, List.nil_append]
+    convert this using 2; simp; ring
+  have r4 := step_at (A := M) hY1 (rfl : M.δ .C1 true = (true, true, .inl .C2))
+  rw [show Function.update T1 _ true = T1 by rw [← hY1]; exact Function.update_eq_self _ _,
+    moveHead_true] at r4
+  have hY2 : T1 ((X0.length : ℤ) + (encL (w :: A)).length + 1 + 1) = false := by
+    have := tapeL_at (X0 ++ false :: encL (w :: A) ++ [true]) R false
+    simp only [List.append_assoc, List.cons_append, List.nil_append] at this
+    simp only [T1, blk, List.replicate, List.cons_append, List.nil_append]
+    convert this using 2; simp; ring
+  have r5 := step_at (A := M) hY2 (rfl : M.δ .C2 false = (false, false, .inl .R2))
+  rw [show Function.update T1 _ false = T1 by rw [← hY2]; exact Function.update_eq_self _ _,
+    moveHead_false] at r5
+  obtain ⟨k6, r6⟩ := reach_ret2 (P := P) I (g + 1) (by omega) (w :: A) 1 (false :: R)
+  have e6 : I ++ true :: (List.replicate (g + 1) false ++ (encL (w :: A) ++
+      (List.replicate 1 true ++ false :: R))) = X0 ++ (false :: (encL (w :: A) ++ (blk 0 ++ R))) := by
+    simp [hX0, blk, List.replicate_succ']
+  rw [e6] at r6
+  refine ⟨_, Reach.cast ((((r1.trans' r2 rfl (by simp [hX0]; ring)).trans r3).trans r4).trans'
+    (r5.trans' r6 rfl (by simp [hX0]; ring)) rfl (by ring)) ?_ rfl⟩
+  simp [hX0, blk, List.replicate_succ']
+
+theorem blk_succ2 (u : ℕ) : blk (u + 1) = true :: true :: (List.replicate u true ++ [false]) := by
+  simp [blk, List.replicate_succ]
+
+/-- `dnz` on a register with value `u + 1`: two passes remove the hole and one unit (the gap
+grows by two), and the machine returns with `break 0` (advance). -/
+theorem reach_dnzS (I : List Bool) (g : ℕ) (hg : 1 ≤ g) (w : ℕ) (A : List ℕ) (u : ℕ)
+    (R : List Bool) :
+    ∃ k, Reach (mach P) .DNZg
+      (tapeL (I ++ true :: (List.replicate g false ++ (encL (w :: A) ++ false ::
+        (blk (u + 1) ++ R)))))
+      (I.length + 1) k (.BRK 0)
+      (tapeL (I ++ false :: (List.replicate (g + 2) false ++ (encL (w :: A) ++ (blk u ++ R)))))
+      (I.length - 1) := by
+  set M := mach P
+  set X0 := I ++ true :: List.replicate g false with hX0
+  have e0 : I ++ true :: (List.replicate g false ++ (encL (w :: A) ++ false ::
+      (blk (u + 1) ++ R))) = X0 ++ (encL (w :: A) ++ false :: (blk (u + 1) ++ R)) := by
+    simp [hX0]
+  rw [e0]
+  have r1 := reach_runR (A := M) (q := .DNZg) (b := false) rfl g
+    (tapeL (X0 ++ (encL (w :: A) ++ false :: (blk (u + 1) ++ R)))) ((I.length : ℤ) + 1)
+    (fun i hi => by
+      have := tapeL_rep (I ++ [true]) (encL (w :: A) ++ false :: (blk (u + 1) ++ R)) g false hi
+      simp only [List.append_assoc, List.cons_append] at this
+      convert this using 2 <;> simp [hX0])
+  obtain ⟨k2, r2⟩ := reach_pass' (A := M) (s0 := .DNZg) (pd := .Pd1) (pc := .Pc1) rfl rfl rfl rfl
+    w A X0 (blk (u + 1) ++ R)
+  have r3 := step_at (A := M) (tapeL_encL_last X0 w A (blk (u + 1) ++ R))
+    (rfl : M.δ .Pd1 false = (false, true, .inl .C1))
+  rw [upd_same (tapeL_encL_last X0 w A (blk (u + 1) ++ R)), moveHead_true] at r3
+  set T1 := tapeL (X0 ++ (false :: (encL (w :: A) ++ (blk (u + 1) ++ R))))
+  have eT1 : T1 = tapeL ((X0 ++ false :: encL (w :: A)) ++ true :: true ::
+      (List.replicate u true ++ false :: R)) := by
+    simp only [T1, blk_succ2]; simp
+  have hY1 : T1 ((X0.length : ℤ) + (encL (w :: A)).length + 1) = true := by
+    rw [eT1]; exact tapeL_at' _ _ _ (by simp; ring)
+  have r4 := step_at (A := M) hY1 (rfl : M.δ .C1 true = (true, true, .inl .C2))
+  rw [upd_same hY1, moveHead_true] at r4
+  have hY2 : T1 ((X0.length : ℤ) + (encL (w :: A)).length + 1 + 1) = true := by
+    rw [eT1]
+    have := tapeL_at ((X0 ++ false :: encL (w :: A)) ++ [true])
+      (List.replicate u true ++ false :: R) true
+    simp only [List.append_assoc, List.cons_append, List.nil_append] at this ⊢
+    convert this using 2; simp; ring
+  have r5 := step_at (A := M) hY2 (rfl : M.δ .C2 true = (true, false, .inl .C3))
+  rw [upd_same hY2, moveHead_false,
+    show (X0.length : ℤ) + (encL (w :: A)).length + 1 + 1 - 1 =
+      (X0.length : ℤ) + (encL (w :: A)).length + 1 by ring] at r5
+  -- remove the first one of the block: a new hole
+  have r6 := step_at (A := M) hY1 (rfl : M.δ .C3 true = (false, false, .inl .WL))
+  set T2 := tapeL ((X0 ++ [false]) ++ (encL (w :: A) ++ false :: (blk u ++ R))) with hT2
+  have eT2 : Function.update T1 ((X0.length : ℤ) + (encL (w :: A)).length + 1) false = T2 := by
+    have := tapeL_update_mid (X0 ++ false :: encL (w :: A)) (blk u ++ R) true false
+    rw [show ((X0 ++ false :: encL (w :: A)).length : ℤ) =
+      (X0.length : ℤ) + (encL (w :: A)).length + 1 by simp; ring] at this
+    rw [eT1]
+    convert this using 2
+    · simp [blk, List.replicate_succ]
+    · simp [hT2]
+  rw [eT2, moveHead_false] at r6
+  -- walk back to the gap
+  obtain ⟨k7, r7⟩ := reach_walkL (A := M) (a := .WL) (az := .WLz) rfl rfl rfl (X0 ++ [false])
+    (false :: (blk u ++ R)) 0 (w :: A)
+  rw [show (X0 ++ [false]) ++ (encL (w :: A) ++ (List.replicate 0 true ++ false :: (blk u ++ R))) =
+    (X0 ++ [false]) ++ (encL (w :: A) ++ false :: (blk u ++ R)) by simp] at r7
+  have hz1 : T2 (((X0 ++ [false]).length : ℤ) - 1) = false := by
+    have := tapeL_at X0 (encL (w :: A) ++ false :: (blk u ++ R)) false
+    simp only [hT2, List.append_assoc, List.cons_append, List.nil_append] at this ⊢
+    convert this using 2; simp
+  have r8 := step_at (A := M) hz1 (rfl : M.δ .WL false = (false, false, .inl .WLz))
+  rw [upd_same hz1, moveHead_false] at r8
+  obtain ⟨I0, hI0⟩ : ∃ I0, X0 = I0 ++ [false] := ⟨I ++ true :: List.replicate (g - 1) false, by
+    rw [hX0, show g = (g - 1) + 1 by omega, List.replicate_succ']; simp⟩
+  have hz2 : T2 (((X0 ++ [false]).length : ℤ) - 1 - 1) = false := by
+    have := tapeL_at I0 (false :: (encL (w :: A) ++ false :: (blk u ++ R))) false
+    simp only [hT2, hI0, List.append_assoc, List.cons_append, List.nil_append] at this ⊢
+    convert this using 2; simp; ring
+  have r9 := step_at (A := M) hz2 (rfl : M.δ .WLz false = (false, true, .inl .SK))
+  rw [upd_same hz2, moveHead_true] at r9
+  have r10 := step_at (A := M) hz1 (rfl : M.δ .SK false = (false, true, .inl .SK))
+  rw [upd_same hz1, moveHead_true] at r10
+  -- second pass
+  obtain ⟨k11, r11⟩ := reach_pass' (A := M) (s0 := .SK) (pd := .Pd2) (pc := .Pc2) rfl rfl rfl rfl
+    w A (X0 ++ [false]) (blk u ++ R)
+  have h12 := tapeL_encL_last (X0 ++ [false]) w A (blk u ++ R)
+  have r12 := step_at (A := M) h12 (rfl : M.δ .Pd2 false = (false, false, .inl .R1))
+  rw [upd_same h12, moveHead_false] at r12
+  -- return
+  obtain ⟨B, c, hB⟩ := encL_last w A
+  obtain ⟨k13, r13⟩ := reach_ret1 (P := P) I (g + 2) (by omega) B (c + 1) (false :: (blk u ++ R))
+  have e13 : I ++ true :: (List.replicate (g + 2) false ++ (encL B ++
+      (List.replicate (c + 1) true ++ false :: (blk u ++ R)))) =
+      (X0 ++ [false]) ++ (false :: (encL (w :: A) ++ (blk u ++ R))) := by
+    rw [hB]; simp [hX0, List.replicate_succ']
+  rw [e13] at r13
+  have hlen : (encL (w :: A)).length = (encL B).length + c + 2 := by rw [hB]; simp; ring
+  have c1 := r1.trans' r2 rfl (by simp [hX0]; ring)
+  have c2 := (((c1.trans r3).trans r4).trans r5).trans r6
+  have c3 := c2.trans' r7 rfl (by simp; ring)
+  have c4 := ((c3.trans r8).trans' r9 rfl (by simp)).trans' r10 rfl (by simp)
+  have c5 := (c4.trans' r11 rfl (by simp)).trans r12
+  refine ⟨_, Reach.cast (c5.trans' r13 rfl ?_) ?_ rfl⟩
+  · rw [hlen]; simp [hX0]; ring
+  · rw [hB]; simp [List.replicate_succ']
 
 end IPTM
 end BBB
