@@ -1,4 +1,4 @@
-import BBB.IPT
+import BBB.IPTC
 import BBB.BL
 
 /-!
@@ -1676,7 +1676,7 @@ theorem sim_dnzS {t : IPT.T} (hden : Den P (.node P.root) t) {lay : List ℕ} (h
     (hF : (p ++ List.replicate m false).length + P.kOf x + 3 ≤ p.length + g) :
     ∃ n g', Reach (mach P) (.node P.root) (tpc p 0 g (lay.map r) lay.length) 1 n (.node P.root)
       (tpc q' 0 g' (lay.map (Function.update r x (r x - 1))) lay.length) 1 ∧
-      p.length + g ≤ q'.length + g' := by
+      p.length + g + 2 ≤ q'.length + g' := by
   set qd := p ++ List.replicate m false with hqd
   have hid := IPT.descend_idem t p
   rw [hdes] at hid
@@ -1801,7 +1801,83 @@ theorem sim_step {t : IPT.T} (hden : Den P (.node P.root) t) {lay : List ℕ} (h
       simp only [Option.map_eq_some_iff] at hs
       obtain ⟨q', hq', he⟩ := hs
       cases he
-      exact sim_dnzS hden hnd hdes hx h0 hk hR hq' (g := g) (by simp only [List.length_append, List.length_replicate] at hD ⊢; omega)
+      obtain ⟨n, g', r1, h1⟩ := sim_dnzS (r := r) hden hnd hdes hx h0 hk hR hq' (g := g)
+        (by simp only [List.length_append, List.length_replicate] at hD ⊢; omega)
+      exact ⟨n, g', r1, (Nat.le_add_right _ 2).trans h1⟩
+  | brk k =>
+    obtain ⟨hD, hR⟩ := hlok
+    dsimp only at hs
+    simp only [Option.map_eq_some_iff] at hs
+    obtain ⟨q', hq', he⟩ := hs
+    cases he
+    simpa using sim_brk hden hdes hR hq' (g := g) (by simp only [List.length_append, List.length_replicate] at hD; omega) (lay.map r)
+  | cont k =>
+    obtain ⟨hD, hR, hk, hc⟩ := hlok
+    dsimp only at hs
+    simp only [Option.some.injEq, Prod.mk.injEq] at hs
+    obtain ⟨he, -⟩ := hs
+    cases he
+    simpa using sim_cont hden hdes hR hk hc (g := g) (by simp only [List.length_append, List.length_replicate] at hD; omega) (lay.map r)
+  | beep => dsimp only at hs; simp at hs
+  | halt => dsimp only at hs; simp at hs
+  | exit _ => dsimp only at hs; simp at hs
+
+theorem sim_stepG {t : IPT.T} (hden : Den P (.node P.root) t) {lay : List ℕ} (hnd : lay.Nodup)
+    {Fmin : ℕ} {Pq : List Bool → Prop}
+    (hok : ∀ q l, IPT.sub t q = some (.leaf l) → Pq q → LeafOK P lay Fmin q l)
+    {c c' : IPT.Cfg} (hpq : Pq (IPT.descend t c.p).2) (hv : IPT.Valid t c.p)
+    (hs : IPT.step t c = some (c', false)) {g : ℕ} (hF : Fmin ≤ c.p.length + g) :
+    ∃ n g', Reach (mach P) (.node P.root) (tpc c.p 0 g (lay.map c.r) lay.length) 1 n (.node P.root)
+      (tpc c'.p 0 g' (lay.map c'.r) lay.length) 1 ∧
+      c.p.length + g + 2 * IPT.gr t c ≤ c'.p.length + g' := by
+  have hgr : IPT.gr t c = (match (IPT.descend t c.p).1 with
+      | .dnz x => if c.r x = 0 then 0 else 1
+      | _ => 0) := by
+    unfold IPT.gr; rcases IPT.descend t c.p with ⟨l, q⟩; cases l <;> rfl
+  rw [hgr]
+  obtain ⟨m, hm⟩ := IPT.descend_valid hv
+  have hsub := IPT.sub_descend t c.p
+  rw [hm] at hsub
+  obtain ⟨p, r⟩ := c
+  simp only at hm hsub hv hF hpq ⊢
+  have hlen : (p ++ List.replicate m false).length = p.length + m := by simp
+  unfold IPT.step at hs
+  simp only at hs
+  rw [show IPT.descend t p = ((IPT.descend t p).1, p ++ List.replicate m false) by rw [← hm]] at hs
+  generalize hl : (IPT.descend t p).1 = l at hs hsub ⊢
+  have hdes : IPT.descend t p = (l, p ++ List.replicate m false) := by rw [← hl, ← hm]
+  rcases hsub with hsub | ⟨-, hh⟩
+  swap
+  · subst hh; simp at hs
+  have hlok := hok _ _ hsub (by rw [← hm]; exact hpq)
+  cases l with
+  | inc x =>
+    obtain ⟨hD, hR, hx, hk⟩ := hlok
+    dsimp only at hs
+    simp only [Option.map_eq_some_iff] at hs
+    obtain ⟨q', hq', he⟩ := hs
+    cases he
+    obtain ⟨n, g', r1, h1⟩ := sim_inc (r := r) hden hnd hdes hx hk hR hq' (g := g)
+      (by simp only [List.length_append, List.length_replicate] at hD ⊢; omega)
+    exact ⟨n, g', r1, by simpa using h1.ge⟩
+  | dnz x =>
+    obtain ⟨hD, hR, hx, hk⟩ := hlok
+    dsimp only at hs
+    by_cases h0 : r x = 0
+    · rw [ite_eq_left h0] at hs
+      simp only [Option.map_eq_some_iff] at hs
+      obtain ⟨q', hq', he⟩ := hs
+      cases he
+      obtain ⟨n, g', r1, h1⟩ := sim_dnz0 (r := r) hden hnd hdes hx h0 hk hR hq' (g := g)
+        (by simp only [List.length_append, List.length_replicate] at hD ⊢; omega)
+      exact ⟨n, g', r1, by simpa [h0] using h1⟩
+    · rw [ite_eq_right h0] at hs
+      simp only [Option.map_eq_some_iff] at hs
+      obtain ⟨q', hq', he⟩ := hs
+      cases he
+      obtain ⟨n, g', r1, h1⟩ := sim_dnzS (r := r) hden hnd hdes hx h0 hk hR hq' (g := g)
+        (by simp only [List.length_append, List.length_replicate] at hD ⊢; omega)
+      exact ⟨n, g', r1, by simpa [h0] using h1⟩
   | brk k =>
     obtain ⟨hD, hR⟩ := hlok
     dsimp only at hs
@@ -1830,6 +1906,22 @@ theorem sim_reach {t : IPT.T} (hden : Den P (.node P.root) t) {lay : List ℕ} (
   | refl c => exact ⟨0, g, by simpa using Reach.refl (mach P) _ _ 1, le_rfl⟩
   | tail hs _ ih =>
     obtain ⟨n1, g1, r1, h1⟩ := sim_step hden hnd hok hv hs hF
+    obtain ⟨n2, g2, r2, h2⟩ := ih (IPT.step_valid hs) (g := g1) (by omega)
+    exact ⟨_, _, r1.trans r2, by omega⟩
+
+/-- Counted runs below `q0` are realised by the machine; every nonzero `dnz` step moves the
+register file two cells further away. -/
+theorem sim_reachC {t : IPT.T} (hden : Den P (.node P.root) t) {lay : List ℕ} (hnd : lay.Nodup)
+    {Fmin : ℕ} {q0 : List Bool}
+    (hok : ∀ q l, IPT.sub t q = some (.leaf l) → q0 <+: q → LeafOK P lay Fmin q l)
+    {c c' : IPT.Cfg} {N : ℕ} (h : IPT.CR t q0 c c' N) (hv : IPT.Valid t c.p) {g : ℕ}
+    (hF : Fmin ≤ c.p.length + g) :
+    ∃ n g', Reach (mach P) (.node P.root) (tpc c.p 0 g (lay.map c.r) lay.length) 1 n (.node P.root)
+      (tpc c'.p 0 g' (lay.map c'.r) lay.length) 1 ∧ c.p.length + g + 2 * N ≤ c'.p.length + g' := by
+  induction h generalizing g with
+  | refl c => exact ⟨0, g, by simpa using Reach.refl (mach P) _ _ 1, by simp⟩
+  | tail hs hp _ ih =>
+    obtain ⟨n1, g1, r1, h1⟩ := sim_stepG hden hnd (Pq := fun q => q0 <+: q) hok hp hv hs hF
     obtain ⟨n2, g2, r2, h2⟩ := ih (IPT.step_valid hs) (g := g1) (by omega)
     exact ⟨_, _, r1.trans r2, by omega⟩
 
