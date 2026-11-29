@@ -1024,5 +1024,70 @@ theorem reach_walk (Rest : List Bool) :
       obtain ⟨n, hn⟩ := ih (false :: Rest) (i + 1) hR.init (by omega)
       exact ⟨_, r1.trans' hn rfl (by simp)⟩
 
+/-! ## Dispatch: descending the DAG -/
+
+/-- `Den P g u`: the table entry `g` denotes the tree `u`. -/
+inductive Den (P : Prog) : Tg → IPT.T → Prop
+  | leaf (l : IPT.Lf) : Den P (.leaf l) (.leaf l)
+  | nil : Den P (.leaf .halt) .nil
+  | node {i : ℕ} {a b : IPT.T} {ta tb : Tg} :
+      P.tbl.getD i (.leaf .halt, .leaf .halt) = (ta, tb) → Den P ta a → Den P tb b →
+      Den P (.node i) (.cons a b)
+
+/-- Descending from `node i` along the cells that spell the descent path `q` of `u`
+reaches the last node, about to read the last bit; its chosen child is the leaf. -/
+theorem reach_descend (T : ℤ → Bool) :
+    ∀ (u : IPT.T) (i : ℕ) (p : List Bool) (x : ℤ), Den P (.node i) u →
+      (∀ j < (IPT.descend u p).2.length, T (x + j) = (IPT.descend u p).2.getD j false) →
+      ∃ n i' b, Reach (mach P) (.node i) T x n (.node i') T
+        (x + (IPT.descend u p).2.length - 1) ∧ T (x + (IPT.descend u p).2.length - 1) = b ∧
+        (mach P).δ (.node i') b = into P b (.leaf (IPT.descend u p).1)
+  | .nil, _, _, _, h, _ => by cases h
+  | .leaf _, _, _, _, h, _ => by cases h
+  | .cons a c, i, p, x, h, hT => by
+    cases h with
+    | node htb ha hc =>
+      rename_i ta tc
+      -- the bit read here
+      set bit := p.headD false with hbit
+      have hdes : IPT.descend (.cons a c) p =
+          ((IPT.descend (if bit then c else a) p.tail).1,
+            bit :: (IPT.descend (if bit then c else a) p.tail).2) := by
+        cases p <;> simp [IPT.descend, hbit]
+      rw [hdes] at hT ⊢
+      have hx : T x = bit := by simpa using hT 0 (by simp)
+      have hδ : (mach P).δ (.node i) bit = into P bit (if bit then tc else ta) := by
+        simp only [mach, δ, htb]
+      -- case on the child
+      have hchild : Den P (if bit then tc else ta) (if bit then c else a) := by
+        cases bit <;> simpa
+      generalize (if bit then tc else ta) = tg at hδ hchild
+      generalize hv : (if bit then c else a) = v at hchild hT ⊢
+      cases hchild with
+      | leaf l =>
+        refine ⟨0, i, bit, ?_, ?_, ?_⟩
+        · simpa [IPT.descend] using Reach.refl (mach P) (.node i) T x
+        · simpa [IPT.descend] using hx
+        · simpa [IPT.descend] using hδ
+      | nil =>
+        refine ⟨0, i, bit, ?_, ?_, ?_⟩
+        · simpa [IPT.descend] using Reach.refl (mach P) (.node i) T x
+        · simpa [IPT.descend] using hx
+        · simpa [IPT.descend] using hδ
+      | node hj hva hvb =>
+        rename_i j va vb tva tvb
+        have r1 := step_at (A := mach P) (q' := .node j) hx (by rw [hδ]; rfl)
+        rw [upd_same hx, moveHead_true] at r1
+        obtain ⟨n, i', b, hr, hb, hd⟩ := reach_descend T (.cons va vb) j p.tail (x + 1)
+          (.node hj hva hvb) (fun k hk => by
+            have := hT (k + 1) (by simp; omega)
+            simpa [add_assoc, add_comm (1 : ℤ)] using this)
+        refine ⟨_, i', b, Reach.cast_end (r1.trans hr) (by simp; ring), ?_, hd⟩
+        convert hb using 2; simp; ring
+termination_by u => sizeOf u
+decreasing_by
+  all_goals
+    split_ifs at hv <;> subst hv <;> simp_wf <;> omega
+
 end IPTM
 end BBB
