@@ -1169,5 +1169,115 @@ theorem trail_ones (q : List Bool) (c : ℕ) (hc : 0 < c) : trail (q ++ List.rep
   obtain ⟨d, rfl⟩ : ∃ d, c = d + 1 := ⟨c - 1, by omega⟩
   rw [List.replicate_succ', ← List.append_assoc, trail_true]
 
+/-! ## One selection pass -/
+
+theorem tpc_cell (q : List Bool) (c g : ℕ) (vs : List ℕ) (j i : ℕ) (hi : i < q.length) :
+    tpc q c g vs j (1 + i) = q.getD i false := by
+  simp only [tpc]
+  have := tapeL_get (true :: (q ++ (List.replicate c true ++ (List.replicate g false ++
+    fileH vs j)))) (i + 1) (by simp; omega)
+  rw [show ((i + 1 : ℕ) : ℤ) = 1 + i by push_cast; ring] at this
+  rw [this]; simp [List.getElem_append_left hi, List.getD_eq_getElem?_getD, hi]
+
+/-- A leaf for a register operation whose selection is not finished (`c < k`): one more
+`SEL` pass moves the hole one block left and increments the counter. -/
+theorem pass_sel {t : IPT.T} (hden : Den P (.node P.root) t) {q : List Bool}
+    (hq : (IPT.descend t q).2 = q) {op : Bool} {k : ℕ}
+    (hinto : ∀ b, into P b (.leaf (IPT.descend t q).1) = (b, true, .inl (.D op k)))
+    {c : ℕ} (hc : c < k) {g : ℕ} (hg : 4 ≤ g) (hR : RunLe P.Z q) {vs : List ℕ} {j : ℕ}
+    (hj : j < vs.length) :
+    ∃ n, Reach (mach P) (.node P.root) (tpc q c g vs (j + 1)) 1 n (.node P.root)
+      (tpc q (c + 1) (g - 1) vs j) 1 := by
+  obtain ⟨g2, rfl⟩ : ∃ g2, g = g2 + 2 := ⟨g - 2, by omega⟩
+  rw [show g2 + 2 - 1 = g2 + 1 by omega]
+  set M := mach P
+  set F1 := fileH vs (j + 1)
+  set Q0 := true :: (q ++ List.replicate c true) with hQ0
+  have eT0 : tpc q c (g2 + 2) vs (j + 1) =
+      tapeL (Q0 ++ false :: false :: (List.replicate g2 false ++ F1)) := by
+    simp [tpc, hQ0, List.replicate_succ, F1]
+  have hQ0l : (Q0.length : ℤ) = 1 + q.length + c := by simp [hQ0]; ring
+  obtain ⟨n1, i', b, r1, hb, hδ⟩ := reach_descend (P := P) (tpc q c (g2 + 2) vs (j + 1)) t P.root q 1 hden (by
+    intro i hi; rw [hq] at hi ⊢; exact tpc_cell q c (g2 + 2) vs (j + 1) i hi)
+  rw [hq] at r1 hb
+  have r2 := step_at (A := M) (q := .node i') (q' := .D op k) (w := b) (d := true) hb
+    (hδ.trans (hinto b))
+  rw [upd_same hb, moveHead_true] at r2
+  have hcnt : ∀ i < c, (tpc q c (g2 + 2) vs (j + 1)) ((1 + (q.length : ℤ) - 1 + 1) + i) = true := by
+    intro i hi
+    have := tapeL_rep (true :: q) (List.replicate (g2 + 2) false ++ F1) c true hi
+    simp only [List.cons_append, List.length_cons] at this
+    simp only [tpc]
+    convert this using 2; push_cast; ring
+  have r3 := reach_chain (P := P) op (tpc q c (g2 + 2) vs (j + 1)) _ c k hc hcnt
+  have hz : (tpc q c (g2 + 2) vs (j + 1)) (Q0.length : ℤ) = false := by
+    rw [eT0]; exact tapeL_at _ _ _
+  have r4 := step_at (A := M) (q := .D op (k - c)) (q' := .SELm) (w := false) (d := true) hz
+    (by simp [M, mach, δ])
+  rw [upd_same hz, moveHead_true] at r4
+  -- the end mark
+  have hz2 : (tpc q c (g2 + 2) vs (j + 1)) ((Q0.length : ℤ) + 1) = false := by
+    rw [eT0]
+    have := tapeL_at (Q0 ++ [false]) (List.replicate g2 false ++ F1) false
+    simp only [List.append_assoc, List.singleton_append] at this
+    convert this using 2; simp
+  have r5 := step_at (A := M) (q := .SELm) (q' := .SELg) (w := true) (d := true) hz2
+    (by simp [M, mach, δ])
+  rw [moveHead_true] at r5
+  set I := Q0 ++ [false, true] with hI
+  have eT1 : Function.update (tpc q c (g2 + 2) vs (j + 1)) ((Q0.length : ℤ) + 1) true =
+      tapeL (I ++ (List.replicate g2 false ++ F1)) := by
+    rw [eT0]
+    have := tapeL_update_mid (Q0 ++ [false]) (List.replicate g2 false ++ F1) false true
+    simp only [List.append_assoc, List.singleton_append, List.length_append,
+      List.length_singleton] at this
+    rw [show ((Q0.length : ℤ) + 1) = ((Q0.length + 1 : ℕ) : ℤ) by push_cast; ring, this, hI]
+    simp
+  rw [eT1] at r5
+  -- the selection
+  obtain ⟨k6, r6⟩ := reach_sel (P := P) I g2 0 (vs.take j) vs[j] (encL (vs.drop (j + 1)))
+  rw [show I ++ (List.replicate g2 false ++ (encL (0 :: vs.take j ++ [vs[j]]) ++ false ::
+    encL (vs.drop (j + 1)))) = I ++ (List.replicate g2 false ++ F1) by
+    simp only [F1]; rw [fileH_succ hj]; rfl] at r6
+  -- return
+  set I' := Q0 ++ [false] with hI'
+  obtain ⟨k7, r7⟩ := reach_ret1 (P := P) I' g2 (by omega) (0 :: vs.take j) 0
+    (false :: (blk vs[j] ++ encL (vs.drop (j + 1))))
+  set R7 := List.replicate g2 false ++ (encL (0 :: vs.take j) ++
+      (List.replicate 0 true ++ false :: (blk vs[j] ++ encL (vs.drop (j + 1))))) with hR7
+  have e7 : I' ++ true :: R7 = I ++ (List.replicate g2 false ++ (encL (0 :: vs.take j) ++
+      false :: (blk vs[j] ++ encL (vs.drop (j + 1))))) := by simp [hI, hI', hR7]
+  rw [e7] at r7
+  -- count the pass: the counter end becomes a one
+  have h8 : tapeL (I' ++ false :: R7) ((I'.length : ℤ) - 1) = false := by
+    have := tapeL_at Q0 (false :: R7) false
+    simp only [hI', List.append_assoc, List.singleton_append] at this ⊢
+    convert this using 2; simp
+  have r8 := step_at (A := M) (q := .BRK 0) (q' := .W 0) (w := true) (d := false) h8
+    (by simp [M, mach, δ, brkT])
+  rw [moveHead_false] at r8
+  set Rest := true :: (List.replicate (g2 + 1) false ++ fileH vs j) with hRest
+  have e8 : Function.update (tapeL (I' ++ false :: R7)) ((I'.length : ℤ) - 1) true =
+      tapeL (true :: ((q ++ List.replicate c true) ++ Rest)) := by
+    have := tapeL_update_mid Q0 (false :: R7) false true
+    simp only [hI', List.append_assoc, List.singleton_append] at this ⊢
+    rw [show ((Q0 ++ [false]).length : ℤ) - 1 = (Q0.length : ℤ) by simp, this, hQ0, hRest,
+      fileH_at hj, hR7, List.replicate_succ]
+    simp
+  rw [e8] at r8
+  obtain ⟨k9, r9⟩ := reach_walk (P := P) Rest (q ++ List.replicate c true) 0 (hR.append_ones c)
+    (by simpa using (hR.append_ones c).trail_le)
+  have hfin : tapeL (true :: ((q ++ List.replicate c true) ++ Rest)) =
+      tpc q (c + 1) (g2 + 1) vs j := by
+    simp only [tpc, hRest, List.replicate_succ', List.append_assoc, List.singleton_append]
+  rw [hfin] at r9
+  refine ⟨_, Reach.cast_end ((((((((r1.trans r2).trans' r3 rfl rfl).trans' r4 rfl ?_).trans r5
+    ).trans' r6 rfl ?_).trans' r7 rfl ?_).trans' r8 rfl rfl).trans' r9 ?_ ?_) rfl⟩
+  · rw [hQ0l]; ring
+  · simp [hI]; ring
+  · simp [hI, hI']; ring
+  · rw [hfin]
+  · simp [hI', hQ0]; ring
+
 end IPTM
 end BBB
