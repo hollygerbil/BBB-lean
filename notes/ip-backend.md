@@ -149,3 +149,34 @@ Note: compiled code evaluating `St.sem` on function registers blows up exponenti
 
 Cheap next levers: balanced `seq` trees (the gap is depth + 3 = 45), a register layout
 sorted for this backend, and cutting the per-pair cost (Wade's selector trick).
+
+## 8. Prototype 2: register selection by a hole (2026-11-29, `BBB/IPProto2.lean`)
+
+Prototype 1 pays about 8 states per register (end mark + gap skip per (op, register) pair,
+a chain state per op, 2 writer cells). Prototype 2 follows Wade's TMBuilder instead:
+
+* The selected register is marked by a *hole*, an extra `0` before its block. "Nothing
+  selected" is the `00` at the end of the file. A dummy first block is never selected.
+* A leaf for the register with chain index k (k-th from the end) makes k dispatch passes.
+  Each pass runs `SEL`, which moves the hole one block to the left. The passes are counted
+  in unary in the cells right after the path (chain state `D op k`: 1 = pass done, go to
+  `D op (k-1)`; 0 = do a pass). Then the operation acts on the selected register:
+  `inc` fills the hole with a 1 (no shifting); `dnz` shifts everything left of the hole one
+  cell right with a 2-state loop (which removes the hole), and if the value is nonzero,
+  removes the register's first 1 and shifts once more.
+* So only 2 states per register (`D inc k`, `D dnz k`), and a framework of 41 states.
+* Every `dnz` moves the file right, so the gap grows by itself. With the INIT registers
+  at the end of the layout an initial gap of 11 suffices, and after INIT the gap is
+  4015 cells, far above the maximum path + counter length (62 + 26 + 3).
+
+Measured: **434 + a + b + e states** (DAG 276, chains 52, writer 54 + gap 11,
+framework 41). With K = 7 * 4^3 = 448: 434 + 14 = 448 <= 448, so **N0 = 448**
+(prototype, unproved). Runtime is about 80 times longer than prototype 1, which does
+not affect the score.
+
+Tests: all macro tests, BODYM, MLOOP(64), GH and round 0 agree with `semA`; INIT with
+the real constants (3, 14, 2) and gaps 11 to 29 agrees.
+
+Next levers: the DAG (program-level: fewer and shared operations), the 27 writer blocks
+(a bootstrap loop creating empty registers, as Wade's 6-state boot), fewer registers
+(each costs 4 states: 2 chain + 2 writer).

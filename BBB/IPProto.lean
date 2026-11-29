@@ -46,7 +46,27 @@ def branchT (x : ℕ) (pre s t : T) : T :=
 /-- Temporary register of `add` (same as the block backend). -/
 def tmpR : ℕ := BP6.SR
 
-def comp : St → T
+/-- The elements of a `seq` chain (nops dropped). -/
+def flat : St → List St
+  | .seq s t => flat s ++ flat t
+  | .nop => []
+  | s => [s]
+
+/-- Association of a sequence: 0 = right-nested, 1 = left-nested, 2 = balanced. -/
+def join (m : ℕ) (ts : List T) : T :=
+  match m with
+  | 0 => ts.foldr T.c .nil
+  | 1 => ts.foldl T.c .nil
+  | _ =>
+    let rec bal (n : ℕ) (ts : List T) : T :=
+      match n, ts with
+      | _, [] => .nil
+      | _, [t] => t
+      | 0, ts => ts.foldr T.c .nil
+      | n + 1, ts => T.c (bal n (ts.take (ts.length / 2))) (bal n (ts.drop (ts.length / 2)))
+    bal ts.length ts
+
+partial def compM (m : ℕ) : St → T
   | .inc x => lf (.inc x)
   | .nop => .nil
   | .dec x => .cons (lf (.dnz x)) (lf (.brk 0))
@@ -54,10 +74,12 @@ def comp : St → T
   | .add x y => T.c (loopT y (T.c (lf (.inc x)) (lf (.inc tmpR)))) (loopT tmpR (lf (.inc y)))
   | .mv x y => loopT y (lf (.inc x))
   | .mv2 x y => loopT y (T.c (lf (.inc x)) (lf (.inc x)))
-  | .seq s t => T.c (comp s) (comp t)
-  | .rep x b => loopT x (comp b)
-  | .ifz x s t => branchT x (lf (.inc x)) (comp s) (comp t)
-  | .ifzD x s t => branchT x (loopT x .nil) (comp s) (comp t)
+  | .seq s t => join m ((flat (.seq s t)).map (compM m))
+  | .rep x b => loopT x (compM m b)
+  | .ifz x s t => branchT x (lf (.inc x)) (compM m s) (compM m t)
+  | .ifzD x s t => branchT x (loopT x .nil) (compM m s) (compM m t)
+
+def comp : St → T := compM 0
 
 def depth : T → ℕ
   | .cons a b => 1 + max (depth a) (depth b)
@@ -164,8 +186,9 @@ def Mach.pos (M : Mach) (x : ℕ) : ℕ := M.lay.idxOf x
 
 def Mach.into (M : Mach) (b : Bool) : Tg → Act
   | .node j => (b, true, some (.node j))
-  | .leaf (.inc x) => (b, true, some (.F false (M.pos x)))
-  | .leaf (.dnz x) => (b, true, some (.F true (M.pos x)))
+  -- a right child needs no end mark: on the way back its own bit 1 plays that role
+  | .leaf (.inc x) => (b, true, some (if b then .G false (M.pos x) else .F false (M.pos x)))
+  | .leaf (.dnz x) => (b, true, some (if b then .G true (M.pos x) else .F true (M.pos x)))
   | .leaf .beep => (b, true, some .BEEP)
   | .leaf (.brk k) => brkT k b
   | .leaf (.cont k) => contT k b

@@ -270,3 +270,7 @@ would give an explicit N for statements like "BBB(n) > BB(BB(n)) for all n ≥ N
   tools/IPSim.lean (exe `ipsim`). All macro/round tests agree with semA; full machine beeps
   correctly. Measured 566 + a + b + e states ⇒ N0 = 588 (K = 3·14²), unproved yet.
   Pitfall: never #eval/compile St.sem on function regs (exponential), use array semA.
+- IP PROTOTYPE 2 (2026-11-29): BBB/IPProto2.lean = Wade-style hole selection (2 states per
+  register, framework 41). Measured 434 + a + b + e (initial gap 11 with INIT registers at
+  the end of layout `lay2` in tools/IPSim.lean) ⇒ K = 7·4³ = 448, **N0 = 448** (unproved).
+  ipsim modes: p2 (tests), gap (initial gap scan), full2 (full machine beeps).
