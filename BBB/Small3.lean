@@ -75,7 +75,7 @@ theorem G_lt_BBB (a b e : ℕ) (hK : cB3 a b e ≤ a * b ^ e) (hpos : 0 < a * b 
   obtain ⟨hfin, j1, hb1, hle⟩ := Gh.beeps (N := M) (by omega)
   set r0 : ℕ → ℕ := update (fun _ => 0) rN n
   set L0 := encL (lay.map r0)
-  have hL0 : 0 < L0.length := by simp [L0, encL_length, lay]
+  have hL0 : 0 < L0.length := by simp [L0, lay]
   have hne : lay.map r0 ≠ [] := by simp [lay]
   -- writer, then the init program
   set W := Frag.wire (writeL L0 hL0) (compile lay (PiN a b e))
@@ -110,7 +110,7 @@ theorem G_lt_BBB (a b e : ℕ) (hK : cB3 a b e ≤ a * b ^ e) (hpos : 0 < a * b 
       rw [show r0 = update (fun _ => 0) rN n from rfl, sum_r0]
     rw [hlen]
     have := hK
-    simp only [cB3, Fintype.card_fin, Fintype.card_sum] at this ⊢
+    simp only [cB3] at this ⊢
     omega
 
 /-- The overhead for `K = 5 * 12 ^ 3 = 8640`, checked by the kernel. -/

@@ -51,7 +51,7 @@ theorem encN_step (k m : ℕ) (c : NZ) : encN (nstep k m c) = nstepN (Nat.pair k
   rcases c with ⟨q, L, a, R⟩
   simp only [encN, nstep, nstepN, Nat.unpair_pair]
   by_cases hq : q = 0
-  · simp [hq, encN]
+  · simp [hq]
   · simp only [hq, ite_false]
     set d := digit k m (2 * (q - 1) + a.toNat)
     by_cases hm : d / 2 % 2 = 1

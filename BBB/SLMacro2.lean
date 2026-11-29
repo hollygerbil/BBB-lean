@@ -124,7 +124,7 @@ theorem sem_divmod {u B q e rm z : ℕ} (h : [u, B, q, e, rm].Nodup) (hz : z ≠
     (hB : 0 < r B) (hq : r q = 0) (he : r e = 0) (hrm : r rm = 0) :
     sem (divmod u B q e rm z) r =
       update (update (update r u 0) q (r u / r B)) rm (r u % r B) := by
-  simp only [List.nodup_cons, List.mem_cons, List.mem_singleton, not_or, List.not_mem_nil,
+  simp only [List.nodup_cons, List.mem_cons, not_or, List.not_mem_nil,
     not_false_eq_true, List.nodup_nil, and_true] at h
   obtain ⟨⟨huB, huq, hue, hurm⟩, ⟨hBq, hBe, hBrm⟩, ⟨hqe, hqrm⟩, herm⟩ := h
   have e1 : sem (.add e B) r = (fun n (p : ℕ × ℕ × ℕ) =>
@@ -139,10 +139,10 @@ theorem sem_divmod {u B q e rm z : ℕ} (h : [u, B, q, e, rm].Nodup) (hz : z ≠
     (fun n p => by
       simp only [sem_seq, sem_dec, sem_inc, sem_ifz, sem_skip, sem_clr, sem_add, dmF]
       by_cases hp : p.2.1 - 1 = 0
-      · simp only [update_apply, ite_eq_left rfl, ite_true, hp, ite_eq_right (Ne.symm hqe), ite_eq_right hqrm,
+      · simp only [update_apply, ite_true, hp, ite_eq_right (Ne.symm hqe), ite_eq_right hqrm,
           ite_eq_right (Ne.symm herm)]
         regs
-      · simp only [update_apply, ite_eq_left rfl, hp, ite_false, ite_eq_right herm]; regs)
+      · simp only [update_apply, hp, ite_false, ite_eq_right herm]; regs)
     (r u) (0, r B, 0)
   show sem (.clr e) (sem (.rep u _) (sem (.add e B) r)) = _
   rw [e1, hloop, dmF_iter hB]

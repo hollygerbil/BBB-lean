@@ -74,10 +74,10 @@ theorem finalize_iter (g : ℕ → Option ℕ) : ∀ (f c s : ℕ) (acc : List (
         itStep_fixed S g _ (by simp)]
       simp [finalize, run, toOM, hk]
     · by_cases hk1 : S.kind c = 1
-      · rw [show S.itStep g (c, s, acc, 0) = (S.nxt c, s + 1, acc, 0) by simp [itStep, hk, hk1],
+      · rw [show S.itStep g (c, s, acc, 0) = (S.nxt c, s + 1, acc, 0) by simp [itStep, hk1],
           finalize_iter g f]
         have hs : run S.toOM g (f + 1) c = (run S.toOM g f (S.nxt c)).map
-            (fun r => (r.1 + 1, r.2)) := by simp [run, toOM, hk, hk1]
+            (fun r => (r.1 + 1, r.2)) := by simp [run, toOM, hk1]
         rw [hs, Option.map_map]; congr 1; funext r
         simp only [Function.comp, Prod.mk.injEq, and_true]; ring
       · cases hg : g (S.qk c) with
@@ -115,7 +115,7 @@ theorem itStepB_eq (t : ℕ) (x : IS) : S.itStepB t x = S.itStep (approxN t) x :
     · simp [hk]
     · by_cases hk1 : S.kind x.1 = 1
       · simp [hk1]
-      · simp only [hk, hk1, beq_iff_eq, ite_false, Bool.false_eq_true, Bool.cond_false,
+      · simp only [hk, hk1, ite_false, Bool.cond_false,
           show (S.kind x.1 == 0) = false by simpa using hk,
           show (S.kind x.1 == 1) = false by simpa using hk1]
         cases approxN t (S.qk x.1) <;> rfl
@@ -232,12 +232,11 @@ theorem roundF_st (n t : ℕ) :
   rw [← cur_eq]
   rcases t with _ | t
   · cases S.cur inp n 0 <;> simp
-  · simp only [prevRun, Nat.add_sub_cancel, ← cur_eq]
+  · simp only [Nat.add_sub_cancel, ← cur_eq]
     cases h : S.cur inp n (t + 1) with
     | none => simp
     | some r =>
-      simp only [Option.isSome_some, Bool.true_and, Nat.add_one_ne_zero, beq_iff_eq,
-        decide_false, Bool.false_or]
+      simp only [Option.isSome_some, Bool.true_and,         decide_false]
       by_cases he : S.cur inp n t = some r
       · simp [he]
       · have : Encodable.encode (S.cur inp n t) ≠ Encodable.encode (some r) :=

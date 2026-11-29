@@ -35,14 +35,13 @@ theorem nsize_compileC : ∀ (c : Code) (b : ℕ), nsize 1 (compileC c b) = csz 
   | .succ, b => by simp [compileC, csz, nsize]
   | .left, b => by
     simp [compileC, csz, nsize, unpairB, unpairInto, nextProg, ltF, copy, addTo, incs, ite, clr,
-      pairInto, mulAdd]
+      pairInto]
   | .right, b => by
     simp [compileC, csz, nsize, unpairB, unpairInto, nextProg, ltF, copy, addTo, incs, ite, clr,
-      pairInto, mulAdd]
+      pairInto]
   | .comp cf cg, b => by simp [compileC, csz, nsize, nsize_compileC cf, nsize_compileC cg]; omega
   | .pair cf cg, b => by
-    simp [compileC, csz, nsize, nsize_compileC cf, nsize_compileC cg, unpairB, unpairInto,
-      nextProg, ltF, copy, addTo, incs, ite, clr, pairInto, mulAdd]; omega
+    simp [compileC, csz, nsize, nsize_compileC cf, nsize_compileC cg,       ltF, copy, addTo, incs, ite, clr, pairInto, mulAdd]; omega
   | .prec cf cg, b => by
     simp [compileC, csz, nsize, nsize_compileC cf, nsize_compileC cg, unpairB, unpairInto,
       nextProg, ltF, copy, addTo, incs, ite, clr, pairInto, mulAdd]; omega
@@ -65,8 +64,7 @@ def cFast (cI cR : Nat.Partrec.Code) : ℕ :=
 
 theorem cOf_eq (cI cR : Nat.Partrec.Code) : cOf cI cR = cFast cI cR := by
   have h1 : nsize 1 (unpairB 0) = 326 := by
-    simp [nsize, unpairB, unpairInto, nextProg, ltF, copy, addTo, incs, NProg.ite, clr, pairInto,
-      mulAdd]
+    simp [nsize, unpairB, unpairInto, nextProg, ltF, copy, addTo, incs, NProg.ite, clr,       mulAdd]
   have h2 : nsize 1 (addTo 2 0 []) = 10 := by simp [nsize, addTo, incs]
   simp only [cOf, cFast, piProg, rProg]
   rw [nsize_mul (Rof cI cR) (.seq _ _), nsize_mul (Rof cI cR) (.seq _ _)]

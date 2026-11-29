@@ -73,8 +73,8 @@ theorem sem_DIG (r : Regs) (hB : 0 < r rB) (hdq : r rdq = 0) (he : r re = 0)
     (fun n a => by simp)
     (fun n p => by
       simp only [sem_seq, sem_clr]
-      rw [sem_divmod (by decide) _ (by simp [update_apply, hB]) (by simp [update_apply, hdq])
-        (by simp [update_apply, he]) (by simp [update_apply]) (by simp [update_apply, htmp]),
+      rw [sem_divmod (by decide) _ (by simp [hB]) (by simp [hdq])
+        (by simp [he]) (by simp [update_apply]) (by simp [htmp]),
         sem_mov (by decide)]
       simp only [digF]
       regs)
@@ -98,14 +98,14 @@ theorem sem_LEFT (r : Regs) (htmp : r rtmp = 0) (hh : r rh1 = 0) :
     sem LEFT r = update (update (update r rR (2 * r rR + r rwb)) rL (r rL / 2)) ra (r rL % 2) := by
   simp only [LEFT, sem_seq, sem_add, sem_clr]
   rw [sem_dbl (by decide) _ htmp, sem_half (by decide) (by decide) (by decide) _
-    (by simp [update_apply, hh]) (by simp [update_apply]), sem_mov (by decide)]
+    (by simp [hh]) (by simp [update_apply]), sem_mov (by decide)]
   regs
 
 theorem sem_RIGHT (r : Regs) (htmp : r rtmp = 0) (hh : r rh1 = 0) :
     sem RIGHT r = update (update (update r rL (2 * r rL + r rwb)) rR (r rR / 2)) ra (r rR % 2) := by
   simp only [RIGHT, sem_seq, sem_add, sem_clr]
   rw [sem_dbl (by decide) _ htmp, sem_half (by decide) (by decide) (by decide) _
-    (by simp [update_apply, hh]) (by simp [update_apply]), sem_mov (by decide)]
+    (by simp [hh]) (by simp [update_apply]), sem_mov (by decide)]
   regs
 
 def PRE : Stmt :=
@@ -116,7 +116,7 @@ theorem sem_PRE (r : Regs) (htmp : r rtmp = 0) :
     sem PRE r = update (update (update r rcnt (r rcnt + 1)) rdv (r rm)) ridx
       (2 * (r rq - 1) + r ra + 1) := by
   simp only [PRE, sem_seq, sem_inc, sem_dec, sem_add]
-  rw [sem_mov (by decide), sem_mov (by decide), sem_dbl (by decide) _ (by simp [update_apply, htmp])]
+  rw [sem_mov (by decide), sem_mov (by decide), sem_dbl (by decide) _ (by simp [htmp])]
   regs
 
 def DEC : Stmt :=
@@ -127,9 +127,9 @@ theorem sem_DEC (r : Regs) (hh : r rh1 = 0) (hw : r rwb = 0) (hm : r rmvb = 0) :
       (r rrr % 2)) rq (r rrr / 2 / 2)) rmvb (r rrr / 2 % 2) := by
   simp only [DEC, sem_seq, sem_clr]
   rw [sem_half (u := rrr) (h := rh1) (b := rwb) (by decide) (by decide) (by decide) _
-    (by simp [update_apply, hh]) (by simp [update_apply, hw])]
+    (by simp [hh]) (by simp [hw])]
   rw [sem_half (u := rh1) (h := rq) (b := rmvb) (by decide) (by decide) (by decide) _
-    (by simp [update_apply]) (by simp [update_apply, hm])]
+    (by simp [update_apply]) (by simp [hm])]
   regs
 
 def STEP : Stmt :=
@@ -153,15 +153,15 @@ theorem sem_STEP_pre (r : Regs) (hc : StepClear r) (hB0 : 0 < r rB) :
         rcnt (r rcnt + 1)) ridx 0) rdv 0) rrr 0) rh1 0) rwb (d % 2)) rq (d / 2 / 2)) rmvb
         (d / 2 % 2)) (r rm / r rB ^ (2 * (r rq - 1) + r ra) % r rB) := by
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ := hc
-  rw [sem_PRE r h9, sem_DIG _ (by simp [update_apply, hB0]) (by simp [update_apply, h4])
-    (by simp [update_apply, h5]) (by simp [update_apply, h9])]
-  rw [sem_DEC _ (by simp [update_apply, h6]) (by simp [update_apply, h7])
-    (by simp [update_apply, h8])]
+  rw [sem_PRE r h9, sem_DIG _ (by simp [hB0]) (by simp [h4])
+    (by simp [h5]) (by simp [h9])]
+  rw [sem_DEC _ (by simp [h6]) (by simp [h7])
+    (by simp [h8])]
   have e1 : (update (update (update r rcnt (r rcnt + 1)) rdv (r rm)) ridx 0) rdv = r rm := by
     simp [update_apply]
   have e2 : (update (update (update r rcnt (r rcnt + 1)) rdv (r rm)) ridx 0) rB = r rB := by
     simp [update_apply]
-  simp only [e1, e2]
+  simp only [e1]
   regs
 
 set_option maxHeartbeats 2000000 in
@@ -187,12 +187,12 @@ theorem sem_STEP (k : ℕ) (r : Regs) (hc : StepClear r) (hB : r rB = Bk k) (hq 
   simp only [sem_ifz, sem_clr, update_self]
   have e4 : d / 4 = d / 2 / 2 := by omega
   by_cases hm : d / 2 % 2 = 0
-  · rw [ite_eq_left hm, sem_LEFT _ (by simp [update_apply, h9]) (by simp [update_apply])]
+  · rw [ite_eq_left hm, sem_LEFT _ (by simp [h9]) (by simp [update_apply])]
     rw [ite_eq_right (show ¬ (d / 2 % 2 = 1) by omega)]
     simp only [setSS]
     try dsimp only
     regs
-  · rw [ite_eq_right hm, sem_RIGHT _ (by simp [update_apply, h9]) (by simp [update_apply])]
+  · rw [ite_eq_right hm, sem_RIGHT _ (by simp [h9]) (by simp [update_apply])]
     rw [ite_eq_left (show d / 2 % 2 = 1 by omega)]
     simp only [setSS]
     try dsimp only
@@ -205,7 +205,7 @@ def SIMLOOP : Stmt := .rep rtc (.ifz rq SK STEP)
 theorem StepClear.setSS {r : Regs} (h : StepClear r) (s : Gh.SS) (n : ℕ) :
     StepClear (update (setSS r s) rtc n) := by
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ := h
-  simp only [StepClear, setSS, update_apply, reduceIte, Nat.reduceEqDiff]
+  simp only [StepClear, update_apply, reduceIte, Nat.reduceEqDiff]
   exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩
 
 set_option maxHeartbeats 1000000 in
@@ -219,16 +219,16 @@ theorem sem_SIMLOOP (k : ℕ) (r : Regs) (hc : StepClear r) (hB : r rB = Bk k) (
         simp
       rw [hF]
       simp only [sem_ifz]
-      have hq : update (setSS r s) rtc n rq = s.q := by simp [setSS, update_apply]
+      have hq : update (setSS r s) rtc n rq = s.q := by simp [setSS]
       rw [hq]
       by_cases h0 : s.q = 0
       · rw [ite_eq_left h0]
         simp only [SK, sem_skip, Gh.sstep, h0, ite_true]
-      · rw [ite_eq_right h0, sem_STEP k _ (hc.setSS s n) (by simp [setSS, update_apply, hB])
+      · rw [ite_eq_right h0, sem_STEP k _ (hc.setSS s n) (by simp [setSS, hB])
           (by rw [hq]; exact h0)]
         have hg : getSS (update (setSS r s) rtc n) = s := by
           simp only [getSS, setSS, update_apply, reduceIte, Nat.reduceEqDiff]
-        have hm : update (setSS r s) rtc n rm = r rm := by simp [setSS, update_apply]
+        have hm : update (setSS r s) rtc n rm = r rm := by simp [setSS]
         rw [hg, hm]
         simp only [setSS]
         regs)
@@ -252,7 +252,7 @@ theorem sem_SIM (r : Regs) (hc : StepClear r) (hs : SimClear r) (hB : r rB = Bk 
     · rw [ite_eq_right h]; simp only [show 0 < r rx by omega, ite_true]; regs
   simp only [SIM, sem_seq]
   rw [e1, sem_mov (by decide)]
-  have e2 : setSS r (Gh.sinit (r rx)) rt = r rt := by simp [setSS, update_apply]
+  have e2 : setSS r (Gh.sinit (r rx)) rt = r rt := by simp [setSS]
   rw [e2, sem_SIMLOOP (r rx) r hc hB]
   simp only [setSS]
   regs
@@ -263,7 +263,7 @@ def UPD : Stmt :=
 theorem sem_UPD (r : Regs) (hd : r rd1 = 0) (ht : r rtmp = 0) :
     sem UPD r = update r ry (max (r ry) (r rcnt)) := by
   simp only [UPD, sem_seq, sem_ifz, sem_clr, SK, sem_skip]
-  rw [sem_mov (by decide), sem_sub (by decide) (by decide) (by decide) _ (by simp [update_apply, ht])]
+  rw [sem_mov (by decide), sem_sub (by decide) (by decide) (by decide) _ (by simp [ht])]
   simp only [update_apply, reduceIte, Nat.reduceEqDiff]
   split_ifs with h
   · regs
@@ -283,11 +283,11 @@ theorem sem_BODYM (r : Regs) (hc : StepClear r) (hs : SimClear r) (hB : r rB = B
   rw [sem_SIM r hc ⟨s1, s2, s3, s4, s5, s6⟩ hB]
   generalize (Gh.sstep (r rx) (r rm))^[r rt] (Gh.sinit (r rx)) = s
   simp only [sem_ifz]
-  have hq : setSS r s rq = s.q := by simp [setSS, update_apply]
+  have hq : setSS r s rq = s.q := by simp [setSS]
   rw [hq]
   by_cases h0 : s.q = 0
-  · rw [ite_eq_left h0, ite_eq_left h0, sem_UPD _ (by simp [setSS, update_apply, hd])
-      (by simp [setSS, update_apply, h9])]
+  · rw [ite_eq_left h0, ite_eq_left h0, sem_UPD _ (by simp [setSS, hd])
+      (by simp [setSS, h9])]
     simp only [CLRS, sem_seq, sem_clr, sem_inc, setSS]
     regs
   · rw [ite_eq_right h0, ite_eq_right h0]
@@ -358,7 +358,7 @@ theorem sem_POW (r : Regs) (ht : r rtmp = 0) (n v : ℕ) :
   have := sem_rep_eq (x := rd1) (b := MULB)
     (fun n v => update (update r rd1 n) rMc v) (fun v => v * r rB) (fun n a => by simp)
     (fun n v => by
-      rw [sem_MULB _ (by simp [update_apply, ht])]
+      rw [sem_MULB _ (by simp [ht])]
       regs)
     n v
   unfold POW
@@ -404,16 +404,16 @@ theorem sem_GH (r : Regs) (hg : GClear r) : sem GH r = update r ry (Gh.gh (r rt)
     obtain ⟨g1, g2, g3, g4, g5, g6⟩ := hs
     simp only [SimClear, hr1, update_apply, reduceIte, Nat.reduceEqDiff]
     exact ⟨g1, g2, g3, g4, g5, g6⟩
-  have hB1 : r1 rB = Bk (r1 rx) := by simp [hr1, update_apply]
-  have hx1 : r1 rx = r rx := by simp [hr1, update_apply]
-  have ht1 : r1 rt = r rt := by simp [hr1, update_apply]
+  have hB1 : r1 rB = Bk (r1 rx) := by simp [hr1]
+  have hx1 : r1 rx = r rx := by simp [hr1]
+  have ht1 : r1 rt = r rt := by simp [hr1]
   have e3 : sem POW (update (update r1 rd1 (2 * r rx)) rMc 1) =
       update (update (update r1 rMc (Bk (r rx) ^ (2 * r rx))) rm 0) ry 0 := by
-    rw [sem_POW r1 (by simp [hr1, update_apply, h9])]
-    rw [show r1 rB = Bk (r rx) by simp [hr1, update_apply]]
+    rw [sem_POW r1 (by simp [hr1, h9])]
+    rw [show r1 rB = Bk (r rx) by simp [hr1]]
     simp only [hr1, one_mul]
     regs
-  have e4 := sem_MLOOP r1 hc1 hs1 hB1 (by simp [hr1, update_apply, hd]) (Bk (r rx) ^ (2 * r rx))
+  have e4 := sem_MLOOP r1 hc1 hs1 hB1 (by simp [hr1, hd]) (Bk (r rx) ^ (2 * r rx))
   rw [hx1, ht1] at e4
   simp only [GH, sem_seq]
   rw [e1, e2, e3, e4]
@@ -432,7 +432,7 @@ def setCS (r : Regs) (s : Gh.CS) : Regs :=
 theorem GClear.setCS {r : Regs} (h : GClear r) (s : Gh.CS) (n : ℕ) :
     GClear (update (setCS r s) rlc n) := by
   obtain ⟨⟨g1, g2, g3, g4, g5, g6, g7, g8, g9⟩, ⟨s1, s2, s3, s4, s5, s6⟩, a1, a2, a3, a4, a5⟩ := h
-  simp only [GClear, StepClear, SimClear, setCS, update_apply, reduceIte, Nat.reduceEqDiff]
+  simp only [GClear, StepClear, SimClear, update_apply, reduceIte, Nat.reduceEqDiff]
   exact ⟨⟨g1, g2, g3, g4, g5, g6, g7, g8, g9⟩, ⟨s1, s2, s3, s4, s5, s6⟩, a1, a2, a3, a4, a5⟩
 
 set_option maxHeartbeats 1000000 in
@@ -441,21 +441,21 @@ theorem sem_CBODY (r : Regs) (hg : GClear r) (s : Gh.CS) (n : ℕ) :
       update (setCS r (Gh.cstep (r rt) s)) rlc n := by
   have hy : r ry = 0 := hg.2.2.2.2.2.1
   simp only [sem_ifz]
-  have hw : update (setCS r s) rlc n rw = s.w := by simp [setCS, update_apply]
+  have hw : update (setCS r s) rlc n rw = s.w := by simp [setCS]
   rw [hw]
   by_cases h0 : s.w = 0
   · rw [ite_eq_left h0]; simp only [SK, sem_skip, Gh.cstep, h0, ite_true]
   · rw [ite_eq_right h0]
     simp only [BODY, sem_seq]
     rw [sem_GH _ (hg.setCS s n)]
-    have hx : update (setCS r s) rlc n rx = s.x := by simp [setCS, update_apply]
-    have ht : update (setCS r s) rlc n rt = r rt := by simp [setCS, update_apply]
+    have hx : update (setCS r s) rlc n rx = s.x := by simp [setCS]
+    have ht : update (setCS r s) rlc n rt = r rt := by simp [setCS]
     rw [hx, ht]
     simp only [Gh.cstep, h0, ite_false]
     generalize Gh.gh (r rt) s.x = g
     simp only [sem_ifz, sem_seq, sem_clr, sem_dec, SK, sem_skip]
     have hph : update (update (setCS r s) rlc n) ry g rph = s.ph := by
-      simp [setCS, update_apply]
+      simp [setCS]
     rw [hph]
     by_cases hp : s.ph = 0
     · simp only [hp, ite_true, ne_eq, not_true_eq_false, ite_false]
@@ -519,7 +519,7 @@ theorem sem_ROUND (N t p : ℕ) :
     have : sem CHAIN (canon N t p) = sem CLOOP (update (setCS (canon N t p) ⟨N, 0, 1, 1⟩) rlc (t + 1)) := by
       rw [← e1]; rfl
     rw [this, sem_CLOOP _ (GClear_canon N t p)]
-    simp [canon, update_apply]
+    simp [canon]
   simp only [ROUND, sem_seq]
   rw [e2]
   have hV : ((Gh.cstep t)^[t + 1] ⟨N, 0, 1, 1⟩).x = Gh.V t N := rfl
@@ -529,10 +529,10 @@ theorem sem_ROUND (N t p : ℕ) :
   simp only [FLAG, TAIL, sem_seq, sem_add, sem_clr, sem_ifz, sem_inc, SK, sem_skip]
   rw [sem_mov (x := rd1) (y := rx) (by decide)]
   rw [sem_sub (x := rd1) (y := rprev) (t := rtmp) (by decide) (by decide) (by decide) _
-    (by simp [setCS, canon, update_apply])]
+    (by simp [setCS, canon])]
   rw [sem_mov (x := rh1) (y := rprev) (by decide)]
   rw [sem_sub (x := rh1) (y := rx) (t := rtmp) (by decide) (by decide) (by decide) _
-    (by simp [setCS, canon, update_apply])]
+    (by simp [setCS, canon])]
   simp only [setCS, canon, update_apply, reduceIte, Nat.reduceEqDiff]
   by_cases h : S.x = p
   · subst h

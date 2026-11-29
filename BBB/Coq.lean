@@ -82,7 +82,7 @@ theorem stepn_succ' (tm : CTM n) : ∀ (m : ℕ) (c : ExecState n),
 theorem corr_at (M : TM n) : ∀ k, Corr (M.cfgAt k) (stepn (toC M) k (InitES h))
   | 0 => by
     simp only [Corr, TM.cfgAt, Function.iterate_zero, id, Cfg.init, h, dite_eq_left, stepn, InitES]
-    simp [view, blank_side]; rfl
+    simp [view]; rfl
   | k + 1 => by
     have ih := corr_at M k
     rw [stepn_succ']

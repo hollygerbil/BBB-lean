@@ -57,14 +57,14 @@ theorem G_lt_BBB (a b e : ℕ) (hK : cB4 a b e ≤ a * b ^ e) (hpos : 0 < a * b 
   obtain ⟨hfin, j1, hb1, hle⟩ := Gh.beeps (N := M) (by omega)
   set r0 : ℕ → ℕ := update (fun _ => 0) rN n
   set L0 := encL (lay.map r0)
-  have hL0 : 0 < L0.length := by simp [L0, BP3.encL_length, lay]
+  have hL0 : 0 < L0.length := by simp [L0, lay]
   have hne : lay.map r0 ≠ [] := by simp [lay]
   -- writer, then the init program
   set W := Frag.wire (writeL L0 hL0) (compileS lay SR (BP2.INIT a b e))
     fun _ => .inl (compileS lay SR (BP2.INIT a b e)).start
   obtain ⟨Kw, hw⟩ := writeL_runs (lay.map r0) hne hL0
   obtain ⟨Ki, hi⟩ := compileS_correct lay_nodup hlay (BP2.INIT a b e) r0 (BP2.ok_INIT a b e)
-    (by simp [r0, update_apply, SR, BP2.SR])
+    (by simp [r0, SR, BP2.SR])
   rw [BP2.sem_INIT, hN] at hi
   have hW : W.Runs W.start (fun _ => false) 0 (Kw + Ki) () (BL.encT lay (BP2.canon M 0 0)) 0 :=
     Frag.Runs.wire_through _ _ _ hw rfl hi
@@ -75,7 +75,7 @@ theorem G_lt_BBB (a b e : ℕ) (hK : cB4 a b e ≤ a * b ^ e) (hpos : 0 < a * b 
       (BL.encT lay (BP2.canon M (j + 1) (BP2.pv M (j + 1)))) 0 := by
     intro j
     obtain ⟨K1, h1⟩ := compileS_correct lay_nodup hlay BP2.ROUND (BP2.canon M j (BP2.pv M j))
-      BP2.ok_ROUND (by simp [BP2.canon, update_apply, SR, BP2.SR])
+      BP2.ok_ROUND (by simp [BP2.canon, SR, BP2.SR])
     rw [BP2.sem_ROUND] at h1
     set r' := update (BP2.canon M (j + 1) (Gh.V j M)) rf (if Gh.V j M = BP2.pv M j then 0 else 1)
     obtain ⟨K2, h2⟩ := test_reg lay_nodup hf r'
@@ -101,7 +101,7 @@ theorem G_lt_BBB (a b e : ℕ) (hK : cB4 a b e ≤ a * b ^ e) (hpos : 0 < a * b 
       rw [show r0 = update (fun _ => 0) rN n from rfl, sum_r0]
     rw [hlen]
     have := hK
-    simp only [cB4, Fintype.card_fin, Fintype.card_sum] at this ⊢
+    simp only [cB4] at this ⊢
     omega
 
 /-- The overhead for `K = 5 * 4 ^ 5 = 5120`, checked by the kernel. -/

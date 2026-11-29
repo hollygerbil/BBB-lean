@@ -65,14 +65,14 @@ theorem encIS_step (t : ℕ) (x : POM.IS) :
   by_cases h0 : st = 0
   · simp only [h0, ne_eq, not_true_eq_false, ite_false]
     by_cases hk : S.kind c = 0
-    · simp [hk, encIS]
+    · simp [hk]
     · by_cases hk1 : S.kind c = 1
-      · simp [hk1, encIS]
+      · simp [hk1]
       · simp only [hk, hk1, ite_false]
         cases ha : approxN t (S.qk c) with
-        | none => simp [optN, encIS]
-        | some a => simp [optN, encIS, encL]
-  · simp [h0, encIS]
+        | none => simp [optN]
+        | some a => simp [optN, encL]
+  · simp [h0]
 
 theorem encIS_iter (t : ℕ) : ∀ j (x : POM.IS),
     encIS ((S.itStep (approxN t))^[j] x) = (S.stepN t)^[j] (encIS x)
@@ -142,7 +142,7 @@ theorem roundN_st (n t : ℕ) :
   · rcases h : S.toPOM.cur inp n 0 with _ | r
     · have := (hcur 0).not; simp [h] at this; simp [this]
     · have := hcur 0; simp [h] at this; simp [this]
-  · simp only [prevN, Nat.add_sub_cancel, ← POM.cur_eq]
+  · simp only [Nat.add_sub_cancel, ← POM.cur_eq]
     rcases h : S.toPOM.cur inp n (t + 1) with _ | r
     · have := (hcur (t + 1)).not; simp [h] at this; simp [this]
     · have h0 := hcur (t + 1); simp [h] at h0

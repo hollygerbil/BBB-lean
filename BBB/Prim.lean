@@ -50,7 +50,7 @@ theorem nstepB_eq (k m : ℕ) (c : NZ) : nstepB k m c = nstep k m c := by
   unfold nstepB nstep
   by_cases h : c.1 = 0
   · simp [h]
-  · simp only [h, ite_false, beq_iff_eq, h, Bool.false_eq_true, Bool.cond_false, headI_eq]
+  · simp only [ite_false, beq_iff_eq, h, headI_eq]
     split_ifs <;> simp_all
 
 theorem nstep_primrec : Primrec₂ fun (km : ℕ × ℕ) (c : NZ) => nstep km.1 km.2 c := by

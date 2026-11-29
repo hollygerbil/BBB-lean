@@ -99,7 +99,7 @@ theorem incs_eval (j : ℕ) (l : List ℕ) (r : Regs) :
     have e : (fun x => r x + [j].count x) = Function.update r j (r j + 1) := by
       funext x; by_cases hx : x = j
       · subst hx; simp
-      · simp [Function.update_of_ne hx, List.count_cons, Ne.symm hx, hx]
+      · simp [Ne.symm hx, hx]
     rw [e]; exact Eval.inc j r
   | cons k l ih =>
     refine .seq (.inc j r) ?_
@@ -107,7 +107,7 @@ theorem incs_eval (j : ℕ) (l : List ℕ) (r : Regs) :
         (fun x => Function.update r j (r j + 1) x + (k :: l).count x) := by
       funext x; by_cases hx : x = j
       · subst hx; simp [List.count_cons]; ring
-      · simp [Function.update_of_ne hx, List.count_cons, hx, Ne.symm hx]
+      · simp [List.count_cons, hx, Ne.symm hx]
     rw [e]; exact ih k _
 
 /-- Add register `i` into `j :: l` (with multiplicity), clearing `i`. -/
@@ -133,7 +133,7 @@ theorem addTo_eval (i j : ℕ) (l : List ℕ) (hi : i ∉ j :: l) :
       simp only [addToSpec, r1]
       by_cases hx : x = i
       · simp [hx]
-      · simp [hx, Function.update_of_ne hx, List.count_eq_zero_of_not_mem hi, hm]
+      · simp [hx, List.count_eq_zero_of_not_mem hi, hm]
         ring
     rw [e]; exact addTo_eval i j l hi m r1 hr1
 
@@ -188,10 +188,10 @@ theorem copy_eval {i j t : ℕ} (hij : i ≠ j) (hit : i ≠ t) (hjt : j ≠ t) 
   · subst hx; simp [hij, hjt, Ne.symm hij, Ne.symm hjt]
   · rw [Function.update_of_ne hx]
     by_cases hx2 : x = t
-    · subst hx2; simp [ht, hit, hjt]
+    · subst hx2; simp [ht]
     · by_cases hx3 : x = i
-      · subst hx3; simp [hij, hit, Ne.symm hit, ht, Ne.symm hjt, hjt]
-      · simp [hx, hx2, hx3, Ne.symm hx, Ne.symm hx2, Ne.symm hx3]
+      · subst hx3; simp [hit, Ne.symm hit, ht, hjt]
+      · simp [hx2, hx3, Ne.symm hx, Ne.symm hx2, Ne.symm hx3]
 
 /-- `if reg f ≠ 0 then p else q`; clears `f`; uses temporary `g` (must be 0). -/
 def ite (f g : ℕ) (p q : NProg) : NProg :=

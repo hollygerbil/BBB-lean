@@ -195,7 +195,7 @@ theorem sem_addD {x y T : ℕ} (hxy : x ≠ y) (hxT : x ≠ T) (hyT : y ≠ T) (
     | zero => simp
     | succ n ih => intro p; rw [Function.iterate_succ_apply', ih]; ext <;> simp <;> ring
   have h2 := BBB.St.sem_rep_eq (x := T) (b := .inc y) E2 (fun v => v + 1)
-    (fun n a => by simp [E2, Function.update_apply, hyT, Ne.symm hyT]) (fun n v => by simp only [E2, sem_inc]; regs)
+    (fun n a => by simp [E2, Ne.symm hyT]) (fun n v => by simp only [E2, sem_inc]; regs)
     (r y) 0
   calc sem (.seq (.rep y (.seq (.inc x) (.inc T))) (.rep T (.inc y))) r
       = sem (.rep T (.inc y)) (sem (.rep y (.seq (.inc x) (.inc T))) (E1 (r y) (r x, 0))) := by
