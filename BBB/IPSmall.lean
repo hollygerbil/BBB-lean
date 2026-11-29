@@ -181,5 +181,59 @@ theorem card_S : S.card = 366 := by decide +kernel
 
 theorem cont1_S : Q.CONT 1 ∈ S := by decide +kernel
 
+/-! ## Abstract rounds -/
+
+open St in
+theorem abs_init (n a b e : ℕ) :
+    IPT.Reach mainT ⟨[], BP7.r0 n a b e⟩ ⟨[true], BP2.canon (n + a * b ^ e) 0 0⟩ := by
+  rcases IPT.compile_correct' (S := SR) BP7.ok_INIT with ⟨h, -⟩ | ⟨-, h⟩
+  · exact absurd h (by decide +kernel)
+  · have := h mainT [false] (BP7.r0 n a b e) [true] rfl (by decide) (by simp [BP7.r0, SR, BP6.SR, BP2.SR])
+    rwa [BP7.sem_INIT] at this
+
+theorem descend_end0 : IPT.descend mainT [true, true] = (.dnz 3, [true, true, false, false]) := by
+  simp [mainT, endT, IPT.descend]
+theorem descend_exitF : IPT.descend mainT [true, true, true] = (.exit false, [true, true, true]) := by
+  simp [mainT, endT, IPT.descend]
+theorem descend_exitT :
+    IPT.descend mainT [true, true, false, true] = (.exit true, [true, true, false, true]) := by
+  simp [mainT, endT, IPT.descend]
+
+/-- One round, abstractly: from the loop start to an exit leaf with the round's bit. -/
+theorem abs_round (M j : ℕ) :
+    IPT.Reach mainT ⟨[true], BP2.canon M j (BP2.pv M j)⟩
+      ⟨if Gh.bit M j then [true, true, false, true] else [true, true, true],
+        BP2.canon M (j + 1) (BP2.pv M (j + 1))⟩ := by
+  set r := BP2.canon M j (BP2.pv M j)
+  have h1 : IPT.Reach mainT ⟨[true], r⟩ ⟨[true, true], St.sem BP5.ROUND r⟩ := by
+    rcases IPT.compile_correct' (S := SR) BP6.ok_ROUND5 with ⟨h, -⟩ | ⟨-, h⟩
+    · exact absurd h (by decide +kernel)
+    · exact h mainT [true, false] r [true, true] rfl (by decide) (by simp [r, BP2.canon, SR, BP6.SR, BP2.SR])
+  rw [BP6.sem_ROUND5] at h1
+  set r1 := Function.update (BP2.canon M (j + 1) (Gh.V j M)) 3 (if Gh.V j M = BP2.pv M j then 0 else 1)
+  have hbit := BP3.round_bit M j
+  have hnext := BP3.round_next M j
+  by_cases hf : Gh.V j M = BP2.pv M j
+  · -- flag 0: quiet exit
+    have hr0 : r1 3 = 0 := by simp [r1, hf]
+    have hb : Gh.bit M j = false := by rw [← hbit]; simp [hf]
+    have hs : IPT.step mainT ⟨[true, true], r1⟩ = some (⟨[true, true, true], r1⟩, false) := by
+      simp only [IPT.step, descend_end0, hr0, ite_true]; rfl
+    rw [hb]
+    simp only [Bool.false_eq_true, ite_false]
+    have : r1 = BP2.canon M (j + 1) (BP2.pv M (j + 1)) := by
+      rw [← hnext]; simp [r1, hf]
+    rw [← this]
+    exact h1.trans (.single hs)
+  · have hr1 : r1 3 = 1 := by simp [r1, hf]
+    have hb : Gh.bit M j = true := by rw [← hbit]; simp [hf]
+    have hs : IPT.step mainT ⟨[true, true], r1⟩ =
+        some (⟨[true, true, false, true], Function.update r1 3 (r1 3 - 1)⟩, false) := by
+      simp only [IPT.step, descend_end0, hr1, one_ne_zero, ite_false]; rfl
+    rw [hb]
+    simp only [ite_true]
+    rw [← hnext]
+    exact h1.trans (.single hs)
+
 end IPS
 end BBB
