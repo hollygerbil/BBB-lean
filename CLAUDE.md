@@ -293,3 +293,15 @@ would give an explicit N for statements like "BBB(n) > BB(BB(n)) for all n ≥ N
   NEXT: abstract step ⇒ TM reach (k passes + op), Valid-path invariants (RunLe, cont
   count, depth bound, kOf ≥ 1), induction over IPT.Reach; round = INIT/ROUND + exit leaf;
   writer; Fintype subtype + kernel count; final theorem. Static gap first (F ≥ D+R+4).
+- IPTM MILESTONE (2026-11-29): `sim_step`, **`sim_reach`**: IPT.Reach t c c' (quiet) with
+  Valid t c.p, TreeOK P lay Dmax t, Den P (.node root) t, F := |p|+g ≥ Dmax+R+3 ⇒ TM Reach
+  node root/tpc c.p 0 g (lay.map c.r) R at head 1 → same form for c', F non-decreasing.
+  IPT: Valid, descend_valid, sub_descend, step_valid, Reach.valid; compile = comp∘desugar∘rassoc.
+  REMAINING PLAN: (1) program tree main = cons(INIT, LOOP), LOOP = cons(ROUND,
+  cons(cons(dnz f, exit true), exit false)); body.start = CONT 1 (restarts LOOP from both
+  exits; round 0: writer leaves path bit 1 at cell 1, head there). (2) round lemma: Runs CONT 1
+  T t → exit (Gh.bit) T (t+1), T defined by choice (gap not explicit). (3) writer Frag
+  (cells right-to-left, marker last, moves R) + translation lemma for Reach/Runs (marker at
+  negative cell). (4) Fintype subtype of reachable Q, kernel count, TreeOK/Den by decide,
+  apply Bits.lt_BBB_of_body (topM adds beep+back = 2 states). (5) static gap first
+  (writer gap ≈ Dmax+R+3), later the dynamic-gap argument (gap 11).
