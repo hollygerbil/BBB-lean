@@ -1878,5 +1878,55 @@ theorem Runs.shift {A : Frag Q Bool} {q : Q} {t t' : ℤ → Bool} {x x' : ℤ} 
     simp only [shiftC] at this
     rw [this]; exact r.2 j hj
 
+/-! ## Round boundaries -/
+
+/-- Restart: `CONT 1` on the last cell of `pc` (at least one `1` in `pc`) clears back over one
+`1` and walks to the root; the new path is what `IPT.cont 1` leaves. -/
+theorem restart (Rest : List Bool) {pc : List Bool} (hR : RunLe P.Z pc)
+    (hc : 1 ≤ pc.count true) :
+    ∃ n z, Reach (mach P) (.CONT 1) (tapeL (true :: (pc ++ Rest))) pc.length n (.node P.root)
+      (tapeL (true :: (IPT.cont 1 pc ++ (List.replicate z false ++ Rest)))) 1 ∧
+      (IPT.cont 1 pc).length + z = pc.length := by
+  obtain ⟨n1, r1⟩ := reach_cont (P := P) Rest pc 1 le_rfl hc
+  set p0 := (IPT.contR 1 pc.reverse).reverse with hp0
+  obtain ⟨d, hd⟩ := IPT.contR_drop 1 pc.reverse
+  have hp0q : p0 = pc.take (pc.length - d) := by rw [hp0, hd, List.reverse_drop]; simp
+  have hlen : (IPT.contR 1 pc.reverse).length = p0.length := by simp [hp0]
+  rw [hlen] at r1
+  obtain ⟨n2, r2⟩ := reach_walk (P := P) (List.replicate (pc.length - p0.length) false ++ Rest) p0 0
+    (by rw [hp0q]; exact hR.take _) (by rw [hp0q]; simpa using (hR.take _).trail_le)
+  obtain ⟨z, hz⟩ := IPT.norm_eq_append p0
+  have hcont : IPT.cont 1 pc = IPT.norm p0 := by simp [IPT.cont, hp0]
+  have hpl : p0.length ≤ pc.length := by rw [hp0q]; simp
+  refine ⟨_, z + (pc.length - p0.length), Reach.cast (r1.trans' r2 rfl rfl) ?_ rfl, ?_⟩
+  · rw [hcont]
+    conv_lhs => rw [hz]
+    simp only [List.append_assoc, rep_merge]
+    rw [show (IPT.norm p0 ++ List.replicate z false).length = p0.length by rw [← hz]]
+  · rw [hcont]
+    have := congrArg List.length hz
+    simp at this; omega
+
+/-- Exit: at the root with the path of an `exit e` leaf, the machine leaves the body with
+`e`, the last path bit cleared and the head one cell to its left. -/
+theorem exit_run {t : IPT.T} (hden : Den P (.node P.root) t) {q : List Bool} {e : Bool}
+    (hdes : IPT.descend t q = (.exit e, q)) (Rest : List Bool) :
+    ∃ n, (mach P).Runs (.node P.root) (tapeL (true :: (q ++ Rest))) 1 n e
+      (Function.update (tapeL (true :: (q ++ Rest))) (q.length : ℤ) false) ((q.length : ℤ) - 1) := by
+  have hq : (IPT.descend t q).2 = q := by rw [hdes]
+  obtain ⟨n1, i', b, r1, hb, hδ⟩ := reach_descend (P := P) (tapeL (true :: (q ++ Rest))) t P.root q
+    1 hden (by
+      intro i hi; rw [hq] at hi ⊢
+      have := tapeL_get (true :: (q ++ Rest)) (i + 1) (by simp; omega)
+      rw [show ((i + 1 : ℕ) : ℤ) = 1 + i by push_cast; ring] at this
+      rw [this]; simp [List.getElem_append_left hi, List.getD_eq_getElem?_getD, hi])
+  rw [hq] at r1 hb
+  rw [hdes] at hδ
+  have hrun := runs_one (A := mach P) (q := .node i') (e := e) (w := false) (d := false)
+    (t := tapeL (true :: (q ++ Rest))) (h := 1 + (q.length : ℤ) - 1) (by rw [hb, hδ]; rfl)
+  have h := Reach.runs' r1 hrun rfl rfl
+  rw [moveHead_false, show (1 : ℤ) + q.length - 1 = q.length by ring] at h
+  exact ⟨_, h⟩
+
 end IPTM
 end BBB
