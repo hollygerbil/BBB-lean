@@ -73,6 +73,24 @@ def main (args : List String) : IO Unit := do
     let (c, bs) := IPP2.run M ((args.getD 2 "20000000000").toNat!) 0
     IO.println s!"full machine (proto 2): beeps at {bs}, steps {c.t}"
     return
+  if args.headD "" = "toy2" then
+    -- cheap round: c := c + 1; f := 1 every other round (registers 5, 6, flag 3)
+    let body : St := .seq (.inc 5) (.ifz 6 (.seq (.inc 6) (.inc 3)) (.dec 6))
+    let mainT : T := .cons (comp BP7.INIT)
+      (.cons (.cons (comp body) (.cons (lf (.dnz 3)) (lf .beep))) (lf (.cont 1)))
+    let M := IPP2.build mainT lay2 (BP7.r0 1 3 14 2) 11
+    let (c, bs) := IPP2.run M ((args.getD 1 "2000000000").toNat!) 0
+    IO.println s!"toy (proto 2): {bs.size} beeps, steps {c.t}, first {bs.toList.take 8}"
+    -- expected: rounds 0, 2, 4, ... beep; check by abstract run
+    let mut r := arr (BP7.r0 1 3 14 2)
+    r := semA BP7.INIT r
+    let mut fl : List Bool := []
+    for _ in [0:12] do
+      r := semA body r
+      fl := fl ++ [decide (0 < r[3]!)]
+      r := r.set! 3 0
+    IO.println s!"abstract flags (first 12 rounds): {fl}"
+    return
   if args.headD "" = "gap" then
     for g in [(args.getD 1 "2").toNat!:(args.getD 2 "16").toNat!] do
       let r0 := BP7.r0 1 3 14 2
