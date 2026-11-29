@@ -1485,5 +1485,69 @@ theorem op_dnzS {t : IPT.T} (hden : Den P (.node P.root) t) {q : List Bool}
     rw [show q.length + k - q'.length + 1 + (g - 1 + 2) = q.length + k - q'.length + g + 2 by
       omega]
 
+/-! ## Control leaves -/
+
+/-- A `brk k` leaf. -/
+theorem leaf_brk {t : IPT.T} (hden : Den P (.node P.root) t) {q : List Bool}
+    (hq : (IPT.descend t q).2 = q) {k : ℕ} (hl : (IPT.descend t q).1 = .brk k) {g : ℕ}
+    {vs : List ℕ} (hR : RunLe P.Z q) {q' : List Bool} (hbrk : IPT.brk k q = some q') :
+    ∃ n, Reach (mach P) (.node P.root) (tpc q 0 g vs vs.length) 1 n (.node P.root)
+      (tpc q' 0 (q.length - q'.length + g) vs vs.length) 1 := by
+  obtain ⟨n1, i', b, r1, hb, hδ⟩ := reach_descend (P := P) (tpc q 0 g vs vs.length) t P.root q 1
+    hden (by intro i hi; rw [hq] at hi ⊢; exact tpc_cell q 0 g vs vs.length i hi)
+  rw [hq] at r1 hb; rw [hl] at hδ
+  set Rest := List.replicate g false ++ fileH vs vs.length with hRest
+  obtain ⟨n2, r2⟩ := finish_brk (P := P) Rest hR 0 k hbrk
+  have eT : tapeL (true :: (q ++ (List.replicate 0 true ++ Rest))) = tpc q 0 g vs vs.length := by
+    simp [tpc, hRest]
+  rw [eT] at r2
+  obtain ⟨m, rfl⟩ := Reach.pos r2 (by simp)
+  have hb' : tpc q 0 g vs vs.length ((q.length : ℤ) + (0 : ℕ)) = b := by
+    convert hb using 2; simp
+  have r2' := Reach.swap_first (q := .node i') (by rw [hb', hδ]; rfl) r2
+  refine ⟨_, Reach.cast (r1.trans' r2' rfl (by simp)) ?_ rfl⟩
+  simp only [tpc, hRest, List.replicate_zero, List.nil_append]
+  rw [rep_merge, Nat.add_zero]
+
+/-- A `cont k` leaf (`1 ≤ k`, at least `k` ones on the path). -/
+theorem leaf_cont {t : IPT.T} (hden : Den P (.node P.root) t) {q : List Bool}
+    (hq : (IPT.descend t q).2 = q) {k : ℕ} (hl : (IPT.descend t q).1 = .cont k) (hk : 1 ≤ k)
+    (hc : k ≤ q.count true) {g : ℕ} {vs : List ℕ} (hR : RunLe P.Z q) :
+    ∃ n G, Reach (mach P) (.node P.root) (tpc q 0 g vs vs.length) 1 n (.node P.root)
+      (tpc (IPT.cont k q) 0 G vs vs.length) 1 ∧ g ≤ G ∧
+      q.length + g = (IPT.cont k q).length + G := by
+  obtain ⟨n1, i', b, r1, hb, hδ⟩ := reach_descend (P := P) (tpc q 0 g vs vs.length) t P.root q 1
+    hden (by intro i hi; rw [hq] at hi ⊢; exact tpc_cell q 0 g vs vs.length i hi)
+  rw [hq] at r1 hb; rw [hl] at hδ
+  set Rest := List.replicate g false ++ fileH vs vs.length with hRest
+  obtain ⟨n2, r2⟩ := reach_cont (P := P) Rest q k hk hc
+  have eT : tapeL (true :: (q ++ Rest)) = tpc q 0 g vs vs.length := by simp [tpc, hRest]
+  rw [eT] at r2
+  obtain ⟨m, rfl⟩ := Reach.pos r2 (by simp)
+  have hb' : tpc q 0 g vs vs.length (q.length : ℤ) = b := by convert hb using 2; simp
+  have r2' := Reach.swap_first (q := .node i') (by rw [hb', hδ]; rfl) (Reach.cast_end r2 rfl)
+  set p0 := (IPT.contR k q.reverse).reverse with hp0
+  obtain ⟨d, hd⟩ := IPT.contR_drop k q.reverse
+  have hp0q : p0 = q.take (q.length - d) := by
+    rw [hp0, hd, List.reverse_drop]; simp
+  have hlen : (IPT.contR k q.reverse).length = p0.length := by simp [hp0]
+  obtain ⟨n3, r3⟩ := reach_walk (P := P) (List.replicate (q.length - p0.length) false ++ Rest) p0 0
+    (by rw [hp0q]; exact hR.take _) (by rw [hp0q]; simpa using (hR.take _).trail_le)
+  rw [hlen] at r2'
+  obtain ⟨z, hz⟩ := IPT.norm_eq_append p0
+  have hcont : IPT.cont k q = IPT.norm p0 := by simp [IPT.cont, hp0]
+  have hpl : p0.length ≤ q.length := by rw [hp0q]; simp
+  refine ⟨_, z + (q.length - p0.length) + g, Reach.cast (r1.trans' (r2'.trans' r3 rfl rfl) rfl
+    (by simp)) ?_ rfl, by omega, ?_⟩
+  · rw [hcont]
+    simp only [tpc, hRest, List.replicate_zero, List.nil_append]
+    conv_lhs => rw [hz]
+    simp only [List.append_assoc, rep_merge]
+    rw [show (IPT.norm p0 ++ List.replicate z false).length = p0.length by rw [← hz],
+      Nat.add_assoc z]
+  · rw [hcont]
+    have := congrArg List.length hz
+    simp at this; omega
+
 end IPTM
 end BBB

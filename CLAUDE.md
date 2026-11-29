@@ -283,3 +283,13 @@ would give an explicit N for statements like "BBB(n) > BB(BB(n)) for all n ≥ N
   (flattened right-assoc 434 ⇒ K 448; structural ⇒ K = 17·3³ = 459). TODO: `rassoc`.
   Proto-2 full run with the real round: no beep in 3e10 steps (quadratic slowdown from the
   growing gap, not a detected bug); toy round body: beeps every other round as expected.
+- IPTM.lean (2026-11-29, in progress, no sorry): machine `mach P : Frag Q Bool` (proto-2
+  transitions; exit leaves `IPT.Lf.exit b` = Frag exit for Rounds.topM/lt_BBB_of_body; body
+  restart state will be CONT 1). PROVED tape lemmas: reach_scan, reach_pass(+'), reach_sel,
+  reach_inc, reach_walkL, reach_ret(1/2), reach_dnz0, reach_dnzS, reach_brk, reach_cont,
+  reach_seek, reach_walk (RunLe Z), Den + reach_descend (DAG), reach_chain, swap_first,
+  pass_sel (full SEL pass), op_prefix, finish_brk, op_inc, op_dnz0, op_dnzS, leaf_brk,
+  leaf_cont. Encodings: fileH vs j (hole before block j), tpc q c g vs j.
+  NEXT: abstract step ⇒ TM reach (k passes + op), Valid-path invariants (RunLe, cont
+  count, depth bound, kOf ≥ 1), induction over IPT.Reach; round = INIT/ROUND + exit leaf;
+  writer; Fintype subtype + kernel count; final theorem. Static gap first (F ≥ D+R+4).

@@ -99,6 +99,16 @@ def contR : ℕ → List Bool → List Bool
   | k + 2, true :: s => contR (k + 1) s
   | _ + 1, [] => []
 
+/-- `contR` drops a prefix of the reversed path. -/
+theorem contR_drop : ∀ (k : ℕ) (l : List Bool), ∃ m, contR k l = l.drop m
+  | 0, l => ⟨0, by simp [contR]⟩
+  | _ + 1, [] => ⟨0, by simp [contR]⟩
+  | k + 1, false :: s => by
+    obtain ⟨m, hm⟩ := contR_drop (k + 1) s; exact ⟨m + 1, by simp [contR, hm]⟩
+  | 0 + 1, true :: s => ⟨1, by simp [contR]⟩
+  | k + 1 + 1, true :: s => by
+    obtain ⟨m, hm⟩ := contR_drop (k + 1) s; exact ⟨m + 1, by simp [contR, hm]⟩
+
 /-- Drop trailing `false`s (they read the same as the implicit ones). -/
 def norm (p : List Bool) : List Bool := (p.reverse.dropWhile (· = false)).reverse
 
