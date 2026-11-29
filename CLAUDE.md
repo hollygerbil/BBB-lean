@@ -253,3 +253,8 @@ would give an explicit N for statements like "BBB(n) > BB(BB(n)) for all n ≥ N
   Lint: 579 → ~50 warnings (renamed deprecated lemmas to identical successors, removed
   unused simp args by position via script, `_` unused vars, no-op tactics); build after
   each step.
+- PRE-LOAD (2026-11-29): Small6.lean (BP7): writer writes a,b,e into Mc,B,tc directly;
+  INIT = POW; mv N Mc; clr B. Base overhead (a=b=e=0) 4256; best K = 22·14² = 4312,
+  cB7 = 4294 (kernel). **N0 = 4,312**; Spec/Coq updated. Next levers (est.): divmod's
+  `skip z` → nop (~30, needs BProg6 copy), LEFT/RIGHT merged by orientation-flag
+  mirroring (~150-300), backend constants (clr = p+15, home walk 3/op), then hand TM.
