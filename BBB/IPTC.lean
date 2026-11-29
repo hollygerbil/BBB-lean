@@ -200,5 +200,115 @@ theorem specC_loop {x : ℕ} {b : St} {u : T} (hb : CSC b u) (hW : ¬ b.W x) :
     obtain ⟨n2, hn2, c2⟩ := ih (F r) (by rw [hFx, h]; rfl)
     exact ⟨n1 + n2, by omega, c1.trans c2⟩
 
+theorem SpecC.congr {f g : Regs → Regs} {c c' : Regs → ℕ} {u : T} (h : SpecC f c u)
+    (hfg : ∀ r, f r = g r) (hc : ∀ r, c' r ≤ c r) : SpecC g c' u := by
+  intro t q r q' h1 h2
+  obtain ⟨n, hn, hr⟩ := h t q r q' h1 h2
+  exact ⟨n, (hc r).trans hn, by rw [← hfg]; exact hr⟩
+
+theorem specC_branch {x : ℕ} {V S : Regs → Regs} {cv cs : Regs → ℕ} {v su : T}
+    (hv : SpecC V cv v) (hs : (su = .nil ∧ ∀ r, S r = r) ∨ (su ≠ .nil ∧ SpecC S cs su)) :
+    SpecC (fun r => if r x = 0 then S r else V (update r x (r x - 1))) (fun _ => 0)
+      (branchT x v su) := by
+  intro t q r q' hsub hq
+  rcases hs with ⟨rfl, hid⟩ | ⟨hs0, hs⟩
+  · rw [branchT, ite_eq_left rfl] at hsub
+    have hl := sub_left t q _ _ hsub
+    have hd := step_dnz hl r
+    rw [norm_false] at hd
+    by_cases h0 : r x = 0
+    · rw [ite_eq_left h0, brk_false, hq, Option.map_some] at hd
+      have c1 := CR.single (q := q) hl (prefix_append _ _) (by rw [norm_false]; exact hd)
+      rw [norm_false] at c1
+      exact ⟨_, Nat.zero_le _, by simpa [h0, hid] using c1⟩
+    · rw [ite_eq_right h0, brk_false0, Option.map_some] at hd
+      have c1 := CR.single (q := q) hl (prefix_append _ _) (by rw [norm_false]; exact hd)
+      rw [norm_false] at c1
+      obtain ⟨n2, -, h2⟩ := hv t (q ++ [true]) (update r x (r x - 1)) q' (sub_right t q _ _ hsub)
+        (by rw [brk_true]; exact hq)
+      rw [norm_true] at h2
+      exact ⟨_, Nat.zero_le _, by simpa [h0] using c1.trans (h2.mono (prefix_append _ _))⟩
+  · rw [branchT, ite_eq_right hs0] at hsub
+    have hin := sub_left t q _ _ hsub
+    have hl := sub_left t _ _ _ hin
+    have hd := step_dnz hl r
+    rw [norm_false, norm_false] at hd
+    by_cases h0 : r x = 0
+    · rw [ite_eq_left h0, brk_false, brk_false0, Option.map_some] at hd
+      have c1 := CR.single (q := q) hl (by simp [List.prefix_append]) (by
+        rw [norm_false, norm_false]; exact hd)
+      rw [norm_false, norm_false] at c1
+      obtain ⟨n2, -, h2⟩ := hs t (q ++ [true]) r q' (sub_right t q _ _ hsub)
+        (by rw [brk_true]; exact hq)
+      rw [norm_true] at h2
+      exact ⟨_, Nat.zero_le _, by simpa [h0] using c1.trans (h2.mono (prefix_append _ _))⟩
+    · rw [ite_eq_right h0, brk_false0, Option.map_some] at hd
+      have c1 := CR.single (q := q) hl (by simp [List.prefix_append]) (by
+        rw [norm_false, norm_false]; exact hd)
+      rw [norm_false, norm_false] at c1
+      have hU := sub_right t _ _ _ hin
+      obtain ⟨n2, -, h2⟩ := hv t (q ++ [false] ++ [true] ++ [false]) (update r x (r x - 1))
+        (q ++ [false] ++ [true] ++ [true]) (sub_left t _ _ _ hU) (brk_false0 _)
+      rw [norm_false, norm_true] at h2
+      have h3 := step_brk (sub_right t _ _ _ hU) (V (update r x (r x - 1)))
+      rw [norm_true, brk_true, brk_true, brk_false, hq, Option.map_some] at h3
+      have c3 := CR.single (q := q) (sub_right t _ _ _ hU) (by simp [List.prefix_append])
+        (by rw [norm_true]; exact h3)
+      rw [norm_true] at c3
+      exact ⟨_, Nat.zero_le _, by
+        simpa [h0] using (c1.trans (h2.mono (by simp [List.prefix_append]))).trans c3⟩
+
+/-- **Counted correctness of the tree compiler.** -/
+theorem comp_csC : ∀ s : St, Good s → CSC s (comp s)
+  | .inc x, _ => .inr ⟨by simp [comp], specC_inc x⟩
+  | .nop, _ => .inl ⟨rfl, fun _ => rfl, fun _ => rfl⟩
+  | .dec x, _ => .inr ⟨by simp [comp], specC_dec x⟩
+  | .seq s t, ⟨hs, ht⟩ => csC_seq (comp_csC s hs) (comp_csC t ht)
+  | .rep x b, ⟨hW, hb⟩ => .inr ⟨loopT_ne _ _, specC_loop (comp_csC b hb) hW⟩
+  | .ifz x s t, ⟨hs, ht⟩ => by
+    have hv := csC_seq (s := .inc x) (.inr ⟨by simp, specC_inc x⟩) (comp_csC t ht)
+    rcases hv with ⟨h, -⟩ | ⟨-, hv⟩
+    · exact absurd h (T.c_ne_left _ (by simp))
+    have hs' : (comp s = .nil ∧ ∀ r, sem s r = r) ∨ (comp s ≠ .nil ∧ SpecC (sem s) (cntLB s) (comp s)) := by
+      rcases comp_csC s hs with ⟨h1, h2, -⟩ | h
+      · exact .inl ⟨h1, h2⟩
+      · exact .inr h
+    refine .inr ⟨branchT_ne _ _ _, (specC_branch hv hs').congr (fun r => ?_) (fun r => by simp [cntLB])⟩
+    simp only [sem]
+    split_ifs with h
+    · rfl
+    · congr 1; funext z; simp only [update_apply]; split_ifs <;> subst_vars <;> omega
+  | .ifzD x s t, ⟨hs, ht⟩ => by
+    have hl : CSC (.rep x .nop) (loopT x .nil) :=
+      .inr ⟨loopT_ne _ _, specC_loop (.inl ⟨rfl, fun _ => rfl, fun _ => rfl⟩) (by simp [St.W])⟩
+    have hv := csC_seq hl (comp_csC t ht)
+    rcases hv with ⟨h, -⟩ | ⟨-, hv⟩
+    · exact absurd h (T.c_ne_left _ (loopT_ne _ _))
+    have hs' : (comp s = .nil ∧ ∀ r, sem s r = r) ∨ (comp s ≠ .nil ∧ SpecC (sem s) (cntLB s) (comp s)) := by
+      rcases comp_csC s hs with ⟨h1, h2, -⟩ | h
+      · exact .inl ⟨h1, h2⟩
+      · exact .inr h
+    refine .inr ⟨branchT_ne _ _ _, (specC_branch hv hs').congr (fun r => ?_) (fun r => by simp [cntLB])⟩
+    simp only [sem_seq, sem_rep_nop]
+    simp only [sem]
+    split_ifs with h
+    · rfl
+    · simp
+  | .clr _, h => h.elim
+  | .add _ _, h => h.elim
+  | .mv _ _, h => h.elim
+  | .mv2 _ _, h => h.elim
+
+/-- **Counted correctness of `compile`.** -/
+theorem compile_correctC {S : ℕ} {s : St} (hs : s.Ok S) (hne : compile S s ≠ .nil)
+    (t : T) (q : List Bool) (r : Regs) (q' : List Bool) (h1 : sub t q = some (compile S s))
+    (h2 : brk 0 q = some q') (h0 : r S = 0) :
+    ∃ n, cntLB (desugar S (rassoc s)) r ≤ n ∧ CR t q ⟨norm q, r⟩ ⟨q', sem s r⟩ n := by
+  rcases comp_csC _ (good_desugar S _ (Ok_rassoc hs)) with ⟨h, -⟩ | ⟨-, hsp⟩
+  · exact absurd h hne
+  · obtain ⟨n, hn, hr⟩ := hsp t q r q' h1 h2
+    rw [sem_desugar S _ (Ok_rassoc hs) r h0, sem_rassoc] at hr
+    exact ⟨n, hn, hr⟩
+
 end IPT
 end BBB
