@@ -88,7 +88,7 @@ would give an explicit N for statements like "BBB(n) > BB(BB(n)) for all n ≥ N
   ∀ primrec oracle machine S (Cfg = ℕ) and primrec inp, ∃ c, ∀ n F res,
   run S.toOM BB F (inp n) = some res → res.1 ≤ BBB (n + c). Fully proved.
 - BBB/Example.lean DONE: **`BBB_gt_iterBB : ∃ N0, ∀ N ≥ N0, BB^[BB N] N < BBB N`**
-  (POM computing max_{j≤2n} BB^[BB j] j, then counting down; N0 = 2c).
+  (POM that only QUERIES G j = BB^[BB j] j for j ≤ 2n and halts; N0 = 2c).
   Whole project: no sorry, axioms = propext, Classical.choice, Quot.sound.
 - BBB/OTM.lean DONE (2026-11-28): literal oracle TMs `OTM q` (binary work tape +
   binary query tape, zippers; δ : state → work sym → query sym → halt | step | query r;
@@ -121,7 +121,7 @@ would give an explicit N for statements like "BBB(n) > BB(BB(n)) for all n ≥ N
   `decide +kernel` (seconds; sharing). `BBB_gt_iterBB_numeric`,
   `BBBlit_gt_iterBB_numeric : ∀ N ≥ 275895487240, …` — standard axioms only; no
   native_decide anywhere. c = R * (csz-ish) with R = 151.
-- SHRINK DONE (2026-11-28): c 137,947,743,620 → **69,623,756**, N0 = **139,247,512**
+- SHRINK DONE (2026-11-28): c 137,947,743,620 → 69,623,756, N0 = 139,247,512 (now lower, see ANSWER BOUND)
   (`cIt_value_kernel`, `BBB_gt_iterBB_numeric`, `BBBlit_gt_iterBB_numeric`).
   How: Cert.ifz (prec-based branch, each arg once), ite/isZero/andP/orP/notP via ifz,
   eqP/ltP/max via ap2 on projections, `letC` (n ↦ g (pair n (v n))) to compute
@@ -135,7 +135,7 @@ would give an explicit N for statements like "BBB(n) > BB(BB(n)) for all n ≥ N
   VisitsAt, QuietAfter, Attains, BBB_is; plus BB_is (halting time = first index with
   no config). Proved: `corr_at` (our cfgAt ↔ their stepn), `BBBlit_is`, `BB_is_BB`,
   uniqueness, and **`Coq.main_coq`**: stated ONLY with BB_is/BBB_is:
-  ∀ N ≥ 139247512, bb^[bb N] N < B. Trusted base ≈ 60 lines at top of Coq.lean.
+  ∀ N ≥ 112607096, bb^[bb N] N < B. Trusted base ≈ 60 lines at top of Coq.lean.
 - Open: (1) explicit c / N0 (c comes from Mathlib exists_code — needs an explicit
   Code and state counting; likely astronomically large; a hand-optimised
   compiler would be needed for a meaningful number). (2) POM ↔ literal oracle
@@ -190,3 +190,10 @@ would give an explicit N for statements like "BBB(n) > BB(BB(n)) for all n ≥ N
   and explicit constants likely are. BBB(4) = 32,779,478 (proven in Coq, Aug 2026).
 - Related: Isabelle AFP "Busy Beaver Upper-Bound Principle" (June 2026); BusyLean
   (Lean library used by DeepMind's arXiv:2610.22603).
+- ANSWER BOUND (2026-11-29, user's idea): a simulated oracle answer a only becomes
+  available at a round t ≥ a (approxOf_le: g_t(k) ≤ t). So the main theorems now
+  conclude `Below res (BBB (n + c))` = runtime < BBB ∧ every oracle answer < BBB
+  (`main_concrete`, `BBB_ge`; `Realises` now also requires 0 < time 0, so t < time t).
+  The example machine no longer writes / counts down answers: config (m, it, x),
+  just asks G j for j = 2n..0 and halts. c 69,623,756 → **56,303,548**,
+  N0 = **112,607,096** (round csz 788,576 → 637,210, R = 88).

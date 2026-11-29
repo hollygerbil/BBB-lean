@@ -26,7 +26,7 @@ theorem mem_of_cert {f : ℕ → ℕ} (h : Cert f) (n : ℕ) : f n ∈ h.code.ev
 def const : ℕ := cOf (S.initC inp).code (S.roundC inp cinp).code
 
 theorem BBB_ge_CPOM : ∀ n F res, run S.toPOM.toOM (fun k => some (BB k)) F (inp n) = some res →
-    res.1 ≤ BBB (n + S.const inp cinp) :=
+    Below res (BBB (n + S.const inp cinp)) :=
   BBB_ge_of_codes S.toPOM.toOM inp _ _ (S.stN inp) (fun n => mem_of_cert (S.initC inp) n)
     (fun n t => by rw [← S.roundN_st]; exact mem_of_cert (S.roundC inp cinp) _)
 
@@ -36,56 +36,32 @@ end CPOM
 
 section ex
 
-def gPhC : Cert gPh := left
-def gNC : Cert gN := (comp left right).cast fun _ => rfl
-def gMC : Cert gM := (comp left (comp right right)).cast fun _ => rfl
-def gItC : Cert gIt := (comp left (comp right (comp right right))).cast fun _ => rfl
-def gXC : Cert gX := (comp left (comp right (comp right (comp right right)))).cast fun _ => rfl
-def gAccC : Cert gAcc := (comp right (comp right (comp right (comp right right)))).cast fun _ => rfl
+def gMC : Cert gM := left
+def gItC : Cert gIt := (comp left right).cast fun _ => rfl
+def gXC : Cert gX := (comp right right).cast fun _ => rfl
 
-variable {a b c d e f : ℕ → ℕ}
+variable {a b c : ℕ → ℕ}
 
-def mkC (ha : Cert a) (hb : Cert b) (hc : Cert c) (hd : Cert d) (he : Cert e) (hf : Cert f) :
-    Cert fun z => mk (a z) (b z) (c z) (d z) (e z) (f z) :=
-  pair ha (pair hb (pair hc (pair hd (pair he hf))))
-
-def eqk (ha : Cert a) (k : ℕ) : Pred fun z => a z = k := eqP ha (const k)
+def mkC (ha : Cert a) (hb : Cert b) (hc : Cert c) : Cert fun z => mk (a z) (b z) (c z) :=
+  pair ha (pair hb hc)
 
 theorem cond_beq (x k u v : ℕ) : cond (x == k) u v = if x = k then u else v := by
   by_cases h : x = k <;> simp [h]
 
-/-- Phase minus `j`. -/
-def ph1 : Cert fun z => gPh z - 1 := comp pred gPhC
-def ph2 : Cert fun z => gPh z - 1 - 1 := comp pred ph1
-def ph3 : Cert fun z => gPh z - 1 - 1 - 1 := comp pred ph2
-
 def itKindC : Cert itKind :=
-  (ifz gPhC (ifz (sub gMC gNC) (const 2) (const 1))
-    (ifz ph1 (ifz gItC (const 1) (const 2))
-      (ifz ph2 (const 1)
-        (ifz ph3 (ifz gXC (const 0) (const 1)) (const 0))))).cast
+  (ifz (comp pred gItC) (ifz gItC (const 2) (ifz gMC (const 0) (const 1))) (const 2)).cast
     fun z => by simp only [itKind, cond_beq]; split_ifs <;> first | rfl | omega
 
-def itNxtC : Cert itNxt :=
-  (ifz gPhC (mkC (const 3) gNC gMC gItC (comp succ gAccC) gAccC)
-    (ifz ph1 (mkC (const 2) gNC gMC gItC gXC gAccC)
-      (ifz ph2 (mkC (const 0) gNC (comp succ gMC) gItC gXC (Cert.max gAccC gXC))
-        (mkC (const 3) gNC gMC gItC (comp pred gXC) gAccC)))).cast
-    fun z => by
-      simp only [itNxt, cond_beq]
-      rcases h : gPh z with _ | _ | _ | k <;> simp
+def itNxtC : Cert itNxt := (mkC (comp pred gMC) (const 0) (comp pred gMC)).cast fun _ => rfl
 
-def itQkC : Cert itQk := (ifz gPhC gMC gXC).cast fun z => by simp only [itQk, cond_beq]
+def itQkC : Cert itQk := gXC
 
 def itContC : Cert fun p => itCont p.unpair.1 p.unpair.2 :=
-  (ifz (comp gPhC left)
-    (mkC (const 1) (comp gNC left) (comp gMC left) right (comp gMC left) (comp gAccC left))
-    (mkC (const 1) (comp gNC left) (comp gMC left) (comp pred (comp gItC left)) right
-      (comp gAccC left))).cast
+  (ifz (comp gItC left) (mkC (comp gMC left) (comp succ right) (comp gXC left))
+    (mkC (comp gMC left) (comp pred (comp gItC left)) right)).cast
     fun z => by simp only [itCont, cond_beq]
 
-def itInpC : Cert itInp :=
-  mkC (const 0) (mul (const 2) Cert.id) (const 0) (const 0) (const 0) (const 0)
+def itInpC : Cert itInp := mkC (mul (const 2) Cert.id) (const 0) (mul (const 2) Cert.id)
 
 def itC : CPOM := { itS with ckind := itKindC, cnxt := itNxtC, cqk := itQkC, ccont := itContC }
 
@@ -94,17 +70,17 @@ end ex
 /-- The explicit constant for the example machine. -/
 def cIt : ℕ := itC.const itInp itInpC
 
+theorem cIt_pos : 0 < cIt := by unfold cIt CPOM.const cOf; omega
+
 /-- **Explicit corollary.** `BBB N > BB^[BB N] N` for every `N ≥ 2 * cIt`, where
 `cIt` is an explicit (computable) natural number. -/
 theorem BBB_gt_iterBB_explicit : ∀ N ≥ 2 * cIt, BB^[BB N] N < BBB N := by
   intro N hN
   have hc : ∀ n F res, run itS.toOM (fun k => some (BB k)) F (itInp n) = some res →
-      res.1 ≤ BBB (n + cIt) := itC.BBB_ge_CPOM itInp itInpC
-  obtain ⟨F, s, ⟨L, hL⟩, -, hj⟩ := outer (2 * (N - cIt)) (2 * (N - cIt) + 1) 0 0 0 0 (by omega)
-  have hle := hc (N - cIt) F (s, L) (by simpa [itInp] using hL)
-  rw [show N - cIt + cIt = N by omega] at hle
-  have := hj N (Nat.zero_le _) (by omega)
-  simp only [G] at this
-  omega
+      Below res (BBB (n + cIt)) := itC.BBB_ge_CPOM itInp itInpC
+  have := cIt_pos
+  obtain ⟨F, res, h, p, hp, hpv⟩ := itS_asks (N - cIt) N (by omega) (by omega)
+  have := (hc (N - cIt) F res h).2 p hp
+  rwa [show N - cIt + cIt = N by omega, hpv] at this
 
 end BBB

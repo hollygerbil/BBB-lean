@@ -251,7 +251,7 @@ coded as naturals) and primitive recursive input map `inp`, there is a constant 
 such that `BBB (n + c)` is at least the running time of `S^BB` on input `inp n`. -/
 theorem BBB_ge_POM (S : POM) (inp : ℕ → ℕ) (hinp : Primrec inp) :
     ∃ c, ∀ n F res, run S.toOM (fun k => some (BB k)) F (inp n) = some res →
-      res.1 ≤ BBB (n + c) := by
+      Below res (BBB (n + c)) := by
   obtain ⟨cR, hcR⟩ := code_of_primrec (S.roundF_primrec inp hinp)
   have hinit : Primrec fun n : ℕ => S.st inp n 0 :=
     Primrec₂.natPair.comp Primrec.id (Primrec.const _)

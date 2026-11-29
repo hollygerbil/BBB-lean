@@ -262,7 +262,7 @@ theorem BB_is_BB : BB_is h (BB n) := by
     rw [← this]; exact rt_le_BB _ hH
 
 /-- The main explicit result, stated with the Coq-style BBB value. -/
-theorem iterBB_lt_coqBBB : ∀ N (hN : 139247512 ≤ N), ∃ B, BBB_is (n := N) (by omega) B ∧
+theorem iterBB_lt_coqBBB : ∀ N (hN : 112607096 ≤ N), ∃ B, BBB_is (n := N) (by omega) B ∧
     BB^[BB N] N < B := fun N hN =>
   ⟨BBBlit N, BBBlit_is (by omega), BBBlit_gt_iterBB_numeric N hN⟩
 
@@ -290,8 +290,8 @@ theorem one_le_BB (k : ℕ) (hk : 0 < k) : 1 ≤ BB k := by
 
 /-- **Main result, stated purely with the Coq-model definitions.** Let `bb k` be the
 Coq-model BB value and `B` the Coq-model BBB value for `N` states. Then
-`bb` iterated `bb N` times on `N` is `< B`, for every `N ≥ 139,247,512`. -/
-theorem main_coq (N : ℕ) (hN : 139247512 ≤ N) (bb : ℕ → ℕ)
+`bb` iterated `bb N` times on `N` is `< B`, for every `N ≥ 112,607,096`. -/
+theorem main_coq (N : ℕ) (hN : 112607096 ≤ N) (bb : ℕ → ℕ)
     (hbb : ∀ k (hk : 0 < k), BB_is hk (bb k)) (B : ℕ) (hB : BBB_is (n := N) (by omega) B) :
     bb^[bb N] N < B := by
   have e : ∀ k, 0 < k → bb k = BB k := fun k hk => BB_is_unique hk (hbb k hk) (BB_is_BB hk)

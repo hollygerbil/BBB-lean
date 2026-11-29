@@ -73,16 +73,16 @@ theorem cOf_eq (cI cR : Nat.Partrec.Code) : cOf cI cR = cFast cI cR := by
   simp only [nsize, nsize_gather, nsize_compileC, h1, h2]
 
 /-- The value of `cIt`, checked by the kernel. -/
-theorem cIt_value_kernel : cIt = 69623756 := by
+theorem cIt_value_kernel : cIt = 56303548 := by
   rw [cIt, CPOM.const, cOf_eq]
   decide +kernel
 
-/-- **`BBB N > BB^[BB N] N` for every `N ≥ 139 247 512`** (our convention). -/
-theorem BBB_gt_iterBB_numeric : ∀ N ≥ 139247512, BB^[BB N] N < BBB N := fun N hN =>
+/-- **`BBB N > BB^[BB N] N` for every `N ≥ 112 607 096`** (our convention). -/
+theorem BBB_gt_iterBB_numeric : ∀ N ≥ 112607096, BB^[BB N] N < BBB N := fun N hN =>
   BBB_gt_iterBB_explicit N (by rw [cIt_value_kernel]; omega)
 
 /-- The same in the literature convention (one-based last-beep score). -/
-theorem BBBlit_gt_iterBB_numeric : ∀ N ≥ 139247512, BB^[BB N] N < BBBlit N := fun N hN =>
+theorem BBBlit_gt_iterBB_numeric : ∀ N ≥ 112607096, BB^[BB N] N < BBBlit N := fun N hN =>
   BBBlit_gt_iterBB_explicit N (by rw [cIt_value_kernel]; omega)
 
 end BBB

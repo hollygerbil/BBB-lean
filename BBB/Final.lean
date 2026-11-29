@@ -170,7 +170,7 @@ theorem BBB_ge_of_codes (S : OracleMachine) (inp : ℕ → S.Cfg) (cInit cRound 
     (hr : ∀ n t, Nat.pair (if beepB S (inp n) t then 1 else 0) (st n (t + 1)) ∈
       cRound.eval (st n t)) :
     ∀ n F res, run S (fun k => some (BB k)) F (inp n) = some res →
-      res.1 ≤ BBB (n + cOf cInit cRound) := by
+      Below res (BBB (n + cOf cInit cRound)) := by
   set R := Rof cInit cRound with hRdef
   have hR12 : 12 ≤ R := by simp only [hRdef, Rof]; omega
   let PiN : NProg := piProg cInit cRound

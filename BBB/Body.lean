@@ -144,7 +144,7 @@ theorem BBB_ge_of_prog (S : OracleMachine) (inp : ℕ → S.Cfg) (P : Prog R) (f
     (hseq : ∀ n, ∃ r : ℕ → Fin R → ℕ, r 0 = raw R n ∧
       ∀ t, P.Eval (r t) (r (t + 1)) ∧ decide (0 < r (t + 1) f) = beepB S (inp n) t)
     (n F : ℕ) {res} (htrue : run S (fun k => some (BB k)) F (inp n) = some res) :
-    res.1 ≤ BBB (n + (2 + (Fintype.card (P.St ⊕ TestSt R) + 2))) := by
+    Below res (BBB (n + (2 + (Fintype.card (P.St ⊕ TestSt R) + 2)))) := by
   refine BBB_ge_of_body S inp (progBody P f) 2 (fun n => ?_) n F htrue
   obtain ⟨r, hr0, hrt⟩ := hseq n
   have hb : ∀ t, ∃ K, (progBody P f).Runs (progBody P f).start (tapeOf R (r t)) 0 K
@@ -194,8 +194,8 @@ theorem BBB_ge_of_progs (S : OracleMachine) (inp : ℕ → S.Cfg) (Pi P : Prog R
       ∀ t, ∃ r', P.Eval (r t) r' ∧ r (t + 1) = Function.update r' f (r' f - 1) ∧
         decide (0 < r' f) = beepB S (inp n) t)
     (n F : ℕ) {res} (htrue : run S (fun k => some (BB k)) F (inp n) = some res) :
-    res.1 ≤ BBB (n + ((2 + Fintype.card Pi.St) +
-      (Fintype.card (P.St ⊕ (TestSt R ⊕ (DecSt R ⊕ DecSt R))) + 2))) := by
+    Below res (BBB (n + ((2 + Fintype.card Pi.St) +
+      (Fintype.card (P.St ⊕ (TestSt R ⊕ (DecSt R ⊕ DecSt R))) + 2)))) := by
   refine BBB_ge_of_body S inp (clrBody P f) (2 + Fintype.card Pi.St) (fun n => ?_) n F htrue
   obtain ⟨r, hr0, hrt⟩ := hseq n
   have hb : ∀ t, ∃ K, (clrBody P f).Runs (clrBody P f).start (tapeOf R (r t)) 0 K

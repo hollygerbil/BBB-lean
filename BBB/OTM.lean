@@ -249,10 +249,10 @@ end OTM
 
 /-- **Main theorem for literal oracle Turing machines.** For every oracle TM `M`
 (binary work tape, binary query tape, `BB` oracle) there is a constant `c` such that
-whenever `M` halts on unary input `n` after `res.1` steps, `res.1 ≤ BBB (n + c)`. -/
+whenever `M` halts on unary input `n` after `res.1` steps, `res.1 < BBB (n + c)` (and every oracle answer is `< BBB (n + c)`). -/
 theorem BBB_ge_OTM {q : ℕ} (M : OTM q) :
     ∃ c, ∀ n F res, run M.toOM (fun k => some (BB k)) F (M.init n) = some res →
-      res.1 ≤ BBB (n + c) := by
+      Below res (BBB (n + c)) := by
   have hinp : Primrec fun n => encode (M.init n) :=
     Primrec.encode.comp (Primrec.pair (Primrec.const M.start)
       (Primrec.pair Tape.unary_primrec (Primrec.const Tape.blank)))

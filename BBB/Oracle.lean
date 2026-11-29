@@ -188,7 +188,8 @@ often and beeps at some round `t ≥ r.1`. -/
 theorem main (bbv : ℕ → ℕ)
     (hstab : ∀ k, ∃ T, ∀ t ≥ T, approx t k = some (bbv k))
     {F : ℕ} {r} (htrue : run S (fun k => some (bbv k)) F c0 = some r) :
-    (∃ N, ∀ t > N, ¬ Beep S approx c0 t) ∧ ∃ t, Beep S approx c0 t ∧ r.1 ≤ t := by
+    (∃ N, ∀ t > N, ¬ Beep S approx c0 t) ∧
+      ∃ t, Beep S approx c0 t ∧ P S approx c0 t = some r ∧ r.1 ≤ t := by
   classical
   obtain ⟨T, hT⟩ := eventually_true bbv hstab htrue
   refine ⟨⟨T, fun t ht hb => ?_⟩, ?_⟩
@@ -200,7 +201,7 @@ theorem main (bbv : ℕ → ℕ)
     · exact hne (hT (t - 1) (by omega))
   · have ex : ∃ t, ∀ t' ≥ t, P S approx c0 t' = some r := ⟨T, hT⟩
     have hspec := Nat.find_spec ex
-    refine ⟨Nat.find ex, ⟨r, hspec _ le_rfl, ?_⟩, ?_⟩
+    refine ⟨Nat.find ex, ⟨r, hspec _ le_rfl, ?_⟩, hspec _ le_rfl, ?_⟩
     · by_cases h0 : Nat.find ex = 0
       · exact Or.inl h0
       · refine Or.inr fun heq => ?_
@@ -237,12 +238,22 @@ theorem approxOf_stable (k t : ℕ) (ht : bb rts hne k ≤ t) :
   · exact Finset.max'_subset _ (Finset.filter_subset _ _)
   · exact Finset.le_max' _ _ hmem
 
-/-- **Main theorem, concrete approximation.** -/
+theorem approxOf_le {t k a : ℕ} (h : approxOf rts t k = some a) : a ≤ t := by
+  unfold approxOf at h
+  split_ifs at h with hn
+  cases h
+  exact (Finset.mem_filter.mp (Finset.max'_mem _ hn)).2
+
+/-- **Main theorem, concrete approximation.** Some beep happens at a round `t` that is
+at least the runtime of the true run *and* at least every oracle answer it received
+(an answer `a` is only available once a machine has been seen halting at time `a`). -/
 theorem main_concrete {F : ℕ} {r}
     (htrue : run S (fun k => some (bb rts hne k)) F c0 = some r) :
     (∃ N, ∀ t > N, ¬ Beep S (approxOf rts) c0 t) ∧
-      ∃ t, Beep S (approxOf rts) c0 t ∧ r.1 ≤ t :=
-  main (bb rts hne) (fun k => ⟨bb rts hne k, approxOf_stable rts hne k⟩) htrue
+      ∃ t, Beep S (approxOf rts) c0 t ∧ r.1 ≤ t ∧ ∀ p ∈ r.2, p.2 ≤ t := by
+  obtain ⟨h1, t, hb, hP, hle⟩ :=
+    main (bb rts hne) (fun k => ⟨bb rts hne k, approxOf_stable rts hne k⟩) htrue
+  exact ⟨h1, t, hb, hle, fun p hp => approxOf_le rts (run_answers hP p hp)⟩
 
 end Approx
 

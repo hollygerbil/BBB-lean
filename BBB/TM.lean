@@ -97,19 +97,27 @@ theorem le_lastBeep {n : ℕ} {B : BeepTM n} (h : B.QuasiHalts) {τ : ℕ} (hτ 
 /-! ## Final reduction -/
 
 /-- `B` realises the abstract simulation: it beeps exactly at times `time t` for the
-rounds `t` where the abstract machine beeps, and rounds take ≥ 1 step each. -/
+rounds `t` where the abstract machine beeps, rounds take ≥ 1 step each, and the first
+round ends at time ≥ 1 (so `t < time t`). -/
 def Realises {N : ℕ} (B : BeepTM N) (S : OracleMachine) (c0 : S.Cfg) : Prop :=
-  ∃ time : ℕ → ℕ, StrictMono time ∧
+  ∃ time : ℕ → ℕ, StrictMono time ∧ 0 < time 0 ∧
     ∀ τ, τ ∈ B.beepSet ↔ ∃ t, Beep S (approxOf rtsTM) c0 t ∧ τ = time t
 
+/-- Every quantity a run result records (its step count and every oracle answer)
+is `< X`. -/
+def Below (r : ℕ × List (ℕ × ℕ)) (X : ℕ) : Prop := r.1 < X ∧ ∀ p ∈ r.2, p.2 < X
+
+theorem Below.steps_le {r X} (h : Below r X) : r.1 ≤ X := h.1.le
+
 /-- **Main theorem.** Given the compilation obligation `hB` (a fixed overhead `c`),
-`BBB (n + c)` is at least the runtime of `S^BB` on input `n`. -/
+`BBB (n + c)` exceeds the runtime of `S^BB` on input `n` and every oracle answer
+`S^BB` received. -/
 theorem BBB_ge (S : OracleMachine) (inp : ℕ → S.Cfg) (c : ℕ)
     (hB : ∀ n, ∃ B : BeepTM (n + c), Realises B S (inp n))
     (n F : ℕ) {r} (htrue : run S (fun k => some (BB k)) F (inp n) = some r) :
-    r.1 ≤ BBB (n + c) := by
-  obtain ⟨B, time, hmono, hiff⟩ := hB n
-  obtain ⟨⟨N, hN⟩, t0, hb0, hle⟩ := main_concrete rtsTM rtsTM_nonempty htrue
+    Below r (BBB (n + c)) := by
+  obtain ⟨B, time, hmono, hpos, hiff⟩ := hB n
+  obtain ⟨⟨N, hN⟩, t0, hb0, hle, hans⟩ := main_concrete rtsTM rtsTM_nonempty htrue
   have hsub : B.beepSet ⊆ time '' Set.Iic N := by
     intro τ hτ
     obtain ⟨t, hb, rfl⟩ := (hiff τ).mp hτ
@@ -119,8 +127,15 @@ theorem BBB_ge (S : OracleMachine) (inp : ℕ → S.Cfg) (c : ℕ)
   have hq : B.QuasiHalts :=
     ⟨((Set.finite_Iic N).image time).subset hsub, ⟨time t0, (hiff _).mpr ⟨t0, hb0, rfl⟩⟩⟩
   have h1 : time t0 ≤ B.lastBeep := le_lastBeep hq ((hiff _).mpr ⟨t0, hb0, rfl⟩)
-  have h2 : t0 ≤ time t0 := hmono.id_le t0
+  have h2 : t0 < time t0 := by
+    have : ∀ t, t + time 0 ≤ time t := fun t => by
+      induction t with
+      | zero => simp
+      | succ t ih => have := hmono (show t < t + 1 by omega); omega
+    have := this t0; omega
   have h3 := lastBeep_le_BBB hq
+  refine ⟨by omega, fun p hp => ?_⟩
+  have h4 : p.2 ≤ t0 := hans p hp
   omega
 
 end BBB

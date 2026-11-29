@@ -228,13 +228,13 @@ theorem BBB_ge_of_body (S : OracleMachine) (inp : ℕ → S.Cfg) (Body : Frag Λ
         ∀ t, Body.Runs Body.start (T t).1 (T t).2 (k t) (beepB S (inp n) t)
           (T (t + 1)).1 (T (t + 1)).2)
     (n F : ℕ) {r} (htrue : run S (fun k => some (BB k)) F (inp n) = some r) :
-    r.1 ≤ BBB (n + (cw + (Fintype.card Λ + 2))) := by
+    Below r (BBB (n + (cw + (Fintype.card Λ + 2)))) := by
   refine BBB_ge_of_GTM S inp (cw + (Fintype.card Λ + 2)) (fun n => ?_) n F htrue
   obtain ⟨Λw, _, _, W, hcard, T, k, kw, hWr, hBd⟩ := hW n
   refine ⟨Λw ⊕ (Λ ⊕ Bool), inferInstance, inferInstance, topM W Body, beepQ, ?_, ?_⟩
   · simp [Fintype.card_sum, hcard]; omega
   · refine ⟨fun t => sT k (fun t => beepB S (inp n) t) kw t + k t,
-      beepTime_strictMono hWr hBd, fun τ => ?_⟩
+      beepTime_strictMono hWr hBd, Nat.add_pos_right _ (hBd 0).pos, fun τ => ?_⟩
     rw [beep_iff hWr hBd]
     simp only [beepB_iff]
 

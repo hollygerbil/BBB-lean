@@ -94,7 +94,7 @@ end
 
 /-- A general-state beeping machine realises the abstract `B`. -/
 def GRealises (M : GTM Λ) (qb : Λ) (S : OracleMachine) (c0 : S.Cfg) : Prop :=
-  ∃ time : ℕ → ℕ, StrictMono time ∧
+  ∃ time : ℕ → ℕ, StrictMono time ∧ 0 < time 0 ∧
     ∀ τ, (M.cfgAt τ).state = some qb ↔ ∃ t, Beep S (approxOf rtsTM) c0 t ∧ τ = time t
 
 /-- **Main theorem, compiler-facing form.** It suffices to produce, for each `n`,
@@ -103,10 +103,10 @@ theorem BBB_ge_of_GTM (S : OracleMachine) (inp : ℕ → S.Cfg) (c : ℕ)
     (hB : ∀ n, ∃ (Λ : Type) (_ : Fintype Λ) (_ : DecidableEq Λ) (M : GTM Λ) (qb : Λ),
       Fintype.card Λ = n + c ∧ GRealises M qb S (inp n))
     (n F : ℕ) {r} (htrue : run S (fun k => some (BB k)) F (inp n) = some r) :
-    r.1 ≤ BBB (n + c) := by
+    Below r (BBB (n + c)) := by
   refine BBB_ge S inp c (fun n => ?_) n F htrue
-  obtain ⟨Λ, _, _, M, qb, hcard, time, hmono, hiff⟩ := hB n
+  obtain ⟨Λ, _, _, M, qb, hcard, time, hmono, hpos, hiff⟩ := hB n
   rw [← hcard]
-  exact ⟨(M.toTM, M.enum qb), time, hmono, by rw [GTM.beepSet_toTM]; exact hiff⟩
+  exact ⟨(M.toTM, M.enum qb), time, hmono, hpos, by rw [GTM.beepSet_toTM]; exact hiff⟩
 
 end BBB
