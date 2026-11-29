@@ -975,5 +975,54 @@ theorem reach_seek (T : ℤ → Bool) (hneg : ∀ x : ℤ, x < 0 → T x = false
   rw [upd_same (by simpa using h0), moveHead_true] at r3
   exact ⟨_, Reach.cast_end ((r1.trans r2).trans r3) (by ring)⟩
 
+theorem trail_true (p : List Bool) : trail (p ++ [true]) = 0 := by simp [trail]
+theorem trail_false (p : List Bool) : trail (p ++ [false]) = trail p + 1 := by simp [trail]
+
+theorem RunLe.init {Z : ℕ} {p : List Bool} {b : Bool} (h : RunLe Z (p ++ [b])) : RunLe Z p := by
+  have := h.take p.length; simpa using this
+
+theorem RunLe.trail_le {Z : ℕ} {p : List Bool} (h : RunLe Z p) : trail p ≤ Z := by
+  have := h p.length le_rfl; simpa using this
+
+/-- `W i` walks left over the path (no run longer than `Z`) and the marker, then `SEEK`
+enters the root with the head on the first path cell. -/
+theorem reach_walk (Rest : List Bool) :
+    ∀ (p : List Bool) (i : ℕ), RunLe P.Z p → i + trail p ≤ P.Z →
+      ∃ n, Reach (mach P) (.W i) (tapeL (true :: (p ++ Rest))) p.length n (.node P.root)
+        (tapeL (true :: (p ++ Rest))) 1 := by
+  intro p
+  induction p using List.reverseRecOn generalizing Rest with
+  | nil =>
+    intro i _ _
+    have h0 : tapeL (true :: ([] ++ Rest)) 0 = true := by simp [tapeL]
+    have r1 := step_at (A := mach P) (q := .W i) (q' := .W 0) (w := true) (d := false) h0
+      (by simp [mach, δ])
+    rw [upd_same h0, moveHead_false] at r1
+    obtain ⟨n, hn⟩ := reach_seek (P := P) (tapeL (true :: ([] ++ Rest)))
+      (fun x hx => tapeL_blank _ (.inl hx)) h0
+    exact ⟨_, r1.trans' hn rfl (by simp)⟩
+  | append_singleton p0 b ih =>
+    intro i hR hi
+    have hb : tapeL (true :: (p0 ++ [b] ++ Rest)) ((p0 ++ [b]).length : ℤ) = b := by
+      have := tapeL_at (true :: p0) Rest b
+      simp only [List.cons_append, List.append_assoc] at this ⊢
+      convert this using 2 <;> simp
+    have e : true :: (p0 ++ [b] ++ Rest) = true :: (p0 ++ (b :: Rest)) := by simp
+    rw [e] at hb ⊢
+    cases b with
+    | true =>
+      have r1 := step_at (A := mach P) (q := .W i) (q' := .W 0) (w := true) (d := false) hb
+        (by simp [mach, δ])
+      rw [upd_same hb, moveHead_false] at r1
+      obtain ⟨n, hn⟩ := ih (true :: Rest) 0 hR.init (by simpa using hR.init.trail_le)
+      exact ⟨_, r1.trans' hn rfl (by simp)⟩
+    | false =>
+      rw [trail_false] at hi
+      have r1 := step_at (A := mach P) (q := .W i) (q' := .W (i + 1)) (w := false) (d := false)
+        hb (by simp only [mach, δ]; rw [ite_eq_right (by omega)])
+      rw [upd_same hb, moveHead_false] at r1
+      obtain ⟨n, hn⟩ := ih (false :: Rest) (i + 1) hR.init (by omega)
+      exact ⟨_, r1.trans' hn rfl (by simp)⟩
+
 end IPTM
 end BBB
