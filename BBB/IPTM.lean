@@ -1549,5 +1549,24 @@ theorem leaf_cont {t : IPT.T} (hden : Den P (.node P.root) t) {q : List Bool}
     have := congrArg List.length hz
     simp at this; omega
 
+/-! ## A whole register instruction -/
+
+/-- `c` selection passes from "no hole". -/
+theorem passes {t : IPT.T} (hden : Den P (.node P.root) t) {q : List Bool}
+    (hq : (IPT.descend t q).2 = q) {op : Bool} {k : ℕ}
+    (hinto : ∀ b, into P b (.leaf (IPT.descend t q).1) = (b, true, .inl (.D op k)))
+    (hR : RunLe P.Z q) {vs : List ℕ} (hkR : k ≤ vs.length) {g : ℕ} (hg : k + 3 ≤ g) :
+    ∀ c ≤ k, ∃ n, Reach (mach P) (.node P.root) (tpc q 0 g vs vs.length) 1 n (.node P.root)
+      (tpc q c (g - c) vs (vs.length - c)) 1
+  | 0, _ => ⟨0, by simpa using Reach.refl (mach P) (.node P.root) _ 1⟩
+  | c + 1, hc => by
+    obtain ⟨n1, r1⟩ := passes hden hq hinto hR hkR hg c (by omega)
+    obtain ⟨n2, r2⟩ := pass_sel (P := P) hden hq hinto (c := c) (by omega) (g := g - c) (by omega)
+      hR (vs := vs) (j := vs.length - c - 1) (by omega)
+    rw [show vs.length - c - 1 + 1 = vs.length - c by omega,
+      show g - c - 1 = g - (c + 1) by omega,
+      show vs.length - c - 1 = vs.length - (c + 1) by omega] at r2
+    exact ⟨_, r1.trans r2⟩
+
 end IPTM
 end BBB
