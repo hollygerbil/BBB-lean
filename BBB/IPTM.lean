@@ -1705,5 +1705,41 @@ theorem sim_dnzS {t : IPT.T} (hden : Den P (.node P.root) t) {lay : List ℕ} (h
   obtain ⟨d, hd⟩ := IPT.brk_length 0 qd q' hbrk
   omega
 
+/-- Simulation of an abstract `brk k` leaf step. -/
+theorem sim_brk {t : IPT.T} (hden : Den P (.node P.root) t) {p : List Bool} {k m : ℕ}
+    (hdes : IPT.descend t p = (.brk k, p ++ List.replicate m false))
+    (hR : RunLe P.Z (p ++ List.replicate m false)) {q' : List Bool}
+    (hbrk : IPT.brk k (p ++ List.replicate m false) = some q') {g : ℕ} (hm : m ≤ g)
+    (vs : List ℕ) :
+    ∃ n g', Reach (mach P) (.node P.root) (tpc p 0 g vs vs.length) 1 n (.node P.root)
+      (tpc q' 0 g' vs vs.length) 1 ∧ p.length + g ≤ q'.length + g' := by
+  have hid := IPT.descend_idem t p
+  rw [hdes] at hid
+  obtain ⟨n, r⟩ := leaf_brk (P := P) hden (q := p ++ List.replicate m false) (by rw [hid])
+    (by rw [hid]) (g := g - m) (vs := vs) hR hbrk
+  have hT : tpc p 0 g vs vs.length = tpc (p ++ List.replicate m false) 0 (g - m) vs vs.length := by
+    rw [tpc_pad]; congr 1; omega
+  refine ⟨_, _, Reach.cast_start r hT.symm, ?_⟩
+  obtain ⟨d, hd⟩ := IPT.brk_length k _ q' hbrk
+  have : (p ++ List.replicate m false).length = p.length + m := by simp
+  omega
+
+/-- Simulation of an abstract `cont k` leaf step. -/
+theorem sim_cont {t : IPT.T} (hden : Den P (.node P.root) t) {p : List Bool} {k m : ℕ}
+    (hdes : IPT.descend t p = (.cont k, p ++ List.replicate m false))
+    (hR : RunLe P.Z (p ++ List.replicate m false)) (hk : 1 ≤ k)
+    (hc : k ≤ (p ++ List.replicate m false).count true) {g : ℕ} (hm : m ≤ g) (vs : List ℕ) :
+    ∃ n g', Reach (mach P) (.node P.root) (tpc p 0 g vs vs.length) 1 n (.node P.root)
+      (tpc (IPT.cont k (p ++ List.replicate m false)) 0 g' vs vs.length) 1 ∧
+      p.length + g ≤ (IPT.cont k (p ++ List.replicate m false)).length + g' := by
+  have hid := IPT.descend_idem t p
+  rw [hdes] at hid
+  obtain ⟨n, G, r, -, hG⟩ := leaf_cont (P := P) hden (q := p ++ List.replicate m false)
+    (by rw [hid]) (by rw [hid]) hk hc (g := g - m) (vs := vs) hR
+  have hT : tpc p 0 g vs vs.length = tpc (p ++ List.replicate m false) 0 (g - m) vs vs.length := by
+    rw [tpc_pad]; congr 1; omega
+  refine ⟨_, _, Reach.cast_start r hT.symm, ?_⟩
+  simp at hG; omega
+
 end IPTM
 end BBB
