@@ -20,3 +20,9 @@ import BBB.Explicit
 import BBB.Lit
 import BBB.Count
 import BBB.Coq
+import BBB.Bits
+import BBB.SL
+import BBB.SLMacro
+import BBB.Gh
+import BBB.BProg
+import BBB.Small

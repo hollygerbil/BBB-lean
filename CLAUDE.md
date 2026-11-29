@@ -207,3 +207,15 @@ would give an explicit N for statements like "BBB(n) > BB(BB(n)) for all n ≥ N
   Last change t1 has V_{t1} = G N ≤ t1. Hand-written NProg + Lean proof, old backend.
   Stage 2: block-layout backend with shared routines. Stage 3: hand tuning.
   N: add constant K in program (binary), pad states (BBB monotone / card ≤) → N0 ≈ c.
+- STAGE 1 DONE (2026-11-29): specialised beeper, hand-written. N0 = **137,781**
+  (`BBB_gt_iterBB_small`, `BBBlit_gt_iterBB_small`, `Coq.main_coq` now ∀ N ≥ 137781).
+  Files: Bits.lean (generic: any eventually-false bit sequence; padding GTM.pad ⇒ any
+  N ≥ n + c), SL.lean (structured language Stmt: inc/dec/clr/add/seq/rep/ifz, TOTAL
+  `sem`, compiler `comp S d` with depth-indexed scratch S+3d.., `comp_eval`,
+  `comp_bounded`, Bool checkers okB), SLMacro.lean (sem_rep_eq workhorse, mov/dbl/sub/
+  half/divmod/skip, tactic `regs` — never put `rfl` in it, Nat div whnf blowup;
+  clear big hyps before regs; raise maxHeartbeats per theorem), Gh.lean (spec:
+  gh t k ≤ t, = BB k for t ≥ BB k; chain V; `beeps`), BProg.lean (STEP/SIM/GH/BODY/
+  CHAIN/ROUND, sem_ROUND), Small.lean (INIT N := n + 7·3^9, G_lt_BBB, cB_value by
+  decide +kernel: overhead 136,939 ≤ K = 137,781). R = 45 regs, round 2396 units.
+  Stage 2 (next): backend cheaper than column layout (each unit costs R states now).
