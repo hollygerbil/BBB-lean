@@ -76,7 +76,7 @@ def desugar (S : ℕ) : St → St
 def descend : T → List Bool → Lf × List Bool
   | .nil, _ => (.halt, [])
   | .leaf l, _ => (l, [])
-  | .cons a b, [] => ((descend a []).1, false :: (descend a []).2)
+  | .cons a _, [] => ((descend a []).1, false :: (descend a []).2)
   | .cons a b, c :: p =>
       ((descend (if c then b else a) p).1, c :: (descend (if c then b else a) p).2)
 
@@ -282,10 +282,10 @@ theorem spec_dec (x : ℕ) : SpecF (sem (.dec x)) (.cons (.leaf (.dnz x)) (.leaf
   have hd := step_dnz hl r
   rw [norm_false] at hd
   by_cases h0 : r x = 0
-  · rw [if_pos h0, brk_false, hq] at hd
+  · rw [ite_eq_left h0, brk_false, hq] at hd
     refine .single ?_
     rw [hd]; simp [sem, h0]
-  · rw [if_neg h0, brk_false0, Option.map_some] at hd
+  · rw [ite_eq_right h0, brk_false0, Option.map_some] at hd
     refine .tail hd (.single ?_)
     have hdl := descend_leaf hr
     rw [norm_true] at hdl
@@ -308,16 +308,16 @@ theorem spec_loop {x : ℕ} {b : St} {u : T} (hb : CS b u) (hW : ¬ b.W x) :
   have turn : ∀ r : Regs, r x ≠ 0 → Reach t ⟨norm q, r⟩ ⟨norm q, F r⟩ := by
     intro r h0
     have hd := step_dnz hl r
-    rw [norm_false, if_neg h0, brk_false0, Option.map_some] at hd
+    rw [norm_false, ite_eq_right h0, brk_false0, Option.map_some] at hd
     rcases hb with ⟨rfl, hid⟩ | ⟨hu0, hu⟩
     · have hr : sub t (q ++ [true]) = some (.leaf (.cont 1)) := by
-        unfold loopT at hs; rw [if_pos rfl] at hs; exact sub_right t q _ _ hs
+        unfold loopT at hs; rw [ite_eq_left rfl] at hs; exact sub_right t q _ _ hs
       have hc := step_cont hr (update r x (r x - 1))
       rw [norm_true, cont_true1] at hc
       refine .tail hd (.single ?_)
       rw [hc, hF]; simp only [hid]
     · have hs' : sub t q = some (.cons (.leaf (.dnz x)) (.cons u (.leaf (.cont 2)))) := by
-        unfold loopT at hs; rwa [if_neg hu0] at hs
+        unfold loopT at hs; rwa [ite_eq_right hu0] at hs
       have hr := sub_right t q _ _ hs'
       have hbody := hu t (q ++ [true] ++ [false]) (update r x (r x - 1)) (q ++ [true] ++ [true])
         (sub_left t _ _ _ hr) (brk_false0 _)
@@ -330,7 +330,7 @@ theorem spec_loop {x : ℕ} {b : St} {u : T} (hb : CS b u) (hW : ¬ b.W x) :
   have exit : ∀ r : Regs, r x = 0 → Reach t ⟨norm q, r⟩ ⟨q', r⟩ := by
     intro r h0
     have hd := step_dnz hl r
-    rw [norm_false, if_pos h0, brk_false, hq, Option.map_some] at hd
+    rw [norm_false, ite_eq_left h0, brk_false, hq, Option.map_some] at hd
     exact .single hd
   -- `F` lowers `x` by one
   have hFx : ∀ r : Regs, F r x = r x - 1 := by
@@ -346,6 +346,268 @@ theorem spec_loop {x : ℕ} {b : St} {u : T} (hb : CS b u) (hW : ¬ b.W x) :
     intro r h
     rw [Function.iterate_succ_apply]
     exact (turn r (by omega)).trans (ih (F r) (by rw [hFx, h]; rfl))
+
+theorem SpecF.congr {f g : Regs → Regs} {u : T} (h : SpecF f u) (hfg : ∀ r, f r = g r) :
+    SpecF g u := by
+  intro t q r q' h1 h2; rw [← hfg]; exact h t q r q' h1 h2
+
+/-- Step at a `brk` leaf. -/
+theorem step_brk {t : T} {q : List Bool} {k : ℕ} (hs : sub t q = some (.leaf (.brk k)))
+    (r : Regs) : step t ⟨norm q, r⟩ = (brk k q).map fun p' => (⟨p', r⟩, false) := by
+  simp only [step, descend_leaf hs]
+
+theorem loopT_ne (x : ℕ) (b : T) : loopT x b ≠ .nil := by
+  unfold loopT; split_ifs <;> simp
+
+theorem branchT_ne (x : ℕ) (v s : T) : branchT x v s ≠ .nil := by
+  unfold branchT; split_ifs <;> simp
+
+theorem T.c_ne_left {a : T} (b : T) (ha : a ≠ .nil) : T.c a b ≠ .nil := by
+  unfold T.c; split_ifs <;> simp_all
+
+theorem CS.spec {s : St} {u : T} (h : CS s u) (hu : u ≠ .nil) : SpecF (sem s) u := by
+  rcases h with ⟨rfl, _⟩ | ⟨_, h⟩
+  · exact absurd rfl hu
+  · exact h
+
+/-- Branch: `dnz x`; zero ⇒ `S`, nonzero ⇒ `V` (after the decrement). -/
+theorem spec_branch {x : ℕ} {V S : Regs → Regs} {v su : T} (hv : SpecF V v)
+    (hs : (su = .nil ∧ ∀ r, S r = r) ∨ (su ≠ .nil ∧ SpecF S su)) :
+    SpecF (fun r => if r x = 0 then S r else V (update r x (r x - 1))) (branchT x v su) := by
+  intro t q r q' hsub hq
+  rcases hs with ⟨rfl, hid⟩ | ⟨hs0, hs⟩
+  · rw [branchT, ite_eq_left rfl] at hsub
+    have hd := step_dnz (sub_left t q _ _ hsub) r
+    rw [norm_false] at hd
+    by_cases h0 : r x = 0
+    · rw [ite_eq_left h0, brk_false, hq, Option.map_some] at hd
+      simp only [ite_eq_left h0, hid]
+      exact .single hd
+    · rw [ite_eq_right h0, brk_false0, Option.map_some] at hd
+      simp only [ite_eq_right h0]
+      have h2 := hv t (q ++ [true]) (update r x (r x - 1)) q' (sub_right t q _ _ hsub)
+        (by rw [brk_true]; exact hq)
+      rw [norm_true] at h2
+      exact .tail hd h2
+  · rw [branchT, ite_eq_right hs0] at hsub
+    have hin := sub_left t q _ _ hsub
+    have hd := step_dnz (sub_left t _ _ _ hin) r
+    rw [norm_false, norm_false] at hd
+    by_cases h0 : r x = 0
+    · rw [ite_eq_left h0, brk_false, brk_false0, Option.map_some] at hd
+      simp only [ite_eq_left h0]
+      have h2 := hs t (q ++ [true]) r q' (sub_right t q _ _ hsub) (by rw [brk_true]; exact hq)
+      rw [norm_true] at h2
+      exact .tail hd h2
+    · rw [ite_eq_right h0, brk_false0, Option.map_some] at hd
+      simp only [ite_eq_right h0]
+      have hU := sub_right t _ _ _ hin
+      have h2 := hv t (q ++ [false] ++ [true] ++ [false]) (update r x (r x - 1))
+        (q ++ [false] ++ [true] ++ [true]) (sub_left t _ _ _ hU) (brk_false0 _)
+      rw [norm_false, norm_true] at h2
+      have h3 := step_brk (sub_right t _ _ _ hU) (V (update r x (r x - 1)))
+      rw [norm_true, brk_true, brk_true, brk_false, hq, Option.map_some] at h3
+      exact .tail hd (h2.trans (.single h3))
+
+/-- Clearing by the empty loop. -/
+theorem sem_rep_nop (x : ℕ) (r : Regs) : sem (.rep x .nop) r = update r x 0 := by
+  have key : ∀ n (r : Regs), r x = n →
+      (fun r' : Regs => sem .nop (update r' x (r' x - 1)))^[n] r = update r x 0 := by
+    intro n
+    induction n with
+    | zero => intro r h; funext z; by_cases hz : z = x <;> simp [hz, h]
+    | succ n ih =>
+      intro r h
+      rw [Function.iterate_succ_apply, ih _ (by simp [h])]
+      simp
+  exact key _ r rfl
+
+/-- Programs on which the compiler is correct: the core constructors, loops whose body does
+not write the loop register. -/
+def Good : St → Prop
+  | .inc _ => True
+  | .nop => True
+  | .dec _ => True
+  | .seq s t => Good s ∧ Good t
+  | .rep x b => ¬ b.W x ∧ Good b
+  | .ifz _ s t => Good s ∧ Good t
+  | .ifzD _ s t => Good s ∧ Good t
+  | _ => False
+
+/-- **Correctness of the tree compiler.** -/
+theorem comp_cs : ∀ s : St, Good s → CS s (comp s)
+  | .inc x, _ => .inr ⟨by simp [comp], spec_inc x⟩
+  | .nop, _ => .inl ⟨rfl, fun _ => rfl⟩
+  | .dec x, _ => .inr ⟨by simp [comp], spec_dec x⟩
+  | .seq s t, ⟨hs, ht⟩ => cs_seq (comp_cs s hs) (comp_cs t ht)
+  | .rep x b, ⟨hW, hb⟩ => .inr ⟨loopT_ne _ _, spec_loop (comp_cs b hb) hW⟩
+  | .ifz x s t, ⟨hs, ht⟩ => by
+    have hv := (cs_seq (s := .inc x) (.inr ⟨by simp, spec_inc x⟩) (comp_cs t ht)).spec
+      (T.c_ne_left _ (by simp))
+    refine .inr ⟨branchT_ne _ _ _, (spec_branch hv (comp_cs s hs)).congr fun r => ?_⟩
+    simp only [sem]
+    split_ifs with h
+    · rfl
+    · congr 1; funext z; simp only [update_apply]; split_ifs <;> subst_vars <;> omega
+  | .ifzD x s t, ⟨hs, ht⟩ => by
+    have hl : CS (.rep x .nop) (loopT x .nil) :=
+      .inr ⟨loopT_ne _ _, spec_loop (.inl ⟨rfl, fun _ => rfl⟩) (by simp [St.W])⟩
+    have hv := (cs_seq hl (comp_cs t ht)).spec (T.c_ne_left _ (loopT_ne _ _))
+    refine .inr ⟨branchT_ne _ _ _, (spec_branch hv (comp_cs s hs)).congr fun r => ?_⟩
+    simp only [sem_seq, sem_rep_nop]
+    simp only [sem]
+    split_ifs with h
+    · rfl
+    · simp
+  | .clr _, h => h.elim
+  | .add _ _, h => h.elim
+  | .mv _ _, h => h.elim
+  | .mv2 _ _, h => h.elim
+
+/-! ## Desugaring -/
+
+theorem W_lt {S : ℕ} : ∀ {s : St} {z : ℕ}, s.Ok S → s.W z → z < S
+  | .inc _, _, h, hw => by simp only [St.W, St.Ok] at *; omega
+  | .nop, _, _, hw => hw.elim
+  | .dec _, _, h, hw => by simp only [St.W, St.Ok] at *; omega
+  | .clr _, _, h, hw => by simp only [St.W, St.Ok] at *; omega
+  | .add _ _, _, h, hw => by simp only [St.W, St.Ok] at *; omega
+  | .mv _ _, _, h, hw => by simp only [St.W, St.Ok] at *; omega
+  | .mv2 _ _, _, h, hw => by simp only [St.W, St.Ok] at *; omega
+  | .seq s t, _, ⟨hs, ht⟩, hw => hw.elim (W_lt hs) (W_lt ht)
+  | .rep _ b, _, ⟨hx, hb, _⟩, hw => hw.elim (fun h => h ▸ hx) (W_lt hb)
+  | .ifz _ s t, _, ⟨hx, hs, ht⟩, hw => hw.elim (fun h => h ▸ hx) fun h => h.elim (W_lt hs) (W_lt ht)
+  | .ifzD _ s t, _, ⟨hx, hs, ht, _⟩, hw =>
+    hw.elim (fun h => h ▸ hx) fun h => h.elim (W_lt hs) (W_lt ht)
+
+theorem W_desugar (S : ℕ) : ∀ {s : St} {z : ℕ}, (desugar S s).W z → s.W z ∨ z = S
+  | .inc _, _, hw => .inl hw
+  | .nop, _, hw => .inl hw
+  | .dec _, _, hw => .inl hw
+  | .clr _, _, hw => by simp only [desugar, St.W] at hw; exact .inl (by simpa [St.W] using hw)
+  | .add _ _, _, hw => by simp only [desugar, St.W] at hw ⊢; omega
+  | .mv _ _, _, hw => by simp only [desugar, St.W] at hw ⊢; omega
+  | .mv2 _ _, _, hw => by simp only [desugar, St.W] at hw ⊢; omega
+  | .seq s t, _, hw => by
+    simp only [desugar, St.W] at hw ⊢
+    rcases hw with h | h
+    · rcases W_desugar S h with h | h <;> simp [h]
+    · rcases W_desugar S h with h | h <;> simp [h]
+  | .rep _ b, _, hw => by
+    simp only [desugar, St.W] at hw ⊢
+    rcases hw with h | h
+    · simp [h]
+    · rcases W_desugar S h with h | h <;> simp [h]
+  | .ifz _ s t, _, hw => by
+    simp only [desugar, St.W] at hw ⊢
+    rcases hw with h | h | h
+    · simp [h]
+    · rcases W_desugar S h with h | h <;> simp [h]
+    · rcases W_desugar S h with h | h <;> simp [h]
+  | .ifzD _ s t, _, hw => by
+    simp only [desugar, St.W] at hw ⊢
+    rcases hw with h | h | h
+    · simp [h]
+    · rcases W_desugar S h with h | h <;> simp [h]
+    · rcases W_desugar S h with h | h <;> simp [h]
+
+theorem good_desugar (S : ℕ) : ∀ s : St, s.Ok S → Good (desugar S s)
+  | .inc _, _ => trivial
+  | .nop, _ => trivial
+  | .dec _, _ => trivial
+  | .clr _, _ => ⟨by simp [St.W], trivial⟩
+  | .add x y, ⟨_, hy, hxy⟩ => ⟨⟨by simp only [St.W]; omega, trivial, trivial⟩,
+      ⟨by simp only [St.W]; omega, trivial⟩⟩
+  | .mv x y, ⟨_, _, hxy⟩ => ⟨by simp only [St.W]; omega, trivial⟩
+  | .mv2 x y, ⟨_, _, hxy⟩ => ⟨by simp only [St.W]; omega, trivial, trivial⟩
+  | .seq s t, ⟨hs, ht⟩ => ⟨good_desugar S s hs, good_desugar S t ht⟩
+  | .rep x b, ⟨hx, hb, hW⟩ => ⟨fun h => (W_desugar S h).elim hW (by omega), good_desugar S b hb⟩
+  | .ifz _ s t, ⟨_, hs, ht⟩ => ⟨good_desugar S s hs, good_desugar S t ht⟩
+  | .ifzD _ s t, ⟨_, hs, ht, _⟩ => ⟨good_desugar S s hs, good_desugar S t ht⟩
+
+/-- `rep y (inc x; inc S)`: move `y` into both `x` and `S`. -/
+theorem iter_add2 {x y S : ℕ} (hxy : x ≠ y) (hyS : y ≠ S) (hxS : x ≠ S) : ∀ n (r : Regs), r y = n →
+    (fun r' : Regs => sem (.seq (.inc x) (.inc S)) (update r' y (r' y - 1)))^[n] r =
+      update (update (update r y 0) x (r x + n)) S (r S + n) := by
+  intro n
+  induction n with
+  | zero => intro r h; funext z; simp only [update_apply, Function.iterate_zero, id]; split_ifs <;> subst_vars <;> omega
+  | succ n ih =>
+    intro r h
+    rw [Function.iterate_succ_apply, ih _ (by simp only [sem_seq, sem_inc, update_apply]; split_ifs <;> subst_vars <;> omega)]
+    funext z; simp only [sem_seq, sem_inc, update_apply]; split_ifs <;> subst_vars <;> omega
+
+/-- `rep y (inc x)` and `rep y (inc x; inc x)`. -/
+theorem iter_mv {x y : ℕ} (c : ℕ) (b : St) (hb : ∀ r : Regs, sem b r = update r x (r x + c))
+    (hxy : x ≠ y) : ∀ n (r : Regs), r y = n →
+    (fun r' : Regs => sem b (update r' y (r' y - 1)))^[n] r = update (update r y 0) x (r x + c * n) := by
+  intro n
+  induction n with
+  | zero => intro r h; funext z; simp only [update_apply, Function.iterate_zero, id]; split_ifs <;> subst_vars <;> simp_all
+  | succ n ih =>
+    intro r h
+    rw [Function.iterate_succ_apply, ih _ (by rw [hb]; simp only [update_apply]; split_ifs <;> subst_vars <;> omega)]
+    funext z; rw [hb]; simp only [update_apply]; split_ifs <;> subst_vars <;> first | omega | (rw [Nat.mul_succ]; omega)
+
+theorem sem_desugar (S : ℕ) : ∀ s : St, s.Ok S → ∀ r : Regs, r S = 0 → sem (desugar S s) r = sem s r
+  | .inc _, _, _, _ => rfl
+  | .nop, _, _, _ => rfl
+  | .dec _, _, _, _ => rfl
+  | .clr x, _, r, _ => by simp only [desugar, sem_rep_nop, sem_clr]
+  | .add x y, ⟨hx, hy, hxy⟩, r, h0 => by
+    simp only [desugar, sem_seq]
+    have h1 : sem (.rep y (.seq (.inc x) (.inc S))) r =
+        update (update (update r y 0) x (r x + r y)) S (r S + r y) :=
+      iter_add2 hxy (by omega) (by omega) _ r rfl
+    have h2 := iter_mv 1 (.inc y) (fun r => rfl) (show y ≠ S by omega)
+      (r S + r y) (update (update (update r y 0) x (r x + r y)) S (r S + r y)) (by simp)
+    rw [h1]
+    show (fun r' : Regs => sem (.inc y) (update r' S (r' S - 1)))^[_] _ = _
+    rw [show (update (update (update r y 0) x (r x + r y)) S (r S + r y)) S = r S + r y by simp, h2]
+    funext z; simp only [sem_add, update_apply]; split_ifs <;> subst_vars <;> omega
+  | .mv x y, ⟨_, _, hxy⟩, r, _ => by
+    simp only [desugar, sem_mv]
+    rw [show sem (.rep y (.inc x)) r = _ from iter_mv 1 (.inc x) (fun r => rfl) hxy _ r rfl]
+    simp
+  | .mv2 x y, ⟨_, _, hxy⟩, r, _ => by
+    simp only [desugar, sem_mv2]
+    rw [show sem (.rep y (.seq (.inc x) (.inc x))) r = _ from
+      iter_mv 2 (.seq (.inc x) (.inc x)) (fun r => by simp only [sem_seq, sem_inc]; simp) hxy _ r rfl]
+  | .seq s t, ⟨hs, ht⟩, r, h0 => by
+    simp only [desugar, sem_seq]
+    rw [sem_desugar S s hs r h0, sem_desugar S t ht _ (by rw [sem_frame s r S (fun h => by have := W_lt hs h; omega), h0])]
+  | .rep x b, ⟨hx, hb, hW⟩, r, h0 => by
+    simp only [desugar, sem]
+    generalize r x = n
+    induction n generalizing r with
+    | zero => rfl
+    | succ n ih =>
+      rw [Function.iterate_succ_apply, Function.iterate_succ_apply,
+        sem_desugar S b hb _ (by rw [update_of_ne (by omega), h0])]
+      exact ih _ (by rw [sem_frame b _ S (fun h => by have := W_lt hb h; omega),
+        update_of_ne (by omega), h0])
+  | .ifz x s t, ⟨_, hs, ht⟩, r, h0 => by
+    simp only [desugar, sem]
+    split_ifs
+    · exact sem_desugar S s hs r h0
+    · exact sem_desugar S t ht r h0
+  | .ifzD x s t, ⟨hx, hs, ht, _⟩, r, h0 => by
+    simp only [desugar, sem]
+    split_ifs
+    · exact sem_desugar S s hs r h0
+    · exact sem_desugar S t ht _ (by rw [update_of_ne (by omega), h0])
+
+/-- **The compiler on full `St`**: `comp (desugar S s)` placed anywhere computes `sem s`
+(for well-formed `s` and a clear temporary register `S`). -/
+theorem compile_correct {S : ℕ} {s : St} (hs : s.Ok S) :
+    (comp (desugar S s) = .nil ∧ ∀ r, r S = 0 → sem s r = r) ∨
+    (comp (desugar S s) ≠ .nil ∧ ∀ (t : T) (q : List Bool) (r : Regs) (q' : List Bool),
+      sub t q = some (comp (desugar S s)) → brk 0 q = some q' → r S = 0 →
+      Reach t ⟨norm q, r⟩ ⟨q', sem s r⟩) := by
+  rcases comp_cs _ (good_desugar S s hs) with ⟨h, hid⟩ | ⟨h, hsp⟩
+  · exact .inl ⟨h, fun r h0 => by rw [← sem_desugar S s hs r h0, hid]⟩
+  · exact .inr ⟨h, fun t q r q' h1 h2 h0 => by
+      rw [← sem_desugar S s hs r h0]; exact hsp t q r q' h1 h2⟩
 
 end IPT
 end BBB

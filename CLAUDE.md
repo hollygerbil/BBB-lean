@@ -274,3 +274,12 @@ would give an explicit N for statements like "BBB(n) > BB(BB(n)) for all n ≥ N
   register, framework 41). Measured 434 + a + b + e (initial gap 11 with INIT registers at
   the end of layout `lay2` in tools/IPSim.lean) ⇒ K = 7·4³ = 448, **N0 = 448** (unproved).
   ipsim modes: p2 (tests), gap (initial gap scan), full2 (full machine beeps).
+- IPT.lean DONE (2026-11-29, imported by BBB.lean): abstract tree machine (path = List Bool
+  root first, `descend`, `brk`/`cont` via reversed lists, `norm` drops trailing falses,
+  `step`, quiet `Reach`), `SpecF` = position-independent correctness via `sub t q`,
+  `comp_cs` (core St: inc nop dec seq rep ifz ifzD), `desugar S` (clr/add/mv/mv2 → loops,
+  temp S), **`compile_correct`**: Ok S s ∧ r S = 0 ⇒ Reach to `brk 0 q` with `sem s r`.
+  Standard axioms only. Measured with proto 2 framework: structural comp = 435 + a+b+e
+  (flattened right-assoc 434 ⇒ K 448; structural ⇒ K = 17·3³ = 459). TODO: `rassoc`.
+  Proto-2 full run with the real round: no beep in 3e10 steps (quadratic slowdown from the
+  growing gap, not a detected bug); toy round body: beeps every other round as expected.
