@@ -240,3 +240,8 @@ would give an explicit N for statements like "BBB(n) > BB(BB(n)) for all n ≥ N
   correctness vs St.sem via runs_repF/runs_ifF/runs_seqF/runs_clrF). Small4.lean:
   26 registers (flags no longer needed), **N0 = 5,120** = 5·4⁵, overhead cB4 = 5,101
   (kernel). `BBB_gt_iterBB_5120`, `Coq.main_coq` ∀ N ≥ 5120. Round = 4,525 states.
+- TUNED (2026-11-29): St gets `.nop` (2-state fragment); BProg5 = BProg2 with SK = nop,
+  UPD by one loop (y := max y cnt consuming cnt), FT (flag+tail in one loop moving x into
+  prev). Small5 (layout re-sorted): **N0 = 4,608** = 9·2⁹, overhead cB6 = 4,546, round
+  3,945 (kernel). `BBB_gt_iterBB_4608`, `Coq.main_coq` ∀ N ≥ 4608. Remaining levers:
+  STEP (1.7K: PRE copies, DIG/divmod 320), CLRS, GH copies; granularity of K (~2%).

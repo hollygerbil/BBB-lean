@@ -13,6 +13,7 @@ namespace BBB
 
 inductive St where
   | inc (x : ℕ)
+  | nop
   | dec (x : ℕ)
   | clr (x : ℕ)
   | add (x y : ℕ)
@@ -32,6 +33,7 @@ abbrev Regs := ℕ → ℕ
 
 def sem : St → Regs → Regs
   | .inc x, r => update r x (r x + 1)
+  | .nop, r => r
   | .dec x, r => update r x (r x - 1)
   | .clr x, r => update r x 0
   | .add x y, r => update r x (r x + r y)
@@ -44,6 +46,7 @@ def sem : St → Regs → Regs
 
 def W : St → ℕ → Prop
   | .inc x, z => z = x
+  | .nop, _ => False
   | .dec x, z => z = x
   | .clr x, z => z = x
   | .add x y, z => z = x ∨ z = y
@@ -56,6 +59,7 @@ def W : St → ℕ → Prop
 
 def Ok (S : ℕ) : St → Prop
   | .inc x => x < S
+  | .nop => True
   | .dec x => x < S
   | .clr x => x < S
   | .add x y => x < S ∧ y < S ∧ x ≠ y
@@ -68,6 +72,7 @@ def Ok (S : ℕ) : St → Prop
 
 def comp (S : ℕ) : ℕ → St → NProg
   | _, .inc x => .inc x
+  | _, .nop => .seq (.inc S) (.dec S)
   | _, .dec x => .dec x
   | _, .clr x => NProg.clr x
   | _, .add x y => copy y x S
@@ -90,6 +95,7 @@ def depth : St → ℕ
 
 theorem sem_frame : ∀ (s : St) (r : Regs) (z : ℕ), ¬ s.W z → sem s r z = r z
   | .inc x, r, z, h => update_of_ne h _ _
+  | .nop, r, z, h => rfl
   | .dec x, r, z, h => update_of_ne h _ _
   | .clr x, r, z, h => update_of_ne h _ _
   | .add x _, r, z, h => by simp only [W, not_or] at h; exact update_of_ne h.1 _ _
@@ -120,6 +126,7 @@ theorem sem_frame : ∀ (s : St) (r : Regs) (z : ℕ), ¬ s.W z → sem s r z = 
 
 theorem W_lt {S : ℕ} : ∀ {s : St}, s.Ok S → ∀ {z}, s.W z → z < S
   | .inc x, h, z, hz => hz ▸ h
+  | .nop, h, z, hz => hz.elim
   | .dec x, h, z, hz => hz ▸ h
   | .clr x, h, z, hz => hz ▸ h
   | .add x _, h, z, hz => hz.elim (fun e => e ▸ h.1) (fun e => e ▸ h.2.1)
@@ -167,6 +174,7 @@ theorem ite_neg' {f g : ℕ} {p q : NProg} (hfg : f ≠ g) {r r2 : Regs} (hrf : 
 theorem comp_eval {S : ℕ} : ∀ (s : St) (d : ℕ) (r : Regs), s.Ok S → Clear S d r →
     (comp S d s).Eval r (sem s r)
   | .inc x, d, r, _, _ => Eval.inc x r
+  | .nop, d, r, _, _ => ecast (.seq (Eval.inc S r) (Eval.dec S _)) (by simp [sem])
   | .dec x, d, r, _, _ => Eval.dec x r
   | .clr x, d, r, _, _ => NProg.clr_eval x _ r rfl
   | .add x y, d, r, h, hc => by
@@ -243,6 +251,7 @@ theorem bmono {p : NProg} {R R' : ℕ} (h : p.Bounded R) (hR : R ≤ R') : p.Bou
 
 theorem comp_bounded {S : ℕ} : ∀ (s : St) (d : ℕ), s.Ok S → (comp S d s).Bounded (S + 3)
   | .inc x, d, h => by simp only [comp, Bounded]; have : x < S := h; omega
+  | .nop, d, h => by simp only [comp, Bounded]; omega
   | .dec x, d, h => by simp only [comp, Bounded]; have : x < S := h; omega
   | .clr x, d, h => by simp only [comp, NProg.clr, Bounded]; have : x < S := h; omega
   | .add x y, d, h => by
@@ -272,6 +281,7 @@ theorem comp_bounded {S : ℕ} : ∀ (s : St) (d : ℕ), s.Ok S → (comp S d s)
 
 def wB : St → ℕ → Bool
   | .inc x, z => z == x
+  | .nop, _ => false
   | .dec x, z => z == x
   | .clr x, z => z == x
   | .add x y, z => z == x || z == y
@@ -284,6 +294,7 @@ def wB : St → ℕ → Bool
 
 theorem W_of_wB : ∀ {s : St} {z : ℕ}, s.W z → wB s z = true
   | .inc x, z, h => by simp [W, wB] at *; exact h
+  | .nop, z, h => h.elim
   | .dec x, z, h => by simp [W, wB] at *; exact h
   | .clr x, z, h => by simp [W, wB] at *; exact h
   | .add x y, z, h => by simp [W, wB] at *; exact h
@@ -308,6 +319,7 @@ theorem W_of_wB : ∀ {s : St} {z : ℕ}, s.W z → wB s z = true
 
 def okB (S : ℕ) : St → Bool
   | .inc x => decide (x < S)
+  | .nop => true
   | .dec x => decide (x < S)
   | .clr x => decide (x < S)
   | .add x y => decide (x < S) && decide (y < S) && !(x == y)
@@ -320,6 +332,7 @@ def okB (S : ℕ) : St → Bool
 
 theorem Ok_of_okB {S : ℕ} : ∀ {s : St}, okB S s = true → s.Ok S
   | .inc x, h => by simpa [okB, Ok] using h
+  | .nop, _ => trivial
   | .dec x, h => by simpa [okB, Ok] using h
   | .clr x, h => by simpa [okB, Ok] using h
   | .add x y, h => by simp [okB, Ok] at h ⊢; omega

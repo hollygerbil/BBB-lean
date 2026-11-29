@@ -214,8 +214,25 @@ end Des
 
 /-! ## The direct compiler -/
 
+/-- A two-step no-op (right, then left). -/
+def nopF : Frag (Fin 2) Unit where
+  δ
+    | 0, s => (s, true, .inl 1)
+    | 1, s => (s, false, .inr ())
+  start := 0
+
+theorem nopF_runs (t : ℤ → Bool) : ∃ K, nopF.Runs nopF.start t 0 K () t 0 := by
+  have r1 := Reach.step1 (A := nopF) (q := 0) (t := t) (h := 0) (w := t 0) (d := true) (q' := 1) rfl
+  rw [Function.update_eq_self, moveHead_true] at r1
+  have r2 := runs_one (A := nopF) (q := 1) (t := t) (h := 0 + 1) (w := t (0 + 1)) (d := false)
+    (e := ()) rfl
+  rw [Function.update_eq_self, moveHead_false] at r2
+  exact ⟨_, r1.runs (by simpa using r2)⟩
+
+
 def SS (lay : List ℕ) (T : ℕ) : BBB.St → Type
   | .inc x => IncS (lay.idxOf x)
+  | .nop => Fin 2
   | .dec x => DecS (lay.idxOf x)
   | .clr x => TDS (lay.idxOf x)
   | .add x y => (TDS (lay.idxOf y) ⊕ (IncS (lay.idxOf x) ⊕ IncS (lay.idxOf T))) ⊕
@@ -229,6 +246,7 @@ def SS (lay : List ℕ) (T : ℕ) : BBB.St → Type
 
 def finS (lay : List ℕ) (T : ℕ) : (s : BBB.St) → Fintype (SS lay T s)
   | .inc _ => (inferInstance : Fintype (IncS _))
+  | .nop => (inferInstance : Fintype (Fin 2))
   | .dec _ => (inferInstance : Fintype (DecS _))
   | .clr _ => (inferInstance : Fintype (TDS _))
   | .add _ _ => (inferInstance : Fintype ((TDS _ ⊕ (IncS _ ⊕ IncS _)) ⊕ (TDS _ ⊕ IncS _)))
@@ -244,6 +262,7 @@ def finS (lay : List ℕ) (T : ℕ) : (s : BBB.St) → Fintype (SS lay T s)
 
 def deqS (lay : List ℕ) (T : ℕ) : (s : BBB.St) → DecidableEq (SS lay T s)
   | .inc _ => (inferInstance : DecidableEq (IncS _))
+  | .nop => (inferInstance : DecidableEq (Fin 2))
   | .dec _ => (inferInstance : DecidableEq (DecS _))
   | .clr _ => (inferInstance : DecidableEq (TDS _))
   | .add _ _ => (inferInstance : DecidableEq ((TDS _ ⊕ (IncS _ ⊕ IncS _)) ⊕ (TDS _ ⊕ IncS _)))
@@ -262,6 +281,7 @@ instance (lay : List ℕ) (T : ℕ) (s : BBB.St) : DecidableEq (SS lay T s) := d
 
 def compileS (lay : List ℕ) (T : ℕ) : (s : BBB.St) → Frag (SS lay T s) Unit
   | .inc x => incB _
+  | .nop => nopF
   | .dec x => decB _
   | .clr x => clrF _
   | .add x y => seqF (repF (lay.idxOf y) (seqF (incB (lay.idxOf x)) (incB (lay.idxOf T))))
@@ -279,6 +299,7 @@ theorem compileS_correct (hnd : lay.Nodup) {S : ℕ} (hlay : ∀ i < S + 1, i �
       ∃ K, (compileS lay S s).Runs (compileS lay S s).start (encT lay r) 0 K ()
         (encT lay (sem s r)) 0
   | .inc x, r, h, _ => inc_reg hnd (hlay x (by have : x < S := h; omega)) r
+  | .nop, r, _, _ => nopF_runs _
   | .dec x, r, h, _ => dec_reg hnd (hlay x (by have : x < S := h; omega)) r
   | .clr x, r, h, _ => runs_clrF hnd (hlay x (by have : x < S := h; omega)) r
   | .add x y, r, h, hT => by
@@ -342,6 +363,7 @@ theorem compileS_correct (hnd : lay.Nodup) {S : ℕ} (hlay : ∀ i < S + 1, i �
 
 def sizeS (lay : List ℕ) (T : ℕ) : BBB.St → ℕ
   | .inc x => lay.idxOf x + 6
+  | .nop => 2
   | .dec x => lay.idxOf x + 12
   | .clr x => lay.idxOf x + 15
   | .add x y => ((lay.idxOf y + 15) + ((lay.idxOf x + 6) + (lay.idxOf T + 6))) +
@@ -355,6 +377,7 @@ def sizeS (lay : List ℕ) (T : ℕ) : BBB.St → ℕ
 
 theorem card_SS (lay : List ℕ) (T : ℕ) : ∀ s : BBB.St, Fintype.card (SS lay T s) = sizeS lay T s
   | .inc _ => by change Fintype.card (Fin _ ⊕ Fin 6) = _; simp [sizeS]
+  | .nop => by change Fintype.card (Fin 2) = _; simp [sizeS]
   | .dec _ => by change Fintype.card (Fin _ ⊕ Fin 12) = _; simp [sizeS]
   | .clr _ => by change Fintype.card (Fin _ ⊕ Fin 15) = _; simp [sizeS]
   | .add _ _ => by

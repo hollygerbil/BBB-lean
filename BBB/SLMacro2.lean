@@ -11,6 +11,7 @@ namespace St
 open Function
 
 @[simp] theorem sem_inc (x : ℕ) (r : Regs) : sem (.inc x) r = update r x (r x + 1) := rfl
+@[simp] theorem sem_nop (r : Regs) : sem .nop r = r := rfl
 @[simp] theorem sem_dec (x : ℕ) (r : Regs) : sem (.dec x) r = update r x (r x - 1) := rfl
 @[simp] theorem sem_clr (x : ℕ) (r : Regs) : sem (.clr x) r = update r x 0 := rfl
 @[simp] theorem sem_add (x y : ℕ) (r : Regs) : sem (.add x y) r = update r x (r x + r y) := rfl
