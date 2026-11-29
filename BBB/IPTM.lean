@@ -1831,5 +1831,52 @@ theorem sim_reach {t : IPT.T} (hden : Den P (.node P.root) t) {lay : List ℕ} (
     obtain ⟨n2, g2, r2, h2⟩ := ih (IPT.step_valid hs) (g := g1) (by omega)
     exact ⟨_, _, r1.trans r2, by omega⟩
 
+/-! ## Translation invariance -/
+
+def shiftT (d : ℤ) (t : ℤ → Bool) : ℤ → Bool := fun x => t (x - d)
+
+def shiftC {E : Type} (d : ℤ) (c : FCfg Q E) : FCfg Q E := ⟨c.state, shiftT d c.tape, c.head + d⟩
+
+theorem step_shift {E : Type} (A : Frag Q E) (d : ℤ) (c : FCfg Q E) :
+    A.step (shiftC d c) = shiftC d (A.step c) := by
+  rcases c with ⟨_ | e, t, h⟩
+  · simp only [shiftC, Frag.step, shiftT, add_sub_cancel_right]
+    congr 1
+    · funext x
+      simp only [Function.update_apply, shiftT]
+      by_cases hx : x = h + d
+      · subst hx; simp
+      · rw [if_neg hx, if_neg (by omega)]
+    · cases (A.δ _ (t h)).2.1 <;> simp [moveHead] <;> ring
+  · rfl
+
+theorem iterate_shift {E : Type} (A : Frag Q E) (d : ℤ) :
+    ∀ (k : ℕ) (c : FCfg Q E), A.step^[k] (shiftC d c) = shiftC d (A.step^[k] c)
+  | 0, _ => rfl
+  | k + 1, c => by
+    rw [Function.iterate_succ_apply, Function.iterate_succ_apply, step_shift, iterate_shift A d k]
+
+theorem Reach.shift {A : Frag Q Bool} {q q' : Q} {t t' : ℤ → Bool} {x x' : ℤ} {n : ℕ}
+    (r : Reach A q t x n q' t' x') (d : ℤ) :
+    Reach A q (shiftT d t) (x + d) n q' (shiftT d t') (x' + d) := by
+  refine ⟨?_, fun j hj => ?_⟩
+  · have := iterate_shift A d n ⟨.inl q, t, x⟩
+    simp only [shiftC] at this
+    rw [this, r.1]
+  · have := iterate_shift A d j ⟨.inl q, t, x⟩
+    simp only [shiftC] at this
+    rw [this]; exact r.2 j hj
+
+theorem Runs.shift {A : Frag Q Bool} {q : Q} {t t' : ℤ → Bool} {x x' : ℤ} {n : ℕ} {e : Bool}
+    (r : A.Runs q t x n e t' x') (d : ℤ) :
+    A.Runs q (shiftT d t) (x + d) n e (shiftT d t') (x' + d) := by
+  refine ⟨?_, fun j hj => ?_⟩
+  · have := iterate_shift A d n ⟨.inl q, t, x⟩
+    simp only [shiftC] at this
+    rw [this, r.1]
+  · have := iterate_shift A d j ⟨.inl q, t, x⟩
+    simp only [shiftC] at this
+    rw [this]; exact r.2 j hj
+
 end IPTM
 end BBB
