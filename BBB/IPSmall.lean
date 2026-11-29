@@ -1,0 +1,153 @@
+import BBB.IPTM
+import BBB.Small6
+
+/-!
+# The beeper on the instruction-pointer backend: concrete machine
+
+Program tree `mainT = cons INIT (cons ROUND (cons (cons (dnz f) (exit true)) (exit false)))`,
+compiled with `IPT.compile`; its shared DAG; the machine data `P`; the checks
+(denotation of the DAG, leaf conditions) evaluated by the kernel.
+-/
+
+namespace BBB
+namespace IPS
+
+open IPT IPTM
+
+abbrev lay : List ℕ := BP6.lay
+abbrev SR : ℕ := BP6.SR
+
+def initT : IPT.T := IPT.compile SR BP7.INIT
+def roundT : IPT.T := IPT.compile SR BP5.ROUND
+
+/-- Round end: `dnz f`; nonzero ⇒ exit with a beep, zero ⇒ exit quietly. -/
+def endT : IPT.T := .cons (.cons (.leaf (.dnz 3)) (.leaf (.exit true))) (.leaf (.exit false))
+
+def mainT : IPT.T := .cons initT (.cons roundT endT)
+
+/-! ## The DAG -/
+
+/-- Distinct `cons` subtrees, children before parents. -/
+def nodesAux : IPT.T → List IPT.T → List IPT.T
+  | .cons a b, acc =>
+    let acc := nodesAux b (nodesAux a acc)
+    if .cons a b ∈ acc then acc else acc ++ [.cons a b]
+  | _, acc => acc
+
+def nodes : List IPT.T := nodesAux mainT []
+
+def tgOf (u : IPT.T) : Tg :=
+  match u with
+  | .cons _ _ => .node (nodes.idxOf u)
+  | .leaf l => .leaf l
+  | .nil => .leaf .halt
+
+def tbl : List (Tg × Tg) := nodes.map fun u =>
+  match u with
+  | .cons a b => (tgOf a, tgOf b)
+  | _ => (.leaf .halt, .leaf .halt)
+
+
+
+def root : ℕ := nodes.idxOf mainT
+
+/-- Boolean check that a table entry denotes a tree. -/
+def denB (tb : List (Tg × Tg)) : Tg → IPT.T → Bool
+  | .node i, .cons a b => denB tb (tb.getD i (.leaf .halt, .leaf .halt)).1 a &&
+      denB tb (tb.getD i (.leaf .halt, .leaf .halt)).2 b
+  | .leaf l, .leaf l' => decide (l = l')
+  | .leaf .halt, .nil => true
+  | _, _ => false
+
+theorem denB_sound {P : IPTM.Prog} : ∀ (g : Tg) (u : IPT.T), denB P.tbl g u = true → Den P g u
+  | .node i, .cons a b, h => by
+    simp only [denB, Bool.and_eq_true] at h
+    exact .node (Prod.mk.eta) (denB_sound _ a h.1) (denB_sound _ b h.2)
+  | .leaf l, .leaf l', h => by
+    simp only [denB, decide_eq_true_eq] at h; subst h; exact .leaf l
+  | .leaf .halt, .nil, _ => .nil
+  | .node _, .nil, h => by simp [denB] at h
+  | .node _, .leaf _, h => by simp [denB] at h
+  | .leaf _, .cons _ _, h => by simp [denB] at h
+  | .leaf (.inc _), .nil, h => by simp [denB] at h
+  | .leaf (.dnz _), .nil, h => by simp [denB] at h
+  | .leaf (.brk _), .nil, h => by simp [denB] at h
+  | .leaf (.cont _), .nil, h => by simp [denB] at h
+  | .leaf .beep, .nil, h => by simp [denB] at h
+  | .leaf (.exit _), .nil, h => by simp [denB] at h
+
+/-- Check a property of all leaves with their paths. -/
+def checkLeaves (f : List Bool → IPT.Lf → Bool) : IPT.T → List Bool → Bool
+  | .leaf l, q => f q l
+  | .nil, _ => true
+  | .cons a b, q => checkLeaves f a (q ++ [false]) && checkLeaves f b (q ++ [true])
+
+theorem checkLeaves_sound (f : List Bool → IPT.Lf → Bool) : ∀ (u : IPT.T) (p : List Bool),
+    checkLeaves f u p = true → ∀ q l, IPT.sub u q = some (.leaf l) → f (p ++ q) l = true
+  | .leaf l, p, h, [], l', hs => by
+    simp only [IPT.sub, Option.some.injEq, IPT.T.leaf.injEq] at hs; subst hs
+    simpa [checkLeaves] using h
+  | .leaf _, _, _, _ :: _, _, hs => by simp [IPT.sub] at hs
+  | .nil, _, _, [], _, hs => by simp [IPT.sub] at hs
+  | .nil, _, _, _ :: _, _, hs => by simp [IPT.sub] at hs
+  | .cons a b, p, h, [], _, hs => by simp [IPT.sub] at hs
+  | .cons a b, p, h, c :: q, l, hs => by
+    simp only [checkLeaves, Bool.and_eq_true] at h
+    simp only [IPT.sub] at hs
+    cases c
+    · have := checkLeaves_sound f a (p ++ [false]) h.1 q l (by simpa using hs)
+      simpa using this
+    · have := checkLeaves_sound f b (p ++ [true]) h.2 q l (by simpa using hs)
+      simpa using this
+
+def runLeB (Z : ℕ) (q : List Bool) : Bool :=
+  (List.range (q.length + 1)).all fun n => decide (trail (q.take n) ≤ Z)
+
+theorem runLeB_sound {Z : ℕ} {q : List Bool} (h : runLeB Z q = true) : RunLe Z q := by
+  intro n hn
+  simp only [runLeB, List.all_eq_true, List.mem_range, decide_eq_true_eq] at h
+  exact h n (by omega)
+
+/-- Maximal zero run of the leaf paths, and maximal depth. -/
+def maxZ : IPT.T → List Bool → ℕ
+  | .leaf _, q => (List.range (q.length + 1)).foldl (fun m n => max m (trail (q.take n))) 0
+  | .nil, _ => 0
+  | .cons a b, q => max (maxZ a (q ++ [false])) (maxZ b (q ++ [true]))
+
+def depthT : IPT.T → ℕ
+  | .cons a b => 1 + max (depthT a) (depthT b)
+  | _ => 0
+
+
+/-! ## The machine data and the kernel checks -/
+
+def Dmax : ℕ := 61
+
+def P : IPTM.Prog where
+  tbl := tbl
+  root := root
+  Z := 4
+  kOf x := lay.length - lay.idxOf x
+  cells := []
+
+def leafB (q : List Bool) : IPT.Lf → Bool
+  | .inc x => decide (q.length ≤ Dmax) && runLeB 4 q && decide (x ∈ lay)
+  | .dnz x => decide (q.length ≤ Dmax) && runLeB 4 q && decide (x ∈ lay)
+  | .brk _ => decide (q.length ≤ Dmax) && runLeB 4 q
+  | .cont k => decide (q.length ≤ Dmax) && runLeB 4 q && decide (1 ≤ k) && decide (k ≤ q.count true)
+  | _ => true
+
+theorem leafB_sound {q : List Bool} {l : IPT.Lf} (h : leafB q l = true) : LeafOK P lay Dmax q l := by
+  cases l <;> simp only [leafB, Bool.and_eq_true, decide_eq_true_eq] at h <;>
+    simp only [LeafOK] <;> first
+    | exact ⟨h.1.1, runLeB_sound h.1.2, h.2, rfl⟩
+    | exact ⟨h.1, runLeB_sound h.2⟩
+    | exact ⟨h.1.1.1, runLeB_sound h.1.1.2, h.1.2, h.2⟩
+    | trivial
+
+theorem den_main : denB tbl (.node root) mainT = true := by decide +kernel
+
+theorem leaves_main : checkLeaves leafB mainT [] = true := by decide +kernel
+
+end IPS
+end BBB
