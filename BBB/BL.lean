@@ -785,5 +785,102 @@ theorem testB_runs (pre post : List ℕ) (v : ℕ) :
       (chain_encL' _) (encL_head _ (by simp)) (encL pre).length hlen (Or.inl hval)
     exact ⟨_, ((r1.trans r2).trans r3).runs' hK rfl (by push_cast; ring)⟩
 
+abbrev TDS (p : ℕ) := Fin p ⊕ Fin 15
+
+/-- Test-and-decrement: exit `false` if the register is zero (unchanged), else decrement it
+and exit `true`. -/
+def tdB (p : ℕ) : Frag (TDS p) Bool where
+  δ
+    | .inl j, true => (true, true, .inl (.inl j))
+    | .inl j, false => (false, true, .inl (nvS 0 (j.val + 1)))
+    | .inr 0, s => (s, true, .inl (.inr 1))
+    | .inr 1, true => (true, true, .inl (.inr 3))
+    | .inr 1, false => (false, false, .inl (.inr 12))
+    | .inr 2, s => (s, true, .inl (.inr 3))
+    | .inr 3, true => (true, false, .inl (.inr 4))
+    | .inr 3, false => (false, false, .inl (.inr 5))
+    | .inr 4, _ => (true, true, .inl (.inr 2))
+    | .inr 5, _ => (false, true, .inl (.inr 6))
+    | .inr 6, s => (s, true, .inl (.inr 7))
+    | .inr 7, true => (true, false, .inl (.inr 4))
+    | .inr 7, false => (false, false, .inl (.inr 8))
+    | .inr 8, s => (s, false, .inl (.inr 9))
+    | .inr 9, true => (true, false, .inl (.inr 9))
+    | .inr 9, false => (false, false, .inl (.inr 10))
+    | .inr 10, true => (true, false, .inl (.inr 9))
+    | .inr 10, false => (false, true, .inl (.inr 11))
+    | .inr 11, s => (s, true, .inr true)
+    | .inr 12, true => (true, false, .inl (.inr 12))
+    | .inr 12, false => (false, false, .inl (.inr 13))
+    | .inr 13, true => (true, false, .inl (.inr 12))
+    | .inr 13, false => (false, true, .inl (.inr 14))
+    | .inr 14, s => (s, true, .inr false)
+  start := nvS 0 0
+
+theorem tdB_runs (pre post : List ℕ) (v : ℕ) :
+    ∃ K, (tdB pre.length).Runs (tdB pre.length).start (tapeL (encL (pre ++ v :: post))) 0 K
+      (decide (0 < v))
+      (tapeL (encL (pre ++ (v - 1) :: post))) 0 := by
+  set A := tdB pre.length
+  have eT' : encL (pre ++ v :: post) = encL pre ++ (blk v ++ encL post) := by
+    simp [encL_append]
+  have r1 := nav_props (A := A) (0 : Fin 15) (fun _ => rfl) (fun _ => rfl) pre
+    (blk v ++ encL post) rfl
+  rw [← eT'] at r1
+  have ha : tapeL (encL (pre ++ v :: post)) (encL pre).length = true := by
+    rw [eT', show blk v ++ encL post = true :: (List.replicate v true ++ false :: encL post) by
+      simp [blk, List.replicate_succ]]
+    exact tapeL_at _ _ _
+  have r2 := Reach.step1 (A := A) (q := .inr 0) (t := tapeL (encL (pre ++ v :: post)))
+    (h := (encL pre).length) (w := true) (d := true) (q' := .inr 1) (by rw [ha]; rfl)
+  rw [Function.update_eq_self_iff.mpr ha.symm, moveHead_true] at r2
+  rcases v with _ | w
+  · -- value zero: nothing to delete
+    have hz : tapeL (encL (pre ++ 0 :: post)) ((encL pre).length + 1) = false := by
+      rw [eT']; simpa [blk] using tapeL_at (encL pre ++ [true]) (encL post) false
+    have r3 := Reach.step1 (A := A) (q := .inr 1) (t := tapeL (encL (pre ++ 0 :: post)))
+      (h := (encL pre).length + 1) (w := false) (d := false) (q' := .inr 12) (by rw [hz]; rfl)
+    rw [Function.update_eq_self_iff.mpr hz.symm, moveHead_false, add_sub_cancel_right] at r3
+    obtain ⟨K, hK⟩ := runs_home (A := A) (.inr 12) (.inr 13) (.inr 14) false rfl rfl rfl rfl rfl
+      (encL (pre ++ 0 :: post)) (chain_encL' _) (encL_head _ (by simp)) (encL pre).length
+      (by rw [eT']; simp) (Or.inl (by
+        have := ha; simp only [tapeL, Nat.cast_nonneg, if_true, Int.toNat_natCast] at this
+        exact this))
+    exact ⟨_, ((r1.trans r2).trans r3).runs' hK rfl (by push_cast; ring)⟩
+  · -- delete one cell of the block
+    set W := List.replicate w true ++ false :: encL post with hW
+    set F := encL pre ++ [true] with hF
+    have eT : encL (pre ++ (w + 1) :: post) = F ++ true :: W := by
+      simp [hF, hW, encL_append, blk, List.replicate_succ]
+    have hb2 : tapeL (encL (pre ++ (w + 1) :: post)) ((encL pre).length + 1) = true := by
+      rw [eT]; exact tapeL_at' _ _ _ (by simp [hF])
+    have r3 := Reach.step1 (A := A) (q := .inr 1) (t := tapeL (encL (pre ++ (w + 1) :: post)))
+      (h := (encL pre).length + 1) (w := true) (d := true) (q' := .inr 3) (by rw [hb2]; rfl)
+    rw [Function.update_eq_self_iff.mpr hb2.symm, moveHead_true] at r3
+    have hTW : true :: W = encL (w :: post) := by simp [hW, blk, List.replicate_succ]
+    obtain ⟨k, r4⟩ := reach_del (A := A) (.inr 2) (.inr 3) (.inr 4) (.inr 5) (.inr 6) (.inr 7)
+      (.inr 8) (.inr 9) (fun _ => rfl) rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) rfl rfl
+      (fun _ => rfl) W F true false (by rw [hTW]; exact chain_encL' _) (by simp)
+      (Or.inr (by simp [hW])) (fun h => by
+        have := getLast_encL (w :: post) (by rw [← hTW]; simp)
+        simp only [← hTW] at this
+        rwa [List.getLast_cons h] at this)
+    simp only [Bool.false_eq_true, if_false] at r4
+    have eN : F ++ W = encL (pre ++ w :: post) := by
+      rw [hF, List.append_assoc, List.singleton_append, hTW, encL_append]
+    rw [eN] at r4
+    set D := encL (pre ++ w :: post)
+    have hDl : D.length = F.length + W.length := by rw [← eN]; simp
+    obtain ⟨K, hK⟩ := runs_home (A := A) (.inr 9) (.inr 10) (.inr 11) true rfl rfl rfl rfl rfl D
+      (chain_encL' _) (encL_head _ (by simp)) (D.length - 1)
+      (by have : 0 < D.length := by rw [hDl]; simp [hF]
+          omega)
+      (Or.inr (by rw [hDl]; simp [hF, hW]))
+    refine ⟨_, ((((r1.trans r2).trans' r3 (by rw [eT]) rfl).trans' r4 (by rw [eT])
+      (by simp [hF])).runs' hK rfl (by
+        rw [hDl]; have : 1 ≤ F.length + W.length := by simp [hF]; omega
+        omega))⟩
+
+
 end BL
 end BBB

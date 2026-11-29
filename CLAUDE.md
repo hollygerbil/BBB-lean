@@ -235,3 +235,8 @@ would give an explicit N for statements like "BBB(n) > BB(BB(n)) for all n ≥ N
   sorted by usage). **N0 = 8,640** = 5·12³, overhead cB3 = 8,604 (kernel).
   `BBB_gt_iterBB_8640`, `Coq.main_coq` ∀ N ≥ 8640. Next lever: compile St directly to
   Frag (ifz = one testB instead of ~14 NProg prims; fused test-and-dec for rep).
+- DIRECT St COMPILER (2026-11-29): BLS.lean compileS lay T : St → Frag (ifz = testB,
+  rep = loop on fused tdB (test-and-dec, p+15), add/mv/mv2 desugared to rep loops,
+  correctness vs St.sem via runs_repF/runs_ifF/runs_seqF/runs_clrF). Small4.lean:
+  26 registers (flags no longer needed), **N0 = 5,120** = 5·4⁵, overhead cB4 = 5,101
+  (kernel). `BBB_gt_iterBB_5120`, `Coq.main_coq` ∀ N ≥ 5120. Round = 4,525 states.
