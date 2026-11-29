@@ -1279,5 +1279,32 @@ theorem pass_sel {t : IPT.T} (hden : Den P (.node P.root) t) {q : List Bool}
   · rw [hfin]
   · simp [hI', hQ0]; ring
 
+/-! ## Finishing an instruction: path update and back to the root -/
+
+/-- From `BRK k'` on the last counter one (or the last path bit if `c = 0`): clear the
+counter, update the path as `IPT.brk`, walk to the root. -/
+theorem finish_brk (Rest : List Bool) {q : List Bool} (hR : RunLe P.Z q) (c k' : ℕ)
+    {q' : List Bool} (h : IPT.brk k' q = some q') :
+    ∃ n, Reach (mach P) (.BRK k') (tapeL (true :: (q ++ (List.replicate c true ++ Rest))))
+      (q.length + c) n (.node P.root)
+      (tapeL (true :: (q' ++ (List.replicate (q.length + c - q'.length) false ++ Rest)))) 1 := by
+  have h' : IPT.brk k' (q ++ List.replicate c true) = some q' := by rw [IPT.brk_ones]; exact h
+  obtain ⟨n1, r1⟩ := reach_brk (P := P) Rest (q ++ List.replicate c true) k' q' h'
+  obtain ⟨m, hm⟩ := IPT.brk_shape k' q q' h
+  set q'' := q.take m with hq''
+  have hRest : true :: (q' ++ (List.replicate ((q ++ List.replicate c true).length - q'.length)
+      false ++ Rest)) = true :: (q'' ++ (true :: (List.replicate (q.length + c - q'.length)
+        false ++ Rest))) := by
+    rw [hm]; simp
+  rw [hRest] at r1
+  rw [show true :: (q ++ (List.replicate c true ++ Rest)) =
+    true :: (q ++ List.replicate c true ++ Rest) by simp]
+  obtain ⟨n2, r2⟩ := reach_walk (P := P) (true :: (List.replicate (q.length + c - q'.length)
+    false ++ Rest)) q'' 0 (hR.take m) (by simpa using (hR.take m).trail_le)
+  rw [show (q.length : ℤ) + c = ((q ++ List.replicate c true).length : ℤ) by simp]
+  refine ⟨_, Reach.cast (r1.trans' r2 rfl ?_) ?_ rfl⟩
+  · rw [hm]; simp
+  · rw [hm]; simp
+
 end IPTM
 end BBB

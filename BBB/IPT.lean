@@ -129,6 +129,37 @@ theorem brk_length : ∀ (k : ℕ) (p p' : List Bool), brk k p = some p' →
       | zero => rw [brk_false0, Option.some.injEq] at h; subst h; exact ⟨0, by simp⟩
       | succ k => rw [brk_false] at h; obtain ⟨j, hj⟩ := ih k p' h; exact ⟨j + 1, by simp; omega⟩
 
+theorem brk_ones (k : ℕ) (q : List Bool) : ∀ c, brk k (q ++ List.replicate c true) = brk k q
+  | 0 => by simp
+  | c + 1 => by rw [List.replicate_succ', ← List.append_assoc, brk_true, brk_ones k q c]
+
+/-- `brk` keeps a prefix and appends a `1`. -/
+theorem brk_shape : ∀ (k : ℕ) (p p' : List Bool), brk k p = some p' →
+    ∃ m, p' = p.take m ++ [true] := by
+  intro k p
+  induction p using List.reverseRecOn generalizing k with
+  | nil => intro p' h; simp [brk, brkR] at h
+  | append_singleton p0 b ih =>
+    intro p' h
+    cases b with
+    | true =>
+      rw [brk_true] at h
+      obtain ⟨m, hm⟩ := ih k p' h
+      refine ⟨min m p0.length, ?_⟩
+      rw [hm, List.take_append_of_le_length (by omega)]
+      simp [List.take_take]
+    | false =>
+      cases k with
+      | zero =>
+        rw [brk_false0, Option.some.injEq] at h
+        exact ⟨p0.length, by rw [← h]; simp⟩
+      | succ k =>
+        rw [brk_false] at h
+        obtain ⟨m, hm⟩ := ih k p' h
+        refine ⟨min m p0.length, ?_⟩
+        rw [hm, List.take_append_of_le_length (by omega)]
+        simp [List.take_take]
+
 theorem cont_false (k : ℕ) (q : List Bool) : cont (k + 1) (q ++ [false]) = cont (k + 1) q := by
   simp [cont, contR]
 
