@@ -227,3 +227,11 @@ would give an explicit N for statements like "BBB(n) > BB(BB(n)) for all n ≥ N
   (SL/SLMacro/BProg/Small, N0 137,781) kept. Next lever: a real TM backend (block
   layout, ~8 states/instr à la Morse) instead of column layout (cost ∝ R per unit);
   also gather costs 10R² (writer layout), sinit-q trick (k ≥ 1 only) saves ~60 units.
+- BLOCK BACKEND DONE (2026-11-29): BL.lean (tape = tapeL (encL blocks), block `1^(v+1)0`,
+  generic lemmas reach_blocks/reach_carry (insert)/reach_del (look-ahead delete)/
+  runs_home, fragments incB p+6, decB p+12, testB p+8 states, p = layout position),
+  BLC.lean (NProg → Frag on layout list, compile_correct, size), BodyB.lean (writeL
+  writer: writes the initial blocks directly, no gather; clrBodyB), Small3.lean (layout
+  sorted by usage). **N0 = 8,640** = 5·12³, overhead cB3 = 8,604 (kernel).
+  `BBB_gt_iterBB_8640`, `Coq.main_coq` ∀ N ≥ 8640. Next lever: compile St directly to
+  Frag (ifz = one testB instead of ~14 NProg prims; fused test-and-dec for rep).

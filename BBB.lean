@@ -30,3 +30,7 @@ import BBB.SL2
 import BBB.SLMacro2
 import BBB.BProg2
 import BBB.Small2
+import BBB.BL
+import BBB.BLC
+import BBB.BodyB
+import BBB.Small3

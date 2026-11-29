@@ -1,5 +1,5 @@
 import BBB.Count
-import BBB.Small2
+import BBB.Small3
 
 /-!
 # Bridge to the Coq/Rocq definition of BBB (carrino/Coq-BBB4)
@@ -263,9 +263,9 @@ theorem BB_is_BB : BB_is h (BB n) := by
     rw [← this]; exact rt_le_BB _ hH
 
 /-- The main explicit result, stated with the Coq-style BBB value. -/
-theorem iterBB_lt_coqBBB : ∀ N (hN : 57122 ≤ N), ∃ B, BBB_is (n := N) (by omega) B ∧
+theorem iterBB_lt_coqBBB : ∀ N (hN : 8640 ≤ N), ∃ B, BBB_is (n := N) (by omega) B ∧
     BB^[BB N] N < B := fun N hN =>
-  ⟨BBBlit N, BBBlit_is (by omega), BBBlit_gt_iterBB_57122 N hN⟩
+  ⟨BBBlit N, BBBlit_is (by omega), BBBlit_gt_iterBB_8640 N hN⟩
 
 theorem BBB_is_unique {B B' : ℕ} (h1 : BBB_is h B) (h2 : BBB_is h B') : B = B' := by
   obtain ⟨⟨tm, ha⟩, hle⟩ := h1
@@ -291,8 +291,8 @@ theorem one_le_BB (k : ℕ) (hk : 0 < k) : 1 ≤ BB k := by
 
 /-- **Main result, stated purely with the Coq-model definitions.** Let `bb k` be the
 Coq-model BB value and `B` the Coq-model BBB value for `N` states. Then
-`bb` iterated `bb N` times on `N` is `< B`, for every `N ≥ 57,122`. -/
-theorem main_coq (N : ℕ) (hN : 57122 ≤ N) (bb : ℕ → ℕ)
+`bb` iterated `bb N` times on `N` is `< B`, for every `N ≥ 8,640`. -/
+theorem main_coq (N : ℕ) (hN : 8640 ≤ N) (bb : ℕ → ℕ)
     (hbb : ∀ k (hk : 0 < k), BB_is hk (bb k)) (B : ℕ) (hB : BBB_is (n := N) (by omega) B) :
     bb^[bb N] N < B := by
   have e : ∀ k, 0 < k → bb k = BB k := fun k hk => BB_is_unique hk (hbb k hk) (BB_is_BB hk)
@@ -304,7 +304,7 @@ theorem main_coq (N : ℕ) (hN : 57122 ≤ N) (bb : ℕ → ℕ)
       rw [Function.iterate_succ_apply, Function.iterate_succ_apply, e x hx]
       exact ih _ (lt_of_lt_of_le Nat.zero_lt_one (one_le_BB x hx))
   rw [e N (by omega), it _ _ (by omega), BBB_is_unique (by omega) hB (BBBlit_is (by omega))]
-  exact BBBlit_gt_iterBB_57122 N hN
+  exact BBBlit_gt_iterBB_8640 N hN
 
 end Coq
 end BBB
