@@ -316,3 +316,10 @@ would give an explicit N for statements like "BBB(n) > BB(BB(n)) for all n ≥ N
   sorted by max use depth (IPSmall.lay), Fmin 66, g0 65, writer n+a+b+e+121, K = 3·13².
   `BBB_gt_iterBB_507`, Spec/Coq ∀ N ≥ 507. Checks (leanchecker, nanoda) last run at 539.
   NEXT: dynamic gap (INIT's dnz grow the gap: count dnz through compile_correct) ⇒ ≈ 459.
+- **N0 = 468 PROVED (2026-11-30)**: dynamic gap. BBB/IPTC.lean (CR = localized counted reach,
+  SpecC/CSC, comp_csC, compile_correctC), IPTM.sim_stepG/sim_reachC (+2 gap per nonzero dnz),
+  IPSmall: lay with INIT regs last, FI 17 (INIT leaves), Fmin 71 (all leaves), g0 16,
+  cnt_init (≥ a·b^e), abs_sim (round 0 = INIT dynamic + round static), K = 13·6², overhead
+  461. `BBB_gt_iterBB_468`, Spec/Coq ∀ N ≥ 468.
+  NEXT levers: program-level (registers 4 states each, DAG nodes 1 each), writer blocks
+  (bootstrap), K granularity (461 vs 468), the 2 topM beep states (own top-level → 1).

@@ -208,3 +208,13 @@ The gap requirement is per leaf: `|path| + chain index + 3` for register leaves 
 control leaves), at most `Fmin`. With the layout sorted so that registers used deep in the
 tree come last, `Fmin = 66` (instead of 61 + 26 + 3 = 90), so the writer's gap is 65.
 Overhead 507 = (a + b + e + 121) + 366 + 2, K = 3 * 13^2 = 507.
+
+## 11. Dynamic gap (2026-11-30): N0 = 468
+
+`BBB/IPTC.lean`: runs of compiled code are *localised* (every executed leaf is in the
+subtree) and *counted* (at least `cntLB` nonzero `dnz` steps; a loop `rep x b` counts `r x`).
+`IPTM.sim_reachC`: a counted run below `q0` whose leaves need at most `F0` is realised with the
+gap growing by 2 per nonzero `dnz`. Round 0 = INIT (leaves need ≤ 17 with INIT's registers
+last in the layout; `N := N + Mc` performs `Mc = K` nonzero `dnz` steps, so afterwards the gap
+is ≥ 17 + 2K ≥ 71 = the static requirement of the whole tree), then round 0 as before.
+Writer gap 16; overhead 461 = (a + b + e + 72) + 366 + 2; K = 13 * 6^2 = 468.
