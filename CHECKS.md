@@ -64,5 +64,23 @@ Checked 10177 declarations with no errors
 
 * Whether the definitions in `BBB/Spec.lean` mean what they should: that has to be read by a
   human (≈ 100 lines). They transliterate the Coq-BBB4 definitions; see `AUDIT.md`.
-* Style: the code has many linter warnings (deprecated lemma names, unused simp arguments,
-  long lines) and raises `maxHeartbeats` in a few proofs. None of this affects soundness.
+* Style: after the lint cleanup (see below) about 50 linter warnings remain on purpose, and a
+  few proofs raise `maxHeartbeats`. None of this affects soundness.
+
+## Lint cleanup (2026-11-29)
+
+Of 579 linter warnings about 530 were removed, in four commits, with a full `lake build`
+after each step (and `#print axioms BBB.Coq.main` unchanged at the end):
+
+1. ~180 deprecated lemma names replaced by their successors (`if_pos` → `ite_eq_left`,
+   `if_true` → `ite_true`, `dif_pos` → `dite_eq_left`, …). Each successor was checked to have
+   exactly the same statement, so no proof changes meaning.
+2. 183 unused `simp` arguments removed, each at the exact position reported by Lean.
+3. 56 unused variables marked with `_`.
+4. 11 `<;>` replaced by `;` where only one goal exists, ~10 no-op tactics removed
+   (`try ring`, `try regs`, `dsimp only`, `push_cast` that changed nothing).
+
+Left on purpose: 38 `simp` calls whose only argument is unused (removing it leaves an empty
+list, less clear), the "class definition is semireducible" note on three internal `Fintype`
+helpers (changing their reducibility could affect instance search elsewhere), and a few
+single style notes.

@@ -245,3 +245,11 @@ would give an explicit N for statements like "BBB(n) > BB(BB(n)) for all n ≥ N
   prev). Small5 (layout re-sorted): **N0 = 4,608** = 9·2⁹, overhead cB6 = 4,546, round
   3,945 (kernel). `BBB_gt_iterBB_4608`, `Coq.main_coq` ∀ N ≥ 4608. Remaining levers:
   STEP (1.7K: PRE copies, DIG/divmod 320), CLRS, GH copies; granularity of K (~2%).
+- REVIEW HARDENING (2026-11-29): BBB/Spec.lean = trusted defs + `MainStatement` (imports
+  only Mathlib); `Coq.main : MainStatement`; stray `{n}` in main_coq fixed (tactic proofs in
+  statements pull section vars: use explicit terms). Independent checks passed:
+  leanchecker BBB.Coq; leanexport + nanoda_bin (10,177 decls, only standard axioms) —
+  commands in CHECKS.md. README.md (English): how it works, file map, history.
+  Lint: 579 → ~50 warnings (renamed deprecated lemmas to identical successors, removed
+  unused simp args by position via script, `_` unused vars, no-op tactics); build after
+  each step.

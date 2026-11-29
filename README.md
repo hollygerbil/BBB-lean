@@ -156,6 +156,15 @@ Besides `lake build`, the toolchain ships `leanchecker` (re-checks the environme
 kernel from the `.olean` files) and `leanexport` + `nanoda_bin` (an independent kernel in
 Rust). See `CHECKS.md` for the commands and results.
 
+## Maintenance notes
+
+* The trusted statement was moved into `BBB/Spec.lean` (imports only Mathlib, definitions
+  only) so that a reviewer reads one short file; `BBB.Coq.main : MainStatement` proves it.
+* The proof was re-checked by two independent checkers (`leanchecker`, and the external
+  kernel `nanoda`): see `CHECKS.md`.
+* About 530 of 579 linter warnings were removed (old lemma names, unused `simp` arguments,
+  unused variables, no-op tactics), with a full build after each step: see `CHECKS.md`.
+
 ## Other documents
 
 `proof.md` (the mathematical argument, general version), `AUDIT.md` (definition audit, in
