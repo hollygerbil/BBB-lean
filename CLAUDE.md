@@ -266,3 +266,7 @@ would give an explicit N for statements like "BBB(n) > BB(BB(n)) for all n ≥ N
   distinct cons nodes (316 unshared), depth 42, 62 leaf kinds; estimate N0 ≈ 550.
   Files planned: IPT (tree machine), IPC (St → Tree), IPDag (hash-consing), IPTM (TM +
   tape: marker, path, end mark, gap, BL register file), IPTop (writer, beeps, N0).
+- IP PROTOTYPE DONE (2026-11-29): BBB/IPProto.lean (not imported by BBB.lean) +
+  tools/IPSim.lean (exe `ipsim`). All macro/round tests agree with semA; full machine beeps
+  correctly. Measured 566 + a + b + e states ⇒ N0 = 588 (K = 3·14²), unproved yet.
+  Pitfall: never #eval/compile St.sem on function regs (exponential), use array semA.

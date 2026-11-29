@@ -119,3 +119,33 @@ INIT runs once, the round loop never exits, and there is no IP overflow and no F
 * Bootstrap loop that creates the empty registers instead of writing them (52 states).
 * Program-level changes (mirrored LEFT/RIGHT, `divmod` without `skip`) now pay off fully:
   every operation removed saves about one state, and duplicated code is free.
+
+## 7. Prototype results (2026-11-29, `BBB/IPProto.lean`, `tools/IPSim.lean`)
+
+Executable prototype of the whole machine (tree compiler, hash-consed DAG, full transition
+table, writer, zipper simulator). Build and run: `lake build ipsim`, then
+`.lake/build/bin/ipsim pieces` (macro tests) or `.lake/build/bin/ipsim N rounds fuel`.
+
+* Unit tests (inc, dec, clr, add, mv, mv2, rep, ifz, ifzD, nested loops, POW, SIM, BODYM,
+  UPD, CLRS, MLOOP) agree with an array interpreter of `St.sem`.
+* Rounds t = 0..5 for N = 1 agree with `St.sem` (0.5M ... 160M TM steps per round).
+* The full machine (writer, INIT, endless round loop, beep leaf) beeps exactly once in
+  560M steps, at the round predicted by the abstract flags.
+* **State count, measured: 566 + a + b + e** (+ n for the input):
+
+  | part | states |
+  |---|---|
+  | DAG nodes (INIT + round + flag test) | 275 |
+  | end mark + gap skip per (op, register) pair | 104 |
+  | register chains (2 x 25) | 50 |
+  | writer (blocks 52, gap 45, marker 1) | 98 |
+  | shared framework (inc 6, td 15, returns, break/continue, root walk, beep) | 39 |
+
+* With K = 3 * 14^2 = 588: 566 + 19 = 585 <= 588, so **N0 = 588** (not yet proved).
+  This compares with 4312 now.
+
+Note: compiled code evaluating `St.sem` on function registers blows up exponentially
+(closures are recomputed). Tests use an array interpreter `semA` instead.
+
+Cheap next levers: balanced `seq` trees (the gap is depth + 3 = 45), a register layout
+sorted for this backend, and cutting the per-pair cost (Wade's selector trick).
