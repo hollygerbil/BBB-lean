@@ -258,3 +258,7 @@ would give an explicit N for statements like "BBB(n) > BB(BB(n)) for all n ≥ N
   cB7 = 4294 (kernel). **N0 = 4,312**; Spec/Coq updated. Next levers (est.): divmod's
   `skip z` → nop (~30, needs BProg6 copy), LEFT/RIGHT merged by orientation-flag
   mirroring (~150-300), backend constants (clr = p+15, home walk 3/op), then hand TM.
+- RESEARCH ZF MACHINES (2026-11-29, notes/zf-machines.md): NQL/Wade architecture = IP on
+  tape as path in a binary cons tree, ONE state per (shared) tree node, shared framework
+  ~68 states for register ops + IP advance (break/continue), ~3 states/register.
+  Our round ≈ 224 primitive ops ⇒ estimate N0 ≈ 400-500 with such a backend.
