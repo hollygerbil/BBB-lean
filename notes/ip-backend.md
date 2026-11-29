@@ -201,3 +201,10 @@ next step.
 Differences from prototype 2: rounds end at `exit` leaves (Frag exits for `Rounds.topM`,
 which adds 2 states), the body restarts at `CONT 1`, and the beep state of the prototype is
 replaced by `topM`'s beep state.
+
+## 10. Per-leaf gap requirement (2026-11-30): N0 = 507
+
+The gap requirement is per leaf: `|path| + chain index + 3` for register leaves (`|path|` for
+control leaves), at most `Fmin`. With the layout sorted so that registers used deep in the
+tree come last, `Fmin = 66` (instead of 61 + 26 + 3 = 90), so the writer's gap is 65.
+Overhead 507 = (a + b + e + 121) + 366 + 2, K = 3 * 13^2 = 507.

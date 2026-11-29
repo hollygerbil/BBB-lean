@@ -1600,7 +1600,7 @@ theorem sim_inc {t : IPT.T} (hden : Den P (.node P.root) t) {lay : List ℕ} (hn
     (hx : x ∈ lay) (hk : P.kOf x = lay.length - lay.idxOf x)
     (hR : RunLe P.Z (p ++ List.replicate m false)) {q' : List Bool}
     (hbrk : IPT.brk 0 (p ++ List.replicate m false) = some q') {g : ℕ}
-    (hF : (p ++ List.replicate m false).length + lay.length + 3 ≤ p.length + g) :
+    (hF : (p ++ List.replicate m false).length + P.kOf x + 3 ≤ p.length + g) :
     ∃ n g', Reach (mach P) (.node P.root) (tpc p 0 g (lay.map r) lay.length) 1 n (.node P.root)
       (tpc q' 0 g' (lay.map (Function.update r x (r x + 1))) lay.length) 1 ∧
       q'.length + g' = p.length + g := by
@@ -1636,7 +1636,7 @@ theorem sim_dnz0 {t : IPT.T} (hden : Den P (.node P.root) t) {lay : List ℕ} (h
     (hx : x ∈ lay) (h0 : r x = 0) (hk : P.kOf x = lay.length - lay.idxOf x)
     (hR : RunLe P.Z (p ++ List.replicate m false)) {q' : List Bool}
     (hbrk : IPT.brk 1 (p ++ List.replicate m false) = some q') {g : ℕ}
-    (hF : (p ++ List.replicate m false).length + lay.length + 3 ≤ p.length + g) :
+    (hF : (p ++ List.replicate m false).length + P.kOf x + 3 ≤ p.length + g) :
     ∃ n g', Reach (mach P) (.node P.root) (tpc p 0 g (lay.map r) lay.length) 1 n (.node P.root)
       (tpc q' 0 g' (lay.map r) lay.length) 1 ∧
       p.length + g ≤ q'.length + g' := by
@@ -1673,7 +1673,7 @@ theorem sim_dnzS {t : IPT.T} (hden : Den P (.node P.root) t) {lay : List ℕ} (h
     (hx : x ∈ lay) (h0 : r x ≠ 0) (hk : P.kOf x = lay.length - lay.idxOf x)
     (hR : RunLe P.Z (p ++ List.replicate m false)) {q' : List Bool}
     (hbrk : IPT.brk 0 (p ++ List.replicate m false) = some q') {g : ℕ}
-    (hF : (p ++ List.replicate m false).length + lay.length + 3 ≤ p.length + g) :
+    (hF : (p ++ List.replicate m false).length + P.kOf x + 3 ≤ p.length + g) :
     ∃ n g', Reach (mach P) (.node P.root) (tpc p 0 g (lay.map r) lay.length) 1 n (.node P.root)
       (tpc q' 0 g' (lay.map (Function.update r x (r x - 1))) lay.length) 1 ∧
       p.length + g ≤ q'.length + g' := by
@@ -1744,21 +1744,23 @@ theorem sim_cont {t : IPT.T} (hden : Den P (.node P.root) t) {p : List Bool} {k 
 /-! ## Simulation of abstract runs -/
 
 /-- Conditions on the leaves of the program tree (checked on the concrete tree). -/
-def LeafOK (P : Prog) (lay : List ℕ) (Dmax : ℕ) (q : List Bool) : IPT.Lf → Prop
-  | .inc x => q.length ≤ Dmax ∧ RunLe P.Z q ∧ x ∈ lay ∧ P.kOf x = lay.length - lay.idxOf x
-  | .dnz x => q.length ≤ Dmax ∧ RunLe P.Z q ∧ x ∈ lay ∧ P.kOf x = lay.length - lay.idxOf x
-  | .brk _ => q.length ≤ Dmax ∧ RunLe P.Z q
-  | .cont k => q.length ≤ Dmax ∧ RunLe P.Z q ∧ 1 ≤ k ∧ k ≤ q.count true
+def LeafOK (P : Prog) (lay : List ℕ) (Fmin : ℕ) (q : List Bool) : IPT.Lf → Prop
+  | .inc x => q.length + P.kOf x + 3 ≤ Fmin ∧ RunLe P.Z q ∧ x ∈ lay ∧
+      P.kOf x = lay.length - lay.idxOf x
+  | .dnz x => q.length + P.kOf x + 3 ≤ Fmin ∧ RunLe P.Z q ∧ x ∈ lay ∧
+      P.kOf x = lay.length - lay.idxOf x
+  | .brk _ => q.length ≤ Fmin ∧ RunLe P.Z q
+  | .cont k => q.length ≤ Fmin ∧ RunLe P.Z q ∧ 1 ≤ k ∧ k ≤ q.count true
   | _ => True
 
-def TreeOK (P : Prog) (lay : List ℕ) (Dmax : ℕ) (t : IPT.T) : Prop :=
-  ∀ q l, IPT.sub t q = some (.leaf l) → LeafOK P lay Dmax q l
+def TreeOK (P : Prog) (lay : List ℕ) (Fmin : ℕ) (t : IPT.T) : Prop :=
+  ∀ q l, IPT.sub t q = some (.leaf l) → LeafOK P lay Fmin q l
 
 /-- One quiet abstract step is realised by the machine, between canonical tapes; the
 distance from the marker to the register file does not shrink. -/
 theorem sim_step {t : IPT.T} (hden : Den P (.node P.root) t) {lay : List ℕ} (hnd : lay.Nodup)
-    {Dmax : ℕ} (hok : TreeOK P lay Dmax t) {c c' : IPT.Cfg} (hv : IPT.Valid t c.p)
-    (hs : IPT.step t c = some (c', false)) {g : ℕ} (hF : Dmax + lay.length + 3 ≤ c.p.length + g) :
+    {Fmin : ℕ} (hok : TreeOK P lay Fmin t) {c c' : IPT.Cfg} (hv : IPT.Valid t c.p)
+    (hs : IPT.step t c = some (c', false)) {g : ℕ} (hF : Fmin ≤ c.p.length + g) :
     ∃ n g', Reach (mach P) (.node P.root) (tpc c.p 0 g (lay.map c.r) lay.length) 1 n (.node P.root)
       (tpc c'.p 0 g' (lay.map c'.r) lay.length) 1 ∧ c.p.length + g ≤ c'.p.length + g' := by
   obtain ⟨m, hm⟩ := IPT.descend_valid hv
@@ -1820,8 +1822,8 @@ theorem sim_step {t : IPT.T} (hden : Den P (.node P.root) t) {lay : List ℕ} (h
 
 /-- Quiet abstract runs are realised by the machine. -/
 theorem sim_reach {t : IPT.T} (hden : Den P (.node P.root) t) {lay : List ℕ} (hnd : lay.Nodup)
-    {Dmax : ℕ} (hok : TreeOK P lay Dmax t) {c c' : IPT.Cfg} (h : IPT.Reach t c c')
-    (hv : IPT.Valid t c.p) {g : ℕ} (hF : Dmax + lay.length + 3 ≤ c.p.length + g) :
+    {Fmin : ℕ} (hok : TreeOK P lay Fmin t) {c c' : IPT.Cfg} (h : IPT.Reach t c c')
+    (hv : IPT.Valid t c.p) {g : ℕ} (hF : Fmin ≤ c.p.length + g) :
     ∃ n g', Reach (mach P) (.node P.root) (tpc c.p 0 g (lay.map c.r) lay.length) 1 n (.node P.root)
       (tpc c'.p 0 g' (lay.map c'.r) lay.length) 1 ∧ c.p.length + g ≤ c'.p.length + g' := by
   induction h generalizing g with

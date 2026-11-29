@@ -312,3 +312,7 @@ would give an explicit N for statements like "BBB(n) > BB(BB(n)) for all n ≥ N
   Kernel checks: den_main, leaves_main (TreeOK), closedB, card_S (~2 min total).
   NEXT: dynamic gap (g0 ≈ 11, needs dnz counting through compile_correct) ⇒ ≈ 460; then
   program-level savings (fewer registers: 4 states each; LEFT/RIGHT mirror; divmod nop).
+- **N0 = 507 PROVED (2026-11-30)**: per-leaf gap need (LeafOK: |q| + kOf x + 3 ≤ Fmin), layout
+  sorted by max use depth (IPSmall.lay), Fmin 66, g0 65, writer n+a+b+e+121, K = 3·13².
+  `BBB_gt_iterBB_507`, Spec/Coq ∀ N ≥ 507. Checks (leanchecker, nanoda) last run at 539.
+  NEXT: dynamic gap (INIT's dnz grow the gap: count dnz through compile_correct) ⇒ ≈ 459.

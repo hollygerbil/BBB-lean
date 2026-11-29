@@ -22,7 +22,7 @@ BBB(3) = 55 and BBB(4) = 32,779,478 were proved), generalised from 4 to `n` stat
   where a machine halts at time `t` if the configuration with index `t` does not exist
   (the step that reads an undefined transition counts, so BB(2) = 6).
 
-`MainStatement`: for every `N ≥ 539`, if `bb k` is the BB value for `k` states (all
+`MainStatement`: for every `N ≥ 507`, if `bb k` is the BB value for `k` states (all
 `k ≥ 1`) and `B` is the BBB value for `N` states, then `bb` iterated `bb N` times, starting
 from `N`, is smaller than `B`. It is proved as `BBB.Coq.main` in `BBB/Coq.lean`.
 -/
@@ -96,10 +96,10 @@ def BB_is {n : ℕ} (h : 0 < n) (B : ℕ) : Prop :=
   (∃ tm, HaltsIn h tm B ∧ ∀ t < B, ¬ HaltsIn h tm t) ∧
     ∀ tm t, HaltsIn h tm t → (∀ t' < t, ¬ HaltsIn h tm t') → t ≤ B
 
-/-- **The main statement**: BBB(N) > BB^[BB N](N) for every N ≥ 539. -/
+/-- **The main statement**: BBB(N) > BB^[BB N](N) for every N ≥ 507. -/
 def MainStatement : Prop :=
-  ∀ (N : ℕ) (hN : 539 ≤ N) (bb : ℕ → ℕ), (∀ k (hk : 0 < k), BB_is hk (bb k)) →
-    ∀ B : ℕ, BBB_is (lt_of_lt_of_le (by decide : 0 < 539) hN) B → bb^[bb N] N < B
+  ∀ (N : ℕ) (hN : 507 ≤ N) (bb : ℕ → ℕ), (∀ k (hk : 0 < k), BB_is hk (bb k)) →
+    ∀ B : ℕ, BBB_is (lt_of_lt_of_le (by decide : 0 < 507) hN) B → bb^[bb N] N < B
 
 end Coq
 end BBB

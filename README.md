@@ -1,9 +1,9 @@
-# BBB(N) > BB^[BB(N)](N) for every N ≥ 539 — a Lean 4 formalization
+# BBB(N) > BB^[BB(N)](N) for every N ≥ 507 — a Lean 4 formalization
 
 This repository proves, in Lean 4 with Mathlib, that the **Beeping Busy Beaver** function
 dominates Busy Beaver iterated Busy-Beaver-many times, with an **explicit threshold**:
 
-> For every N ≥ 539:  BBB(N) > BB(BB(⋯BB(N)⋯)), with BB applied BB(N) times.
+> For every N ≥ 507:  BBB(N) > BB(BB(⋯BB(N)⋯)), with BB applied BB(N) times.
 
 The qualitative fact (BBB eventually dominates every function computable with a BB / halting
 oracle) is known (Aaronson, *The Busy Beaver Frontier*, 2020). What is new here, as far as we
@@ -20,7 +20,7 @@ know, is a machine-checked proof and an explicit, small threshold.
   [carrino/Coq-BBB4](https://github.com/carrino/Coq-BBB4) (in which BBB(2) = 6, BBB(3) = 55,
   BBB(4) = 32,779,478 were proved), and states `MainStatement`. The theorem
   `BBB.Coq.main : MainStatement` is proved in `BBB/Coq.lean`.
-* The state count of the constructed machine (533 states beyond n: 366 machine states, the
+* The state count of the constructed machine (507 states beyond n: 366 machine states, the
   writer, 2 beep states) is computed **inside the kernel** (`decide +kernel`), not by trusted
   evaluation.
 
@@ -66,7 +66,7 @@ constant. The specialised beeper above is the "collapsed" form of that construct
 this one function.
 
 B has `n + c` states for input n: n states write n ones; the c states are fixed. B first
-sets `N := n + K` (K = 539 = 11·7² here), so B has N states as long as c ≤ K (smaller machines
+sets `N := n + K` (K = 507 = 3·13² here), so B has N states as long as c ≤ K (smaller machines
 are padded with unreachable states, which changes nothing). Hence the theorem for every
 N ≥ K.
 
@@ -94,7 +94,7 @@ IPTM.lean   the Turing machine of the instruction-pointer backend and its tape-l
             (selection by a hole, inc, dnz, break/continue, walk to the root, DAG descent),
             `sim_reach`: abstract runs are realised by the machine; writer; restriction
 IPSmall.lean the concrete machine: tree, DAG table (276 nodes), kernel checks, 366 states,
-            rounds, N := n + 11·7², overhead 533 ≤ 539, G N < BBB N
+            rounds, N := n + 3·13², overhead 507 ≤ 507, G N < BBB N
 ```
 
 How a program becomes a Turing machine:
@@ -141,7 +141,7 @@ own version of the theorem):
 | `BLS`, `Small4` | direct compiler: N₀ = 5,120 |
 | `BProg5`, `Small5` | tuned program: N₀ = 4,608 |
 | `Small6` | writer pre-loads the init constants: N₀ = 4,312 |
-| `IPT`, `IPTM`, `IPSmall` | instruction-pointer backend: **N₀ = 539** |
+| `IPT`, `IPTM`, `IPSmall` | instruction-pointer backend: **N₀ = 507** (first 539) |
 
 ## History: how the number came down
 
@@ -157,7 +157,8 @@ own version of the theorem):
 | direct compiler | 5,120 | `ifz` = one test instead of ~14 counter instructions; fused test-and-decrement |
 | tuning | 4,608 | empty skip, max and flag computations as single loops, re-sorted layout |
 | pre-loaded constants | 4,312 | the writer writes a, b, e of K = a·bᵉ directly (1 state per unit instead of ~15) |
-| instruction-pointer backend | **539** | the program counter lives on the tape: one state per node of the shared program DAG, a shared 41-state framework, register selection by a hole (after A. J. Wade's ZF machines) |
+| instruction-pointer backend | 539 | the program counter lives on the tape: one state per node of the shared program DAG, a shared 41-state framework, register selection by a hole (after A. J. Wade's ZF machines) |
+| per-leaf gap | **507** | the initial gap only has to cover path depth + chain index of each leaf; registers used deep in the tree are placed last |
 
 The threshold is an upper bound produced by this construction, not the true point where
 BBB overtakes G.
