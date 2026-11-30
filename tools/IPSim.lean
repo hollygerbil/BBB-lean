@@ -73,7 +73,8 @@ def main (args : List String) : IO Unit := do
     let (c, bs) := IPP2.run M ((args.getD 2 "20000000000").toNat!) 0
     IO.println s!"full machine (proto 2): beeps at {bs}, steps {c.t}"
     return
-  if args.headD "" = "toy2" then
+  if args.headD "" = "toy2" ∨ args.headD "" = "toy2x" then
+    let lay2 := if args.headD "" = "toy2x" then [26, 27] ++ lay2 else lay2
     -- cheap round: c := c + 1; f := 1 every other round (registers 5, 6, flag 3)
     let body : St := .seq (.inc 5) (.ifz 6 (.seq (.inc 6) (.inc 3)) (.dec 6))
     let mainT : T := .cons (comp BP7.INIT)

@@ -1,5 +1,7 @@
 import BBB.IPTM
 import BBB.IPTC
+import BBB.IPGap
+import BBB.IPWrite
 import BBB.Small6
 
 /-!
@@ -18,7 +20,7 @@ open IPT IPTM BL
 /-- Register layout: the registers of INIT last (small chain index), which keeps INIT's gap
 requirement `depth + chain index + 3` small; INIT then widens the gap for the rest. -/
 def lay : List ℕ :=
-  [24, 3, 2, 1, 6, 7, 4, 16, 5, 8, 11, 19, 12, 18, 20, 13, 15, 22, 21, 14, 23, 17, 9, 0, 25, 10]
+  [24, 3, 2, 1, 6, 7, 4, 16, 5, 8, 11, 19, 12, 18, 20, 13, 15, 22, 21, 14, 25, 9, 0, 23, 17, 10]
 
 theorem lay_nodup : lay.Nodup := by decide
 abbrev SR : ℕ := BP6.SR
@@ -130,7 +132,9 @@ def depthT : IPT.T → ℕ
 /-- Gap requirement: for every register leaf, path length + chain index + 3 (and path length
 for control leaves) is at most `Fmin`; for the leaves of INIT at most `FI`. -/
 def Fmin : ℕ := 71
-def FI : ℕ := 17
+def FI : ℕ := 20
+/-- Gap requirement at the very start (the checked prefix of INIT). -/
+def F0 : ℕ := 9
 
 def P : IPTM.Prog where
   tbl := tbl
@@ -264,6 +268,26 @@ theorem initOK : ∀ q l, IPT.sub mainT q = some (.leaf l) → [false] <+: q →
   have := checkLeaves_sound (leafB FI) initT [false] leaves_init q' l h'
   exact leafB_sound this
 
+/-- Path after the checked prefix of INIT (13 steps, 6 nonzero `dnz`). -/
+def p13 : List Bool := [false, false, true, false, true, true, false, false, true]
+
+theorem pre_map (n : ℕ) : (IPT.chk leafB mainT F0 13 ⟨[], BP7.r0 n 3 12 2⟩).map
+    (fun x => (x.1.p, x.2)) = some (p13, 6) := by
+  rfl
+
+theorem pre_chk (n : ℕ) : ∃ c', IPT.chk leafB mainT F0 13 ⟨[], BP7.r0 n 3 12 2⟩ = some (c', 6) ∧
+    c'.p = p13 := by
+  have h := pre_map n
+  rcases hc : IPT.chk leafB mainT F0 13 ⟨[], BP7.r0 n 3 12 2⟩ with _ | ⟨c', N⟩
+  · rw [hc] at h; simp at h
+  · rw [hc] at h
+    simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
+    exact ⟨c', by rw [h.2], h.1⟩
+
+theorem pre_chk' (n a b e : ℕ) (hab : a = 3 ∧ b = 12 ∧ e = 2) :
+    ∃ c', IPT.chk leafB mainT F0 13 ⟨[], BP7.r0 n a b e⟩ = some (c', 6) ∧ c'.p = p13 := by
+  obtain ⟨rfl, rfl, rfl⟩ := hab; exact pre_chk n
+
 /-- INIT performs at least `a * b ^ e` nonzero `dnz` steps (in `N := N + Mc`). -/
 theorem cnt_init (n a b e : ℕ) :
     a * b ^ e ≤ IPT.cntLB (IPT.desugar SR (IPT.rassoc BP7.INIT)) (BP7.r0 n a b e) := by
@@ -312,7 +336,7 @@ theorem abs_run (n a b e j : ℕ) :
     exact hr
 
 /-- Gap requirement at the start of round `j`: small before INIT, `Fmin` afterwards. -/
-def Freq (j : ℕ) : ℕ := if j = 0 then FI else Fmin
+def Freq (j : ℕ) : ℕ := if j = 0 then F0 else Fmin
 
 /-- A round boundary: the machine is about to restart the loop with `CONT 1`. -/
 def Bdry (n a b e j : ℕ) (T : ℤ → Bool) (h : ℤ) : Prop :=
@@ -322,7 +346,7 @@ def Bdry (n a b e j : ℕ) (T : ℤ → Bool) (h : ℤ) : Prop :=
 
 /-- The abstract part of round `j` on the machine (for `j = 0` with INIT, whose many `dnz`
 steps widen the gap from `FI` to more than `Fmin`). -/
-theorem abs_sim (n a b e j : ℕ) (hK : 36 ≤ a * b ^ e) {G : ℕ}
+theorem abs_sim (n a b e j : ℕ) (hab : a = 3 ∧ b = 12 ∧ e = 2) {G : ℕ}
     (hF : Freq j ≤ (pathAt j).length + G) :
     ∃ k g', Reach (mach P) (.node P.root) (tpc (pathAt j) 0 G (lay.map (regsAt n a b e j))
         lay.length) 1 k (.node P.root)
@@ -335,23 +359,33 @@ theorem abs_sim (n a b e j : ℕ) (hK : 36 ≤ a * b ^ e) {G : ℕ}
   rw [hr1]
   by_cases hj : j = 0
   · subst hj
+    have hK : a * b ^ e = 432 := by obtain ⟨rfl, rfl, rfl⟩ := hab; rfl
     have h0 : regsAt n a b e 0 = BP7.r0 n a b e := by simp [regsAt]
     rw [h0, show pathAt 0 = [] from rfl]
-    rw [show pathAt 0 = [] from rfl, show Freq 0 = FI from rfl] at hF
+    rw [show pathAt 0 = [] from rfl, show Freq 0 = F0 from rfl] at hF
     obtain ⟨N1, hN1, hc⟩ := IPT.compile_correctC (S := SR) BP7.ok_INIT (by decide +kernel) mainT
       [false] (BP7.r0 n a b e) [true] rfl (by decide) (by simp [BP7.r0, SR, BP6.SR, BP2.SR])
     rw [BP7.sem_INIT, show IPT.norm [false] = [] by decide] at hc
     have hcnt := cnt_init n a b e
-    obtain ⟨k1, g1, r1, h1⟩ := sim_reachC (P := P) den lay_nodup initOK hc ⟨_, rfl⟩
-      (g := G) (by simpa using hF)
+    obtain ⟨c', hpre, hp'⟩ := pre_chk' n a b e hab
+    obtain ⟨M', hM', hc'⟩ := IPT.CR_chk 13 F0 _ _ _ hpre hc rfl
+    obtain ⟨k0, g0', r0', h0', hv0⟩ := sim_chk (P := P) den lay_nodup
+      (fun F q l h => leafB_sound h) 13 F0 _ _ _ hpre ⟨_, rfl⟩ G (by simpa using hF)
+    have hFI : FI = 20 := rfl
+    have hF0 : F0 = 9 := rfl
+    have hl : c'.p.length = 9 := by rw [hp']; rfl
+    obtain ⟨k1, g1, r1, h1⟩ := sim_reachC (P := P) den lay_nodup initOK hc' hv0 (g := g0')
+      (by omega)
     have hr := abs_round M 0
     rw [show BP2.pv M 0 = 0 from rfl] at hr
     obtain ⟨k2, g2, r2, h2⟩ := sim_reach (P := P) den lay_nodup treeOK hr ⟨_, rfl⟩ (g := g1)
-      (by simp only [IPT.norm, List.reverse_cons, List.reverse_nil, List.nil_append,
-        List.length_cons, List.length_nil] at h1 ⊢; simp [Fmin] at h1 ⊢; omega)
+      (by simp only [List.length_cons, List.length_nil] at h1 ⊢
+          have hFm : Fmin = 71 := rfl
+          omega)
     have hFm : Fmin = 71 := rfl
-    have hFI : FI = 17 := rfl
-    exact ⟨_, g2, r1.trans r2, by simp only [List.length_cons, List.length_nil] at h1 h2 hF ⊢; omega⟩
+    exact ⟨_, g2, (r0'.trans r1).trans r2, by
+      simp only [List.length_cons, List.length_nil] at h1 h2 ⊢
+      omega⟩
   · have h0 : regsAt n a b e j = BP2.canon M j (BP2.pv M j) := by simp [regsAt, hj, M]
     rw [h0, show pathAt j = [true] by simp [pathAt, hj]]
     rw [show pathAt j = [true] by simp [pathAt, hj], show Freq j = Fmin by simp [Freq, hj]] at hF
@@ -359,7 +393,7 @@ theorem abs_sim (n a b e j : ℕ) (hK : 36 ≤ a * b ^ e) {G : ℕ}
       (g := G) hF
     exact ⟨_, _, r2, by simp only at h2 ⊢; omega⟩
 
-theorem tm_round (n a b e j : ℕ) (hK : 36 ≤ a * b ^ e) {T : ℤ → Bool} {h : ℤ}
+theorem tm_round (n a b e j : ℕ) (hab : a = 3 ∧ b = 12 ∧ e = 2) {T : ℤ → Bool} {h : ℤ}
     (hb : Bdry n a b e j T h) :
     ∃ k T' h', (mach P).Runs (.CONT 1) T h k (Gh.bit (n + a * b ^ e) j) T' h' ∧
       Bdry n a b e (j + 1) T' h' := by
@@ -371,7 +405,7 @@ theorem tm_round (n a b e j : ℕ) (hK : 36 ≤ a * b ^ e) {T : ℤ → Bool} {h
       fileH vs lay.length)))) = tpc (pathAt j) 0 (z + g) vs lay.length := by
     simp [tpc, rep_merge]
   rw [e1] at r1
-  obtain ⟨n2, g', r2, hF'⟩ := abs_sim n a b e j hK (G := z + g) (by omega)
+  obtain ⟨n2, g', r2, hF'⟩ := abs_sim n a b e j hab (G := z + g) (by omega)
   set qe := if Gh.bit (n + a * b ^ e) j then [true, true, false, true] else [true, true, true]
     with hqe
   have hdes : IPT.descend mainT qe = (.exit (Gh.bit (n + a * b ^ e) j), qe) := by
@@ -417,7 +451,7 @@ theorem tm_round (n a b e j : ℕ) (hK : 36 ≤ a * b ^ e) {T : ℤ → Bool} {h
 /-! ## The writer and the sequence of rounds -/
 
 /-- Initial gap (`FI ≤ 1 + g0`; INIT widens it). -/
-def g0 : ℕ := 16
+def g0 : ℕ := 8
 
 /-- What the writer writes: marker, a path bit `1` (so that `CONT 1` starts at the root),
 the gap, the register file with `N = n` and the constants `a, b, e`. -/
@@ -427,7 +461,7 @@ def Mw (n a b e : ℕ) : List Bool :=
 theorem sum_r0 (n a b e : ℕ) : (lay.map (BP7.r0 n a b e)).sum = n + a + b + e := by
   simp [lay, BP7.r0]; omega
 
-theorem Mw_length (n a b e : ℕ) : (Mw n a b e).length = n + a + b + e + 72 := by
+theorem Mw_length (n a b e : ℕ) : (Mw n a b e).length = n + a + b + e + 64 := by
   simp only [Mw, List.length_cons, List.length_append, List.length_singleton,
     List.length_replicate, BP3.encL_length, List.sum_cons, List.length_map]
   rw [sum_r0 n a b e]
@@ -441,19 +475,19 @@ theorem bdry0 (n a b e : ℕ) : Bdry n a b e 0 (tapeL (Mw n a b e)) 1 := by
   rw [this]; rfl
 
 /-- The sequence of round boundaries (chosen; the gaps are not explicit). -/
-noncomputable def seqB (n a b e : ℕ) (hK : 36 ≤ a * b ^ e) :
+noncomputable def seqB (n a b e : ℕ) (hab : a = 3 ∧ b = 12 ∧ e = 2) :
     ∀ j : ℕ, {x : (ℤ → Bool) × ℤ // Bdry n a b e j x.1 x.2}
   | 0 => ⟨(tapeL (Mw n a b e), 1), bdry0 n a b e⟩
   | j + 1 =>
-    let x := seqB n a b e hK j
-    let h := tm_round n a b e j hK x.2
+    let x := seqB n a b e hab j
+    let h := tm_round n a b e j hab x.2
     ⟨(h.choose_spec.choose, h.choose_spec.choose_spec.choose),
       h.choose_spec.choose_spec.choose_spec.2⟩
 
-theorem seqB_runs (n a b e : ℕ) (hK : 36 ≤ a * b ^ e) (j : ℕ) : ∃ k, (mach P).Runs (.CONT 1)
-    (seqB n a b e hK j).1.1 (seqB n a b e hK j).1.2 k (Gh.bit (n + a * b ^ e) j)
-    (seqB n a b e hK (j + 1)).1.1 (seqB n a b e hK (j + 1)).1.2 :=
-  ⟨_, (tm_round n a b e j hK (seqB n a b e hK j).2).choose_spec.choose_spec.choose_spec.1⟩
+theorem seqB_runs (n a b e : ℕ) (hab : a = 3 ∧ b = 12 ∧ e = 2) (j : ℕ) : ∃ k, (mach P).Runs (.CONT 1)
+    (seqB n a b e hab j).1.1 (seqB n a b e hab j).1.2 k (Gh.bit (n + a * b ^ e) j)
+    (seqB n a b e hab (j + 1)).1.1 (seqB n a b e hab (j + 1)).1.2 :=
+  ⟨_, (tm_round n a b e j hab (seqB n a b e hab j).2).choose_spec.choose_spec.choose_spec.1⟩
 
 /-! ## The final theorem -/
 
@@ -464,9 +498,34 @@ theorem card_body : Fintype.card {q // q ∈ S} = 366 := by
   rw [Fintype.card_coe]; exact card_S
 
 /-- The constant for `K = a * b ^ e`. -/
-def cIP (a b e : ℕ) : ℕ := (a + b + e + 72) + (366 + 2)
+def cIP (a b e : ℕ) : ℕ := (a + b + e + 42) + (366 + 2)
 
-theorem G_lt_BBB (a b e : ℕ) (hK : cIP a b e ≤ a * b ^ e) (hK36 : 36 ≤ a * b ^ e) :
+/-- The writer's straight part: the INIT blocks `b, n, 0, e`, `a`, a spacing and the counter. -/
+def Cw (n a b e : ℕ) : List Bool := IPW.Lr [b, n, 0, e] a 11 0
+
+theorem Cw_length (n a b e : ℕ) : (Cw n a b e).length = n + a + b + e + 22 := by
+  simp [Cw, IPW.Lr, BP3.encL_length]; ring
+
+theorem r0_lay (n a b e : ℕ) :
+    0 :: lay.map (BP7.r0 n a b e) = List.replicate 22 0 ++ [b, n, 0, e, a] := by
+  simp [lay, BP7.r0, Function.update]
+
+/-- The looping writer leaves exactly the tape `Mw` (plus blanks). -/
+theorem writer_tape (n a b e : ℕ) :
+    tapeL (true :: true :: (List.replicate 8 false ++ IPW.Lr [b, n, 0, e] a 11 11)) =
+      tapeL (Mw n a b e) := by
+  have h := IPW.tapeL_app_zeros (Mw n a b e) 12
+  rw [← h]; congr 1
+  simp only [Mw, g0, r0_lay, IPW.Lr, encL_append, List.cons_append, List.singleton_append,
+    List.append_assoc]
+  simp [blk, List.replicate_succ]
+
+/-- The writer, restricted to its `n + a + b + e + 42` states. -/
+def Wtr (n a b e : ℕ) : Frag {q // q ∈ IPW.SW (Cw n a b e).length} Unit :=
+  restrict (IPW.wrt (Cw n a b e)) _ (IPW.closed_SW _) (.Wr 0)
+    (IPW.wr0_SW _ (by rw [Cw_length]; omega))
+
+theorem G_lt_BBB (a b e : ℕ) (hK : cIP a b e ≤ a * b ^ e) (hab : a = 3 ∧ b = 12 ∧ e = 2) :
     ∀ M ≥ a * b ^ e, G M < BBB M := by
   classical
   intro M hM
@@ -474,37 +533,38 @@ theorem G_lt_BBB (a b e : ℕ) (hK : cIP a b e ≤ a * b ^ e) (hK36 : 36 ≤ a *
   have hN : n + a * b ^ e = M := by omega
   have hpos : 0 < M := by simp [cIP] at hK; omega
   obtain ⟨hfin, j1, hb1, hle⟩ := Gh.beeps (N := M) hpos
-  have hM0 : 0 < (Mw n a b e).length := by simp [Mw]
-  set d : ℤ := -(((Mw n a b e).length : ℤ) - 1)
+  obtain ⟨kw, hw⟩ := IPW.writer_runs [b, n, 0, e] a 11 (by norm_num)
+  set d : ℤ := -(((IPW.Lr [b, n, 0, e] a 11 0).length + 10 + 4 * 11 : ℕ) - 1 : ℤ)
+  rw [writer_tape] at hw
   let T : ℕ → (ℤ → Bool) × ℤ := fun j =>
-    (shiftT d (seqB n a b e hK36 j).1.1, (seqB n a b e hK36 j).1.2 + d)
-  choose k hk using seqB_runs n a b e hK36
-  have key := lt_BBB_of_body (writeR (Mw n a b e) hM0) Body T k (Gh.bit M) (Mw n a b e).length
+    (shiftT d (seqB n a b e hab j).1.1, (seqB n a b e hab j).1.2 + d)
+  choose k hk using seqB_runs n a b e hab
+  have key := lt_BBB_of_body (Wtr n a b e) Body T k (Gh.bit M) kw
     (by
-      have := writeR_runs (Mw n a b e) hM0
-      have e0 : (T 0).2 = -(((Mw n a b e).length : ℤ) - 1) + 1 := by
-        show (1 : ℤ) + d = _; simp only [d]; ring
+      have := Runs.restrict (IPW.closed_SW (Cw n a b e)) (IPW.wr0_SW _ (by rw [Cw_length]; omega))
+        (IPW.wr0_SW _ (by rw [Cw_length]; omega)) hw
+      have e0 : (T 0).2 = 1 + d := by show (1 : ℤ) + d = _; rfl
       rw [e0]; exact this)
     (fun j => by
       have := IPTM.Runs.shift (hk j) d
       rw [hN] at this
       exact Runs.restrict closed_S cont1_S cont1_S this)
     hfin hb1 (N := M) (by
-      rw [Fintype.card_fin, card_body, Mw_length]
+      rw [Fintype.card_coe, IPW.card_SW, card_body, Cw_length]
       simp only [cIP] at hK; omega)
   omega
 
-/-- The overhead for `K = 13 * 6 ^ 2 = 468`. -/
-theorem cIP_value : cIP 13 6 2 = 461 := by decide
+/-- The overhead for `K = 3 * 12 ^ 2 = 432`. -/
+theorem cIP_value : cIP 3 12 2 = 427 := by decide
 
 end IPS
 
-/-- **`BBB N > BB^[BB N] N` for every `N ≥ 468`** (our convention). -/
-theorem BBB_gt_iterBB_468 : ∀ N ≥ 468, BB^[BB N] N < BBB N := fun N hN =>
-  IPS.G_lt_BBB 13 6 2 (by rw [IPS.cIP_value]; norm_num) (by norm_num) N (by norm_num; omega)
+/-- **`BBB N > BB^[BB N] N` for every `N ≥ 432`** (our convention). -/
+theorem BBB_gt_iterBB_432 : ∀ N ≥ 432, BB^[BB N] N < BBB N := fun N hN =>
+  IPS.G_lt_BBB 3 12 2 (by rw [IPS.cIP_value]; norm_num) ⟨rfl, rfl, rfl⟩ N (by norm_num; omega)
 
 /-- The same in the literature convention (one-based last-beep score). -/
-theorem BBBlit_gt_iterBB_468 : ∀ N ≥ 468, BB^[BB N] N < BBBlit N := fun N hN =>
-  lt_of_lt_of_le (BBB_gt_iterBB_468 N hN) (BBB_le_BBBlit N)
+theorem BBBlit_gt_iterBB_432 : ∀ N ≥ 432, BB^[BB N] N < BBBlit N := fun N hN =>
+  lt_of_lt_of_le (BBB_gt_iterBB_432 N hN) (BBB_le_BBBlit N)
 
 end BBB

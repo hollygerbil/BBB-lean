@@ -20,3 +20,15 @@ name = "BBB"
 [[lean_exe]]
 name = "ipsim"
 root = "tools.IPSim"
+
+[[lean_exe]]
+name = "boot"
+root = "tools.Boot"
+
+[[lean_exe]]
+name = "gapscan"
+root = "tools.GapScan"
+
+[[lean_exe]]
+name = "nodes"
+root = "tools.Nodes"

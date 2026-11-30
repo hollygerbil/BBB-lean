@@ -323,3 +323,11 @@ would give an explicit N for statements like "BBB(n) > BB(BB(n)) for all n ≥ N
   461. `BBB_gt_iterBB_468`, Spec/Coq ∀ N ≥ 468.
   NEXT levers: program-level (registers 4 states each, DAG nodes 1 each), writer blocks
   (bootstrap), K granularity (461 vs 468), the 2 topM beep states (own top-level → 1).
+- **N0 = 432 PROVED (2026-11-30)**: BBB/IPWrite.lean = looping writer (straight part: INIT blocks
+  b,n,0,e,a + spacing + unary counter 1^11; 12-state loop writes 2 empty blocks per counter cell,
+  counter consumed to zeros; 8 finish states: gap 8, path bit, marker), writer n+a+b+e+42.
+  BBB/IPGap.lean = `chk` (structural d2/stepD copies), `CR_chk`, `sim_chk`: first 13 INIT steps
+  checked with F growing +2 per nonzero dnz (F0 = 9), then static FI = 20. IPSmall: layout tail
+  [..., 25, 9, 0, 23, 17, 10], g0 = 8, a,b,e fixed to 3,12,2, cIP = a+b+e+42+368 = 427 ≤ K = 432.
+  IPTM reach lemmas generalised to any exit type E. Tools: tools/Boot.lean, GapScan.lean, Nodes.lean.
+  Checks (leanchecker, nanoda) NOT yet rerun at 432.

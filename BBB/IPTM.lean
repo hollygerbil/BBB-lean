@@ -147,7 +147,7 @@ variable {P : Prog}
 
 /-! ## Runs over constant cells -/
 
-theorem reach_runR {A : Frag Q Bool} {q : Q} {b : Bool} (hq : A.δ q b = (b, true, .inl q)) :
+theorem reach_runR {E : Type} {A : Frag Q E} {q : Q} {b : Bool} (hq : A.δ q b = (b, true, .inl q)) :
     ∀ (m : ℕ) (t : ℤ → Bool) (x : ℤ), (∀ i < m, t (x + i) = b) → Reach A q t x m q t (x + m)
   | 0, t, x, _ => by simpa using Reach.refl A q t x
   | m + 1, t, x, h => by
@@ -160,7 +160,7 @@ theorem reach_runR {A : Frag Q Bool} {q : Q} {b : Bool} (hq : A.δ q b = (b, tru
     rwa [show 1 + m = m + 1 by omega, show x + 1 + (m : ℤ) = x + ((m + 1 : ℕ) : ℤ) by
       push_cast; ring] at this
 
-theorem reach_runL {A : Frag Q Bool} {q : Q} {b : Bool} (hq : A.δ q b = (b, false, .inl q)) :
+theorem reach_runL {E : Type} {A : Frag Q E} {q : Q} {b : Bool} (hq : A.δ q b = (b, false, .inl q)) :
     ∀ (m : ℕ) (t : ℤ → Bool) (x : ℤ), (∀ i < m, t (x - i) = b) → Reach A q t x m q t (x - m)
   | 0, t, x, _ => by simpa using Reach.refl A q t x
   | m + 1, t, x, h => by
@@ -179,15 +179,15 @@ theorem tapeL_get (L : List Bool) (i : ℕ) (hi : i < L.length) :
   simp [tapeL, List.getD_eq_getElem?_getD, hi]
 
 /-- Rewrite the end position of a `Reach`. -/
-theorem Reach.cast_end {A : Frag Q Bool} {q q' : Q} {t t' : ℤ → Bool} {x y y' : ℤ} {k : ℕ}
+theorem Reach.cast_end {E : Type} {A : Frag Q E} {q q' : Q} {t t' : ℤ → Bool} {x y y' : ℤ} {k : ℕ}
     (r : Reach A q t x k q' t' y) (e : y = y') : Reach A q t x k q' t' y' := e ▸ r
 
 /-- Rewrite the start tape of a `Reach`. -/
-theorem Reach.cast_start {A : Frag Q Bool} {q q' : Q} {t t0 t' : ℤ → Bool} {x y : ℤ} {k : ℕ}
+theorem Reach.cast_start {E : Type} {A : Frag Q E} {q q' : Q} {t t0 t' : ℤ → Bool} {x y : ℤ} {k : ℕ}
     (r : Reach A q t x k q' t' y) (e : t = t0) : Reach A q t0 x k q' t' y := e ▸ r
 
 /-- Rewrite the end tape and position of a `Reach`. -/
-theorem Reach.cast {A : Frag Q Bool} {q q' : Q} {t t' t'' : ℤ → Bool} {x y y' : ℤ} {k : ℕ}
+theorem Reach.cast {E : Type} {A : Frag Q E} {q q' : Q} {t t' t'' : ℤ → Bool} {x y y' : ℤ} {k : ℕ}
     (r : Reach A q t x k q' t' y) (et : t' = t'') (e : y = y') : Reach A q t x k q' t'' y' :=
   et ▸ e ▸ r
 
@@ -195,7 +195,7 @@ theorem upd_same {t : ℤ → Bool} {x : ℤ} {b : Bool} (h : t x = b) : Functio
   rw [← h]; exact Function.update_eq_self _ _
 
 /-- One step at a known cell, as `Reach`. -/
-theorem step_at {A : Frag Q Bool} {q q' : Q} {t : ℤ → Bool} {x : ℤ} {s w d : Bool}
+theorem step_at {E : Type} {A : Frag Q E} {q q' : Q} {t : ℤ → Bool} {x : ℤ} {s w d : Bool}
     (hs : t x = s) (hδ : A.δ q s = (w, d, .inl q')) :
     Reach A q t x 1 q' (Function.update t x w) (moveHead d x) :=
   Reach.step1 (by rw [hs]; exact hδ)
@@ -205,7 +205,7 @@ theorem step_at {A : Frag Q Bool} {q q' : Q} {t : ℤ → Bool} {x : ℤ} {s w d
 /-- A pair of states that scans blocks to the right and stops at the first `00`:
 `f` skips ones, `f0` has just seen one zero. From `f` inside a block (with `a` ones left)
 followed by blocks `B` and then a zero, reach `f0` reading that zero. -/
-theorem reach_scan {A : Frag Q Bool} {f f0 : Q}
+theorem reach_scan {E : Type} {A : Frag Q E} {f f0 : Q}
     (h1 : A.δ f true = (true, true, .inl f)) (h0 : A.δ f false = (false, true, .inl f0))
     (h01 : A.δ f0 true = (true, true, .inl f)) :
     ∀ (B : List ℕ) (a : ℕ) (X R : List Bool), ∃ k,
@@ -245,7 +245,7 @@ theorem reach_scan {A : Frag Q Bool} {f f0 : Q}
 
 /-- `pd`/`pc`: shift the blocks `B` one cell to the right, moving the zero after them to
 their front. -/
-theorem reach_pass {A : Frag Q Bool} {pd pc : Q}
+theorem reach_pass {E : Type} {A : Frag Q E} {pd pc : Q}
     (hd1 : A.δ pd true = (false, true, .inl pc)) (hc1 : A.δ pc true = (true, true, .inl pc))
     (hc0 : A.δ pc false = (true, true, .inl pd)) :
     ∀ (B : List ℕ) (X R : List Bool), ∃ k,
@@ -448,7 +448,7 @@ theorem reach_inc (I : List Bool) (g w : ℕ) (A : List ℕ) (v : ℕ) (R : List
 
 /-- `a`/`az` walk left through blocks (`az` = just passed one zero). From the last cell of
 `encL B ++ 1^c`, reach `a` on the cell just before the blocks. -/
-theorem reach_walkL {A : Frag Q Bool} {a az : Q}
+theorem reach_walkL {E : Type} {A : Frag Q E} {a az : Q}
     (ha1 : A.δ a true = (true, false, .inl a)) (ha0 : A.δ a false = (false, false, .inl az))
     (hz1 : A.δ az true = (true, false, .inl a)) (Z R : List Bool) (c : ℕ) :
     ∀ B : List ℕ, ∃ k, Reach A a (tapeL (Z ++ (encL B ++ (List.replicate c true ++ R))))
@@ -505,7 +505,7 @@ theorem reach_walkL {A : Frag Q Bool} {a az : Q}
 
 /-- Walk left from the last cell of `encL B ++ 1^c` to the end mark (at least two zeros of
 gap), erase it and enter `X` on the cell before it. -/
-theorem reach_ret {A : Frag Q Bool} {a az ag X : Q}
+theorem reach_ret {E : Type} {A : Frag Q E} {a az ag X : Q}
     (ha1 : A.δ a true = (true, false, .inl a)) (ha0 : A.δ a false = (false, false, .inl az))
     (hz1 : A.δ az true = (true, false, .inl a)) (hz0 : A.δ az false = (false, false, .inl ag))
     (hg0 : A.δ ag false = (false, false, .inl ag)) (hg1 : A.δ ag true = (false, false, .inl X))
@@ -576,7 +576,7 @@ theorem reach_ret2 (I : List Bool) (g : ℕ) (hg : 2 ≤ g) (B : List ℕ) (c : 
 /-! ## `DNZ` -/
 
 /-- A full pass whose first step is taken by another state `s0` (same action as `pd`). -/
-theorem reach_pass' {A : Frag Q Bool} {s0 pd pc : Q}
+theorem reach_pass' {E : Type} {A : Frag Q E} {s0 pd pc : Q}
     (hs : A.δ s0 true = (false, true, .inl pc))
     (hd1 : A.δ pd true = (false, true, .inl pc)) (hc1 : A.δ pc true = (true, true, .inl pc))
     (hc0 : A.δ pc false = (true, true, .inl pd)) (w : ℕ) (B : List ℕ) (X R : List Bool) :
@@ -1116,7 +1116,7 @@ theorem reach_chain (op : Bool) (T : ℤ → Bool) (y : ℤ) :
 
 /-- A run whose first step is taken by another state with the same action on the current
 cell. -/
-theorem Reach.swap_first {A : Frag Q Bool} {q q0 q' : Q} {T T' : ℤ → Bool} {x x' : ℤ} {n : ℕ}
+theorem Reach.swap_first {E : Type} {A : Frag Q E} {q q0 q' : Q} {T T' : ℤ → Bool} {x x' : ℤ} {n : ℕ}
     (h : A.δ q (T x) = A.δ q0 (T x)) (r : Reach A q0 T x (n + 1) q' T' x') :
     Reach A q T x (n + 1) q' T' x' := by
   have hs : A.step ⟨.inl q, T, x⟩ = A.step ⟨.inl q0, T, x⟩ := by
@@ -1128,7 +1128,7 @@ theorem Reach.swap_first {A : Frag Q Bool} {q q0 q' : Q} {T T' : ℤ → Bool} {
     · rw [Function.iterate_succ_apply, hs, ← Function.iterate_succ_apply]; exact r.2 _ hj
 
 /-- A `Reach` between different states takes at least one step. -/
-theorem Reach.pos {A : Frag Q Bool} {q q' : Q} {T T' : ℤ → Bool} {x x' : ℤ} {n : ℕ}
+theorem Reach.pos {E : Type} {A : Frag Q E} {q q' : Q} {T T' : ℤ → Bool} {x x' : ℤ} {n : ℕ}
     (r : Reach A q T x n q' T' x') (hne : q ≠ q') : ∃ m, n = m + 1 := by
   rcases n with _ | m
   · have := r.1; simp at this; exact absurd this.1 hne
@@ -1950,7 +1950,7 @@ theorem iterate_shift {E : Type} (A : Frag Q E) (d : ℤ) :
   | k + 1, c => by
     rw [Function.iterate_succ_apply, Function.iterate_succ_apply, step_shift, iterate_shift A d k]
 
-theorem Reach.shift {A : Frag Q Bool} {q q' : Q} {t t' : ℤ → Bool} {x x' : ℤ} {n : ℕ}
+theorem Reach.shift {E : Type} {A : Frag Q E} {q q' : Q} {t t' : ℤ → Bool} {x x' : ℤ} {n : ℕ}
     (r : Reach A q t x n q' t' x') (d : ℤ) :
     Reach A q (shiftT d t) (x + d) n q' (shiftT d t') (x' + d) := by
   refine ⟨?_, fun j hj => ?_⟩
@@ -1961,7 +1961,7 @@ theorem Reach.shift {A : Frag Q Bool} {q q' : Q} {t t' : ℤ → Bool} {x x' : �
     simp only [shiftC] at this
     rw [this]; exact r.2 j hj
 
-theorem Runs.shift {A : Frag Q Bool} {q : Q} {t t' : ℤ → Bool} {x x' : ℤ} {n : ℕ} {e : Bool}
+theorem Runs.shift {E : Type} {A : Frag Q E} {q : Q} {t t' : ℤ → Bool} {x x' : ℤ} {n : ℕ} {e : E}
     (r : A.Runs q t x n e t' x') (d : ℤ) :
     A.Runs q (shiftT d t) (x + d) n e (shiftT d t') (x' + d) := by
   refine ⟨?_, fun j hj => ?_⟩
