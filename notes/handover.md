@@ -17,9 +17,9 @@
 
 - [ ] `lake build` passes; `grep -rn sorry BBB/` is empty; `#print axioms BBB.Coq.main` shows
       only `propext`, `Classical.choice`, `Quot.sound`.
-- [ ] Rerun the independent checks for N0 = 468 (commands in `CHECKS.md`: `leanchecker`,
-      `leanexport` + `nanoda_bin`; on Windows give `export_file_path` relative to the directory
-      where `nanoda_bin` runs). Update `CHECKS.md` (it still shows the 539 run) and commit.
+- [x] Independent checks for N0 = 468 done (leanchecker exit 0; nanoda: 11006 declarations,
+      no errors), recorded in `CHECKS.md`. Commands there; on Windows give `export_file_path`
+      relative to the directory where `nanoda_bin` runs.
 
 ### 2. Lowering N0 further
 
