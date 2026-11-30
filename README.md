@@ -1,5 +1,7 @@
 # BBB(N) > BB^[BB(N)](N) for every N ≥ 400 — a Lean 4 formalization
 
+By **Alon Yuval** (formalization written with Claude, Anthropic).
+
 This repository proves, in Lean 4 with Mathlib, that the **Beeping Busy Beaver** function
 dominates Busy Beaver iterated Busy-Beaver-many times, with an **explicit threshold**:
 
@@ -31,6 +33,9 @@ the last configuration in that state + 1 (BBB(2) = 6, BBB(3) = 55). The beep-*tr
 variant (BBB(2) = 8) is a different function and is not covered.
 
 ### Building and checking
+
+Tested with Lean `v4.36.0` (see `lean-toolchain`) and Mathlib commit
+`fc4f59e577feb1a4956671bc04ac18aaaf8cd842` (pinned in `lake-manifest.json`).
 
 ```
 lake exe cache get      # Mathlib binaries
@@ -190,3 +195,7 @@ Rust). See `CHECKS.md` for the commands and results.
 `proof.md` (the mathematical argument, general version), `AUDIT.md` (definition audit, in
 Hebrew), `VIDEO_BRIEF.md` (material for an explainer video, in Hebrew), `CLAUDE.md`
 (working notes).
+
+## License
+
+MIT, see `LICENSE`.
