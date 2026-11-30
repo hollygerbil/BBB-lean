@@ -2,14 +2,14 @@
 
 ## State
 
-* Proved: BBB(N) > BB^[BB N](N) for every N ≥ 432 (`BBB/IPSmall.lean`, `BBB_gt_iterBB_432`,
-  `BBBlit_gt_iterBB_432`; trusted statement `BBB.Coq.main : MainStatement` in
+* Proved: BBB(N) > BB^[BB N](N) for every N ≥ 425 (`BBB/IPSmall.lean`, `BBB_gt_iterBB_425`,
+  `BBBlit_gt_iterBB_425`; trusted statement `BBB.Coq.main : MainStatement` in
   `BBB/Spec.lean` / `BBB/Coq.lean`). Last result commit: `654fede`.
 * Standard axioms only, no `sorry`, no `native_decide`.
 * Rule: do not change the definitions in `BBB/Spec.lean`. Only the threshold number in
   `MainStatement` may be updated when a new threshold is proved.
 * Overhead 461 = writer (a + b + e + 72) + 366 machine states + 2 beep states of `topM`;
-  K = 13 * 6^2 = 468. UPDATE: now 427 = writer (a+b+e+42, looping, `IPWrite`) + 366 + 2, K = 3*12^2 = 432.
+  K = 13 * 6^2 = 468. UPDATE: now 427 = writer (a+b+e+42, looping, `IPWrite`) + 366 + 2, K = 3*12^2 = 432. UPDATE 2: round program BProg8 (355 machine states), K = 17*5^2 = 425, overhead 423.
 
 ## Tasks
 

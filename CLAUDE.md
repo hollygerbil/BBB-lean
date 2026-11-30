@@ -331,3 +331,9 @@ would give an explicit N for statements like "BBB(n) > BB(BB(n)) for all n ≥ N
   [..., 25, 9, 0, 23, 17, 10], g0 = 8, a,b,e fixed to 3,12,2, cIP = a+b+e+42+368 = 427 ≤ K = 432.
   IPTM reach lemmas generalised to any exit type E. Tools: tools/Boot.lean, GapScan.lean, Nodes.lean.
   Checks rerun at 432: leanchecker exit 0, nanoda 11228 decls OK (CHECKS.md).
+- **N0 = 425 PROVED (2026-11-30)**: BBB/BProg8.lean = BProg5 with smaller STEP (MOVE = ifz idx SK SWAP;
+  LEFT; ifzD idx SK SWAP, divmodN with nop, LEFT without clr L, PRE = 2q+a-1), DAG 276 → 265,
+  machine 355 states. IPSmall: K = 17·5², checked prefix 14 steps (p13 = [f,f,t,f,f,t]),
+  cIP = a+b+e+42+357 = 423. Checks: leanchecker OK, nanoda 11239 decls OK.
+  Next K below 425 is 405 = 5·3^4 (needs base ≤ 393, i.e. 6 more states). tools/Nodes.lean
+  measures STEP variants via roundWith.
