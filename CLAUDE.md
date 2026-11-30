@@ -330,4 +330,4 @@ would give an explicit N for statements like "BBB(n) > BB(BB(n)) for all n ≥ N
   checked with F growing +2 per nonzero dnz (F0 = 9), then static FI = 20. IPSmall: layout tail
   [..., 25, 9, 0, 23, 17, 10], g0 = 8, a,b,e fixed to 3,12,2, cIP = a+b+e+42+368 = 427 ≤ K = 432.
   IPTM reach lemmas generalised to any exit type E. Tools: tools/Boot.lean, GapScan.lean, Nodes.lean.
-  Checks (leanchecker, nanoda) NOT yet rerun at 432.
+  Checks rerun at 432: leanchecker exit 0, nanoda 11228 decls OK (CHECKS.md).
