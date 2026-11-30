@@ -341,3 +341,10 @@ would give an explicit N for statements like "BBB(n) > BB(BB(n)) for all n ≥ N
   in DEC, no clr a in LEFT), DAG 265 → 256, machine 346 states. IPSmall: K = 5·3⁴ (same 14-step
   prefix, path p13, count 6), cIP = a+b+e+42+348 = 402. Checks: leanchecker OK, nanoda 11241 OK.
   Next K below 405: 400 = 4·10² (base ≤ 384; base now 390), 392 = 8·7² (base ≤ 375).
+- **N0 = 400 PROVED (2026-11-30)**: BBB/BProg10.lean = BProg9 with notation rtmp := 21 (= dq; zero at
+  every use of tmp) and FT flag via `mv tc prev; ifzD tc SK (inc f)`. INIT now `IPS.INIT` (POW of
+  BP10). Layout: phantom 23 at the front (never used; keeps 22 leading zero blocks for the writer),
+  21 takes 23's tail slot: tail [25, 9, 0, 21, 17, 10]; chain states 2·25 (Sx range 25).
+  DAG 252, machine 340 states, prefix 15 steps (path [f,f,t,f,t,t], count 6), K = 4·10²,
+  cIP = 16+42+342 = 400. Checks: leanchecker OK, nanoda 11198 decls OK.
+  Next: 392 = 8·7² needs base ≤ 375 (base now 384): 9 more states.

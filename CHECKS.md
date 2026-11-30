@@ -1,7 +1,7 @@
 # Independent checks
 
 All run with the toolchain `leanprover/lean4:v4.36.0` (the checkers ship with it).
-Date: 2026-11-30, at N₀ = 405 (BProg9). (Earlier runs: 2026-11-29 at N₀ = 4608, 2026-11-30 at N₀ = 539, 468, 432 and 425.)
+Date: 2026-11-30, at N₀ = 400 (BProg10). (Earlier runs: 2026-11-29 at N₀ = 4608, 2026-11-30 at N₀ = 539, 468, 432, 425 and 405.)
 
 ## 1. Lean build
 
@@ -52,13 +52,13 @@ Only the three standard axioms are permitted; any declaration using another axio
 Result:
 ```
 def BBB.Coq.MainStatement : Prop :=
-  forall (N : Nat) (hN : LE.le (OfNat.ofNat 405) N) (bb : Nat → Nat),
+  forall (N : Nat) (hN : LE.le (OfNat.ofNat 400) N) (bb : Nat → Nat),
   (forall (k : Nat) (hk : LT.lt (OfNat.ofNat 0) k), BBB.Coq.BB_is _ (bb k)) → (forall (B : Nat),
   BBB.Coq.BBB_is _ B → LT.lt (Nat.iterate bb (bb N) N) B)
 
 theorem BBB.Coq.main : BBB.Coq.MainStatement := _
 
-Checked 11241 declarations with no errors
+Checked 11198 declarations with no errors
 ```
 
 ## What these checks do not cover

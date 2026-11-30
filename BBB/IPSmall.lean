@@ -2,7 +2,7 @@ import BBB.IPTM
 import BBB.IPTC
 import BBB.IPGap
 import BBB.IPWrite
-import BBB.BProg9
+import BBB.BProg10
 import BBB.Small6
 
 /-!
@@ -21,20 +21,34 @@ open IPT IPTM BL
 /-- Register layout: the registers of INIT last (small chain index), which keeps INIT's gap
 requirement `depth + chain index + 3` small; INIT then widens the gap for the rest. -/
 def lay : List ℕ :=
-  [24, 3, 2, 1, 6, 7, 4, 16, 5, 8, 11, 19, 12, 18, 20, 13, 15, 22, 21, 14, 25, 9, 0, 23, 17, 10]
+  [23, 24, 3, 2, 1, 6, 7, 4, 16, 5, 8, 11, 19, 12, 18, 20, 13, 15, 22, 14, 25, 9, 0, 21, 17, 10]
 
 theorem lay_nodup : lay.Nodup := by decide
 abbrev SR : ℕ := BP6.SR
 
-def initT : IPT.T := IPT.compile SR BP7.INIT
-def roundT : IPT.T := IPT.compile SR BP9.ROUND
+/-- `N := N + Mc * B ^ tc`, then clear `B` (as `INIT`, with `BP10.POW`). -/
+def INIT : St := .seq BP10.POW (.seq (.mv 0 10) (.clr 9))
 
-theorem ok_ROUND9 : BP9.ROUND.Ok SR := St.Ok_of_okB (by decide)
+theorem sem_INIT (n a b e : ℕ) : St.sem INIT (BP7.r0 n a b e) = BP2.canon (n + a * b ^ e) 0 0 := by
+  simp only [INIT, St.sem_seq, St.sem_mv, St.sem_clr, BP7.r0]
+  have h := BP10.sem_POW (Function.update (Function.update (fun _ => 0) 0 n) 9 b) (by simp) e a
+  rw [show Function.update (Function.update (Function.update (Function.update (fun _ => 0) 0 n)
+    10 a) 9 b) 17 e = Function.update (Function.update (Function.update (Function.update
+      (fun _ => 0) 0 n) 9 b) 17 e) 10 a by regs, h]
+  simp only [BP2.canon]
+  regs
 
-theorem sem_ROUND9 (N t p : ℕ) :
-    St.sem BP9.ROUND (BP2.canon N t p) =
+theorem ok_INIT : INIT.Ok SR := St.Ok_of_okB (by decide)
+
+def initT : IPT.T := IPT.compile SR INIT
+def roundT : IPT.T := IPT.compile SR BP10.ROUND
+
+theorem ok_ROUND10 : BP10.ROUND.Ok SR := St.Ok_of_okB (by decide)
+
+theorem sem_ROUND10 (N t p : ℕ) :
+    St.sem BP10.ROUND (BP2.canon N t p) =
       Function.update (BP2.canon N (t + 1) (Gh.V t N)) 3 (if Gh.V t N = p then 0 else 1) :=
-  BP9.sem_ROUND N t p
+  BP10.sem_ROUND N t p
 
 /-- Round end: `dnz f`; nonzero ⇒ exit with a beep, zero ⇒ exit quietly. -/
 def endT : IPT.T := .cons (.cons (.leaf (.dnz 3)) (.leaf (.exit true))) (.leaf (.exit false))
@@ -179,8 +193,8 @@ theorem leaves_init : checkLeaves (leafB FI) initT [false] = true := by decide +
 /-! ## The finite state set -/
 
 def Sx : List Q :=
-  (List.range tbl.length).map .node ++ (List.range 26).map (fun k => .D false (k + 1)) ++
-  (List.range 26).map (fun k => .D true (k + 1)) ++
+  (List.range tbl.length).map .node ++ (List.range 25).map (fun k => .D false (k + 1)) ++
+  (List.range 25).map (fun k => .D true (k + 1)) ++
   [.SELm, .SELg, .SELf, .SELf0, .SELa, .SELb, .SELc, .INCm, .INCg, .INCf, .INCf0,
    .DNZm, .DNZg, .Pc1, .Pd1, .C1, .C2, .C3, .WL, .WLz, .SK, .Pc2, .Pd2,
    .R1, .R1z, .R1g, .R2, .R2z, .R2g, .BRK 0, .BRK 1, .CONT 1, .SEEK] ++
@@ -204,7 +218,7 @@ theorem closed_S : Closed (mach P) S := by
   rw [h] at this
   simpa [S] using this
 
-theorem card_S : S.card = 346 := by decide +kernel
+theorem card_S : S.card = 340 := by decide +kernel
 
 theorem cont1_S : Q.CONT 1 ∈ S := by decide +kernel
 
@@ -213,10 +227,10 @@ theorem cont1_S : Q.CONT 1 ∈ S := by decide +kernel
 open St in
 theorem abs_init (n a b e : ℕ) :
     IPT.Reach mainT ⟨[], BP7.r0 n a b e⟩ ⟨[true], BP2.canon (n + a * b ^ e) 0 0⟩ := by
-  rcases IPT.compile_correct' (S := SR) BP7.ok_INIT with ⟨h, -⟩ | ⟨-, h⟩
+  rcases IPT.compile_correct' (S := SR) ok_INIT with ⟨h, -⟩ | ⟨-, h⟩
   · exact absurd h (by decide +kernel)
   · have := h mainT [false] (BP7.r0 n a b e) [true] rfl (by decide) (by simp [BP7.r0, SR, BP6.SR, BP2.SR])
-    rwa [BP7.sem_INIT] at this
+    rwa [sem_INIT] at this
 
 theorem descend_end0 : IPT.descend mainT [true, true] = (.dnz 3, [true, true, false, false]) := by
   simp [mainT, endT, IPT.descend]
@@ -232,11 +246,11 @@ theorem abs_round (M j : ℕ) :
       ⟨if Gh.bit M j then [true, true, false, true] else [true, true, true],
         BP2.canon M (j + 1) (BP2.pv M (j + 1))⟩ := by
   set r := BP2.canon M j (BP2.pv M j)
-  have h1 : IPT.Reach mainT ⟨[true], r⟩ ⟨[true, true], St.sem BP9.ROUND r⟩ := by
-    rcases IPT.compile_correct' (S := SR) ok_ROUND9 with ⟨h, -⟩ | ⟨-, h⟩
+  have h1 : IPT.Reach mainT ⟨[true], r⟩ ⟨[true, true], St.sem BP10.ROUND r⟩ := by
+    rcases IPT.compile_correct' (S := SR) ok_ROUND10 with ⟨h, -⟩ | ⟨-, h⟩
     · exact absurd h (by decide +kernel)
     · exact h mainT [true, false] r [true, true] rfl (by decide) (by simp [r, BP2.canon, SR, BP6.SR, BP2.SR])
-  rw [sem_ROUND9] at h1
+  rw [sem_ROUND10] at h1
   set r1 := Function.update (BP2.canon M (j + 1) (Gh.V j M)) 3 (if Gh.V j M = BP2.pv M j then 0 else 1)
   have hbit := BP3.round_bit M j
   have hnext := BP3.round_next M j
@@ -276,44 +290,45 @@ theorem initOK : ∀ q l, IPT.sub mainT q = some (.leaf l) → [false] <+: q →
   have := checkLeaves_sound (leafB FI) initT [false] leaves_init q' l h'
   exact leafB_sound this
 
-/-- Path after the checked prefix of INIT (14 steps, 6 nonzero `dnz`). -/
-def p13 : List Bool := [false, false, true, false, false, true]
+/-- Path after the checked prefix of INIT (15 steps, 6 nonzero `dnz`). -/
+def p13 : List Bool := [false, false, true, false, true, true]
 
-theorem pre_map (n : ℕ) : (IPT.chk leafB mainT F0 14 ⟨[], BP7.r0 n 5 3 4⟩).map
+set_option maxHeartbeats 4000000 in
+theorem pre_map (n : ℕ) : (IPT.chk leafB mainT F0 15 ⟨[], BP7.r0 n 4 10 2⟩).map
     (fun x => (x.1.p, x.2)) = some (p13, 6) := by
   rfl
 
-theorem pre_chk (n : ℕ) : ∃ c', IPT.chk leafB mainT F0 14 ⟨[], BP7.r0 n 5 3 4⟩ = some (c', 6) ∧
+theorem pre_chk (n : ℕ) : ∃ c', IPT.chk leafB mainT F0 15 ⟨[], BP7.r0 n 4 10 2⟩ = some (c', 6) ∧
     c'.p = p13 := by
   have h := pre_map n
-  rcases hc : IPT.chk leafB mainT F0 14 ⟨[], BP7.r0 n 5 3 4⟩ with _ | ⟨c', N⟩
+  rcases hc : IPT.chk leafB mainT F0 15 ⟨[], BP7.r0 n 4 10 2⟩ with _ | ⟨c', N⟩
   · rw [hc] at h; simp at h
   · rw [hc] at h
     simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
     exact ⟨c', by rw [h.2], h.1⟩
 
-theorem pre_chk' (n a b e : ℕ) (hab : a = 5 ∧ b = 3 ∧ e = 4) :
-    ∃ c', IPT.chk leafB mainT F0 14 ⟨[], BP7.r0 n a b e⟩ = some (c', 6) ∧ c'.p = p13 := by
+theorem pre_chk' (n a b e : ℕ) (hab : a = 4 ∧ b = 10 ∧ e = 2) :
+    ∃ c', IPT.chk leafB mainT F0 15 ⟨[], BP7.r0 n a b e⟩ = some (c', 6) ∧ c'.p = p13 := by
   obtain ⟨rfl, rfl, rfl⟩ := hab; exact pre_chk n
 
 /-- INIT performs at least `a * b ^ e` nonzero `dnz` steps (in `N := N + Mc`). -/
 theorem cnt_init (n a b e : ℕ) :
-    a * b ^ e ≤ IPT.cntLB (IPT.desugar SR (IPT.rassoc BP7.INIT)) (BP7.r0 n a b e) := by
-  have hok := BP7.ok_INIT
-  have hpow : BP5.POW.Ok SR := hok.1
-  have hA : St.sem (IPT.desugar SR (IPT.rassoc BP5.POW)) (BP7.r0 n a b e) =
-      St.sem BP5.POW (BP7.r0 n a b e) := by
+    a * b ^ e ≤ IPT.cntLB (IPT.desugar SR (IPT.rassoc INIT)) (BP7.r0 n a b e) := by
+  have hok := ok_INIT
+  have hpow : BP10.POW.Ok SR := hok.1
+  have hA : St.sem (IPT.desugar SR (IPT.rassoc BP10.POW)) (BP7.r0 n a b e) =
+      St.sem BP10.POW (BP7.r0 n a b e) := by
     rw [IPT.sem_desugar SR _ (IPT.Ok_rassoc hpow) _ (by simp [BP7.r0, SR, BP6.SR, BP2.SR]),
       IPT.sem_rassoc]
-  have hP : St.sem BP5.POW (BP7.r0 n a b e) 10 = a * b ^ e := by
-    have h := BP5.sem_POW (Function.update (Function.update (fun _ => 0) 0 n) 9 b) (by simp) e a
+  have hP : St.sem BP10.POW (BP7.r0 n a b e) 10 = a * b ^ e := by
+    have h := BP10.sem_POW (Function.update (Function.update (fun _ => 0) 0 n) 9 b) (by simp) e a
     rw [show BP7.r0 n a b e = Function.update (Function.update (Function.update
       (Function.update (fun _ => 0) 0 n) 9 b) 17 e) 10 a by
       funext z; simp only [BP7.r0, Function.update_apply]; split_ifs <;> simp_all, h]
     simp
-  have e1 : IPT.desugar SR (IPT.rassoc BP7.INIT) = .seq (IPT.desugar SR (IPT.rassoc BP5.POW))
+  have e1 : IPT.desugar SR (IPT.rassoc INIT) = .seq (IPT.desugar SR (IPT.rassoc BP10.POW))
       (.seq (.rep 10 (.inc 0)) (.rep 9 .nop)) := by
-    simp [BP7.INIT, BP5.POW, IPT.rassoc, IPT.app, IPT.desugar]
+    simp [INIT, BP10.POW, IPT.rassoc, IPT.app, IPT.desugar]
   rw [e1]
   simp only [IPT.cntLB, hA, hP]
   omega
@@ -354,7 +369,7 @@ def Bdry (n a b e j : ℕ) (T : ℤ → Bool) (h : ℤ) : Prop :=
 
 /-- The abstract part of round `j` on the machine (for `j = 0` with INIT, whose many `dnz`
 steps widen the gap from `FI` to more than `Fmin`). -/
-theorem abs_sim (n a b e j : ℕ) (hab : a = 5 ∧ b = 3 ∧ e = 4) {G : ℕ}
+theorem abs_sim (n a b e j : ℕ) (hab : a = 4 ∧ b = 10 ∧ e = 2) {G : ℕ}
     (hF : Freq j ≤ (pathAt j).length + G) :
     ∃ k g', Reach (mach P) (.node P.root) (tpc (pathAt j) 0 G (lay.map (regsAt n a b e j))
         lay.length) 1 k (.node P.root)
@@ -367,18 +382,18 @@ theorem abs_sim (n a b e j : ℕ) (hab : a = 5 ∧ b = 3 ∧ e = 4) {G : ℕ}
   rw [hr1]
   by_cases hj : j = 0
   · subst hj
-    have hK : a * b ^ e = 405 := by obtain ⟨rfl, rfl, rfl⟩ := hab; rfl
+    have hK : a * b ^ e = 400 := by obtain ⟨rfl, rfl, rfl⟩ := hab; rfl
     have h0 : regsAt n a b e 0 = BP7.r0 n a b e := by simp [regsAt]
     rw [h0, show pathAt 0 = [] from rfl]
     rw [show pathAt 0 = [] from rfl, show Freq 0 = F0 from rfl] at hF
-    obtain ⟨N1, hN1, hc⟩ := IPT.compile_correctC (S := SR) BP7.ok_INIT (by decide +kernel) mainT
+    obtain ⟨N1, hN1, hc⟩ := IPT.compile_correctC (S := SR) ok_INIT (by decide +kernel) mainT
       [false] (BP7.r0 n a b e) [true] rfl (by decide) (by simp [BP7.r0, SR, BP6.SR, BP2.SR])
-    rw [BP7.sem_INIT, show IPT.norm [false] = [] by decide] at hc
+    rw [sem_INIT, show IPT.norm [false] = [] by decide] at hc
     have hcnt := cnt_init n a b e
     obtain ⟨c', hpre, hp'⟩ := pre_chk' n a b e hab
-    obtain ⟨M', hM', hc'⟩ := IPT.CR_chk 14 F0 _ _ _ hpre hc rfl
+    obtain ⟨M', hM', hc'⟩ := IPT.CR_chk 15 F0 _ _ _ hpre hc rfl
     obtain ⟨k0, g0', r0', h0', hv0⟩ := sim_chk (P := P) den lay_nodup
-      (fun F q l h => leafB_sound h) 14 F0 _ _ _ hpre ⟨_, rfl⟩ G (by simpa using hF)
+      (fun F q l h => leafB_sound h) 15 F0 _ _ _ hpre ⟨_, rfl⟩ G (by simpa using hF)
     have hFI : FI = 20 := rfl
     have hF0 : F0 = 9 := rfl
     have hl : c'.p.length = 6 := by rw [hp']; rfl
@@ -401,7 +416,7 @@ theorem abs_sim (n a b e j : ℕ) (hab : a = 5 ∧ b = 3 ∧ e = 4) {G : ℕ}
       (g := G) hF
     exact ⟨_, _, r2, by simp only at h2 ⊢; omega⟩
 
-theorem tm_round (n a b e j : ℕ) (hab : a = 5 ∧ b = 3 ∧ e = 4) {T : ℤ → Bool} {h : ℤ}
+theorem tm_round (n a b e j : ℕ) (hab : a = 4 ∧ b = 10 ∧ e = 2) {T : ℤ → Bool} {h : ℤ}
     (hb : Bdry n a b e j T h) :
     ∃ k T' h', (mach P).Runs (.CONT 1) T h k (Gh.bit (n + a * b ^ e) j) T' h' ∧
       Bdry n a b e (j + 1) T' h' := by
@@ -483,7 +498,7 @@ theorem bdry0 (n a b e : ℕ) : Bdry n a b e 0 (tapeL (Mw n a b e)) 1 := by
   rw [this]; rfl
 
 /-- The sequence of round boundaries (chosen; the gaps are not explicit). -/
-noncomputable def seqB (n a b e : ℕ) (hab : a = 5 ∧ b = 3 ∧ e = 4) :
+noncomputable def seqB (n a b e : ℕ) (hab : a = 4 ∧ b = 10 ∧ e = 2) :
     ∀ j : ℕ, {x : (ℤ → Bool) × ℤ // Bdry n a b e j x.1 x.2}
   | 0 => ⟨(tapeL (Mw n a b e), 1), bdry0 n a b e⟩
   | j + 1 =>
@@ -492,21 +507,21 @@ noncomputable def seqB (n a b e : ℕ) (hab : a = 5 ∧ b = 3 ∧ e = 4) :
     ⟨(h.choose_spec.choose, h.choose_spec.choose_spec.choose),
       h.choose_spec.choose_spec.choose_spec.2⟩
 
-theorem seqB_runs (n a b e : ℕ) (hab : a = 5 ∧ b = 3 ∧ e = 4) (j : ℕ) : ∃ k, (mach P).Runs (.CONT 1)
+theorem seqB_runs (n a b e : ℕ) (hab : a = 4 ∧ b = 10 ∧ e = 2) (j : ℕ) : ∃ k, (mach P).Runs (.CONT 1)
     (seqB n a b e hab j).1.1 (seqB n a b e hab j).1.2 k (Gh.bit (n + a * b ^ e) j)
     (seqB n a b e hab (j + 1)).1.1 (seqB n a b e hab (j + 1)).1.2 :=
   ⟨_, (tm_round n a b e j hab (seqB n a b e hab j).2).choose_spec.choose_spec.choose_spec.1⟩
 
 /-! ## The final theorem -/
 
-/-- The body: the machine restricted to its 346 reachable states, started at `CONT 1`. -/
+/-- The body: the machine restricted to its 340 reachable states, started at `CONT 1`. -/
 def Body : Frag {q // q ∈ S} Bool := restrict (mach P) S closed_S (.CONT 1) cont1_S
 
-theorem card_body : Fintype.card {q // q ∈ S} = 346 := by
+theorem card_body : Fintype.card {q // q ∈ S} = 340 := by
   rw [Fintype.card_coe]; exact card_S
 
 /-- The constant for `K = a * b ^ e`. -/
-def cIP (a b e : ℕ) : ℕ := (a + b + e + 42) + (346 + 2)
+def cIP (a b e : ℕ) : ℕ := (a + b + e + 42) + (340 + 2)
 
 /-- The writer's straight part: the INIT blocks `b, n, 0, e`, `a`, a spacing and the counter. -/
 def Cw (n a b e : ℕ) : List Bool := IPW.Lr [b, n, 0, e] a 11 0
@@ -533,7 +548,7 @@ def Wtr (n a b e : ℕ) : Frag {q // q ∈ IPW.SW (Cw n a b e).length} Unit :=
   restrict (IPW.wrt (Cw n a b e)) _ (IPW.closed_SW _) (.Wr 0)
     (IPW.wr0_SW _ (by rw [Cw_length]; omega))
 
-theorem G_lt_BBB (a b e : ℕ) (hK : cIP a b e ≤ a * b ^ e) (hab : a = 5 ∧ b = 3 ∧ e = 4) :
+theorem G_lt_BBB (a b e : ℕ) (hK : cIP a b e ≤ a * b ^ e) (hab : a = 4 ∧ b = 10 ∧ e = 2) :
     ∀ M ≥ a * b ^ e, G M < BBB M := by
   classical
   intro M hM
@@ -562,17 +577,17 @@ theorem G_lt_BBB (a b e : ℕ) (hK : cIP a b e ≤ a * b ^ e) (hab : a = 5 ∧ b
       simp only [cIP] at hK; omega)
   omega
 
-/-- The overhead for `K = 5 * 3 ^ 4 = 405`. -/
-theorem cIP_value : cIP 5 3 4 = 402 := by decide
+/-- The overhead for `K = 4 * 10 ^ 2 = 400`. -/
+theorem cIP_value : cIP 4 10 2 = 400 := by decide
 
 end IPS
 
-/-- **`BBB N > BB^[BB N] N` for every `N ≥ 405`** (our convention). -/
-theorem BBB_gt_iterBB_405 : ∀ N ≥ 405, BB^[BB N] N < BBB N := fun N hN =>
-  IPS.G_lt_BBB 5 3 4 (by rw [IPS.cIP_value]; norm_num) ⟨rfl, rfl, rfl⟩ N (by norm_num; omega)
+/-- **`BBB N > BB^[BB N] N` for every `N ≥ 400`** (our convention). -/
+theorem BBB_gt_iterBB_400 : ∀ N ≥ 400, BB^[BB N] N < BBB N := fun N hN =>
+  IPS.G_lt_BBB 4 10 2 (by rw [IPS.cIP_value]; norm_num) ⟨rfl, rfl, rfl⟩ N (by norm_num; omega)
 
 /-- The same in the literature convention (one-based last-beep score). -/
-theorem BBBlit_gt_iterBB_405 : ∀ N ≥ 405, BB^[BB N] N < BBBlit N := fun N hN =>
-  lt_of_lt_of_le (BBB_gt_iterBB_405 N hN) (BBB_le_BBBlit N)
+theorem BBBlit_gt_iterBB_400 : ∀ N ≥ 400, BB^[BB N] N < BBBlit N := fun N hN =>
+  lt_of_lt_of_le (BBB_gt_iterBB_400 N hN) (BBB_le_BBBlit N)
 
 end BBB

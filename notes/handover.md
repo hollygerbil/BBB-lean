@@ -6,11 +6,11 @@ trusted statement).
 
 ## State
 
-* Proved: BBB(N) > BB^[BB N](N) for every **N ≥ 405** (`BBB/IPSmall.lean`,
-  `BBB_gt_iterBB_405`, `BBBlit_gt_iterBB_405`; trusted statement `BBB.Coq.main :
-  MainStatement` in `BBB/Spec.lean` / `BBB/Coq.lean`). Round program `BBB/BProg9.lean`.
-* Standard axioms only, no `sorry`, no `native_decide`. Independent checks at 405:
-  leanchecker exit 0, nanoda 11,241 declarations OK (`CHECKS.md`).
+* Proved: BBB(N) > BB^[BB N](N) for every **N ≥ 400** (`BBB/IPSmall.lean`,
+  `BBB_gt_iterBB_400`, `BBBlit_gt_iterBB_400`; trusted statement `BBB.Coq.main :
+  MainStatement` in `BBB/Spec.lean` / `BBB/Coq.lean`). Round program `BBB/BProg10.lean`; INIT = `IPS.INIT`.
+* Standard axioms only, no `sorry`, no `native_decide`. Independent checks at 400:
+  leanchecker exit 0, nanoda 11,198 declarations OK (`CHECKS.md`).
 * Rule: do not change the definitions in `BBB/Spec.lean`. Only the threshold number in
   `MainStatement` (and the matching numbers in `Coq.lean`) may change.
 * The repository has no git remote; commits are local only.
@@ -21,18 +21,18 @@ The beeping machine for N states = writer + body + 2 beep/back states (`Bits.top
 `IPSmall.G_lt_BBB a b e` needs `cIP a b e ≤ a * b ^ e` where
 
     cIP a b e = (a + b + e + 42)   -- writer states (looping writer, IPWrite)
-              + (346 + 2)          -- body states (S.card) + topM's 2 states
+              + (340 + 2)          -- body states (S.card) + topM's 2 states
 
-and then N0 = K = a * b ^ e. Now a, b, e = 5, 3, 4: cIP = 402 ≤ 405 = K.
+and then N0 = K = a * b ^ e. Now a, b, e = 4, 10, 2: cIP = 400 ≤ 400 = K.
 
-Granularity: K must have the form a·b^e with a + b + e + base ≤ K (base = 390 now). The next
-reachable values below 405: **400 = 4·10²** (needs base ≤ 384, i.e. 6 more states saved),
-392 = 8·7² (base ≤ 375), 384 = 3·2⁷ (base ≤ 372). Changing a, b, e also requires re-running
+Granularity: K must have the form a·b^e with a + b + e + base ≤ K (base = 384 now). The next
+reachable values below 400: **392 = 8·7²** (needs base ≤ 375, i.e. 9 more states saved),
+384 = 3·2⁷ (base ≤ 372), 375 = 3·5³ (base ≤ 364). Changing a, b, e also requires re-running
 the INIT prefix check (see "Gap" below).
 
 Where the states come from: body = DAG nodes of the program tree (265) + register chain
 states (2 per register, 26 registers) + shared framework (~29 + BRK/CONT/W/SEEK). Each DAG
-node removed saves 1 state (DAG now 256 nodes); each register removed saves 2 chain states (plus writer cells
+node removed saves 1 state (DAG now 252 nodes); each register removed saves 2 chain states (plus writer cells
 only if it changes the number of written blocks).
 
 ## The pieces added on 2026-11-30 (432 and 425)
@@ -80,14 +80,18 @@ q ≠ 0, which `sem_STEP` has). 276 → 265 DAG nodes. `IPSmall` uses `BP8.ROUND
 
 ## Tasks
 
-### Lowering N0 further (next target 400 = 4·10²: save 6 states)
+### Lowering N0 further (next target 392 = 8·7²: save 9 states)
 - [x] DONE (BProg9, N0 = 405): consume `q` and `a` in `PRE` with `mv` instead of
       `add` (then drop `clr rq` in `DEC` and `clr ra` in `LEFT`): 265 → 256 DAG nodes, enough
       for K = 405 = 5·3⁴ (overhead ≈ 402). Variants `PRE2`, `DEC2`, `LEFT2` in
       `tools/Nodes.lean`. To prove: new `BProg9` (copy of BProg8), adapt `sem_PRE`, `sem_DEC`,
       `sem_LEFT`, `StepClear` (q, a are now 0 after PRE), `sem_STEP`; then IPSmall with
       a, b, e = 5, 3, 4 (rerun `gapscan 5 3 4 x trace` for the prefix).
-- [ ] `FT` (29 nodes) looks large for what it does (flag = [x ≠ prev], prev := x).
+- [x] DONE (BProg10, N0 = 400): `tmp` replaced by `dq` (register 23 is now a phantom at the
+      front of the layout, never used: keeps the writer's 22 leading zero blocks), FT flag by
+      `mv tc prev; ifzD tc SK (inc f)`. NOTE: `IPSmall.Sx` lists the chain states explicitly
+      (`List.range 25`): adjust it when the largest chain index changes.
+- [ ] `FT` (now 25 nodes) looks large for what it does (flag = [x ≠ prev], prev := x).
       Note: the flag must be exactly 0 or 1 (the round end does one `dnz f`).
 - [ ] Fewer registers (2 chain states each): merge scratch registers with disjoint lifetimes.
 - [ ] Beep states (1 state): a top level of our own with a single beep state.
@@ -112,8 +116,8 @@ q ≠ 0, which `sem_STEP` has). 276 → 265 DAG nodes. `IPSmall` uses `BP8.ROUND
 | `BBB/IPTM.lean` | the Turing machine `mach P`, tape lemmas, `sim_reach(C)`, `restrict` |
 | `BBB/IPGap.lean` | checked prefix `chk`, `CR_chk`, `sim_chk` |
 | `BBB/IPWrite.lean` | looping writer `wrt`, `writer_runs`, states `SW`, `card_SW` |
-| `BBB/BProg9.lean` | the round program (current; BProg8 = previous, BProg5 = older) |
-| `BBB/IPSmall.lean` | concrete tree `mainT`, DAG table, kernel checks, state set (346), rounds, final theorem |
+| `BBB/BProg10.lean` | the round program (current; BProg9/8/5 = older) |
+| `BBB/IPSmall.lean` | concrete tree `mainT`, DAG table, kernel checks, state set (340), rounds, final theorem |
 | `tools/Nodes.lean`, `tools/GapScan.lean`, `tools/Boot.lean`, `tools/IPSim.lean` | measurement / prototypes (not part of the proof) |
 
 ## Pitfalls

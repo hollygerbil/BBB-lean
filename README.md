@@ -1,9 +1,9 @@
-# BBB(N) > BB^[BB(N)](N) for every N ≥ 405 — a Lean 4 formalization
+# BBB(N) > BB^[BB(N)](N) for every N ≥ 400 — a Lean 4 formalization
 
 This repository proves, in Lean 4 with Mathlib, that the **Beeping Busy Beaver** function
 dominates Busy Beaver iterated Busy-Beaver-many times, with an **explicit threshold**:
 
-> For every N ≥ 405:  BBB(N) > BB(BB(⋯BB(N)⋯)), with BB applied BB(N) times.
+> For every N ≥ 400:  BBB(N) > BB(BB(⋯BB(N)⋯)), with BB applied BB(N) times.
 
 The qualitative fact (BBB eventually dominates every function computable with a BB / halting
 oracle) is known (Aaronson, *The Busy Beaver Frontier*, 2020). What is new here, as far as we
@@ -66,7 +66,7 @@ constant. The specialised beeper above is the "collapsed" form of that construct
 this one function.
 
 B has `n + c` states for input n: n states write n ones; the c states are fixed. B first
-sets `N := n + K` (K = 405 = 5·3⁴ here), so B has N states as long as c ≤ K (smaller machines
+sets `N := n + K` (K = 400 = 4·10² here), so B has N states as long as c ≤ K (smaller machines
 are padded with unreachable states, which changes nothing). Hence the theorem for every
 N ≥ K.
 
@@ -96,7 +96,7 @@ IPTM.lean   the Turing machine of the instruction-pointer backend and its tape-l
             (selection by a hole, inc, dnz, break/continue, walk to the root, DAG descent),
             `sim_reach`: abstract runs are realised by the machine; writer; restriction
 IPSmall.lean the concrete machine: tree, DAG table (276 nodes), kernel checks, 366 states,
-            rounds, N := n + 5·3⁴, overhead 402 ≤ 405, G N < BBB N
+            rounds, N := n + 4·10², overhead 400 ≤ 400, G N < BBB N
 ```
 
 How a program becomes a Turing machine:
@@ -143,7 +143,7 @@ own version of the theorem):
 | `BLS`, `Small4` | direct compiler: N₀ = 5,120 |
 | `BProg5`, `Small5` | tuned program: N₀ = 4,608 |
 | `Small6` | writer pre-loads the init constants: N₀ = 4,312 |
-| `IPT`, `IPTC`, `IPTM`, `IPSmall` | instruction-pointer backend: **N₀ = 405** (first 539, then 507, 468, 432, 425) |
+| `IPT`, `IPTC`, `IPTM`, `IPSmall` | instruction-pointer backend: **N₀ = 400** (first 539, then 507, 468, 432, 425, 405) |
 
 ## History: how the number came down
 
@@ -165,6 +165,7 @@ own version of the theorem):
 | looping writer + checked INIT prefix | **432** | the empty register blocks are written by a 12-state loop with a unary counter right of the file (consumed to zeros, `IPWrite.lean`); a checked 13-step prefix of INIT (`IPGap.lean`) lets the initial gap shrink from 16 to 8 cells |
 | smaller STEP (`BProg8.lean`) | **425** | one tape move plus a conditional swap of L and R instead of mirrored LEFT/RIGHT, `divmod` with `nop`, no redundant `clr`, shorter `PRE`: 11 fewer DAG nodes (355 machine states) |
 | `PRE` consumes `q`, `a` (`BProg9.lean`) | **405** | `mv` instead of `add` in `PRE`, so `DEC`/`LEFT` need no `clr`: 9 fewer DAG nodes (346 machine states), K = 5·3⁴ |
+| no `tmp` register, shorter `FT` (`BProg10.lean`) | **400** | the temporary is `dq` (always zero where `tmp` was used), so one register less (2 chain states); flag via `mv tc prev; ifzD tc`: 4 fewer DAG nodes (340 machine states), K = 4·10² |
 
 The threshold is an upper bound produced by this construction, not the true point where
 BBB overtakes G.
