@@ -1,5 +1,7 @@
 # The 400-state beeping machine
 
+Machine of the proof by Alon Yuval; exported by Claude (Anthropic) at the author's request.
+
 `bbb400.txt` is the beeping Turing machine of the N0 = 400 theorem
 (`BBB.BBB_gt_iterBB_400`), on one line in the bbchallenge standard text format.
 

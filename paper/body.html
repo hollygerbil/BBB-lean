@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>BBB(N) beats iterated BB for N ≥ 400</title>
+<style>
+@page { size: A4; margin: 20mm 18mm; }
+body { font-family: "Cambria", "Georgia", serif; font-size: 11pt; line-height: 1.45; color: #111; }
+h1 { font-size: 20pt; text-align: center; margin: 0 0 4pt; }
+.sub { text-align: center; font-size: 12pt; margin: 0; }
+.note { text-align: center; font-size: 10pt; color: #444; margin: 6pt 0 18pt; }
+h2 { font-size: 14pt; margin-top: 18pt; border-bottom: 1px solid #999; }
+h3 { font-size: 12pt; margin-bottom: 2pt; }
+.thm { border-left: 3px solid #333; padding: 4pt 10pt; margin: 8pt 0; background: #f4f4f4; }
+.thm b:first-child { font-variant: small-caps; }
+code, .mono { font-family: Consolas, "Courier New", monospace; font-size: 9.5pt; }
+table.acc { border-collapse: collapse; margin: 6pt auto; }
+table.acc td, table.acc th { border: 1px solid #aaa; padding: 2pt 8pt; }
+table.acc td:last-child { text-align: right; }
+figure { margin: 10pt 0; page-break-inside: avoid; }
+figcaption { font-size: 9.5pt; color: #333; margin-top: 3pt; }
+.appendix { page-break-before: always; }
+table.tm { border-collapse: collapse; font-family: Consolas, monospace; font-size: 7.6pt;
+  display: inline-table; margin: 0 6pt 8pt 0; vertical-align: top; }
+table.tm td, table.tm th { padding: 0 4pt; border-bottom: 1px solid #e3e3e3; }
+table.tm td:last-child { color: #777; font-family: Cambria, serif; font-style: italic; }
+tr.beep td { background: #ffe08a; font-weight: bold; }
+b.bp { background: #ffe08a; }
+.oneline { font-family: Consolas, monospace; font-size: 5.6pt; word-break: break-all;
+  line-height: 1.25; }
+</style></head><body>
+
+<h1>The Beeping Busy Beaver beats iterated Busy Beaver<br>for every N ≥ 400</h1>
+<p class="sub">An explanation in plain language of a Lean 4 formalization by <b>Alon Yuval</b></p>
+<p class="note">Written by Claude (Anthropic) at the request of Alon Yuval, from the
+Lean development and its notes. 30 November 2026.</p>
+
+<h2>1. The result</h2>
+<p>For a number of states <i>n</i>, <b>BB(<i>n</i>)</b> is the largest number of steps that an
+<i>n</i>-state, 2-symbol Turing machine started on a blank tape can make before halting.
+The <b>Beeping Busy Beaver</b> <b>BBB(<i>n</i>)</b> (Aaronson, 2020) instead looks at machines
+that may run forever but have a designated <i>beep state</i>. Among the machines that enter their
+beep state only finitely many times, BBB(<i>n</i>) is the largest possible time of the last beep.
+Knowing BB lets you decide halting. Knowing BBB lets you decide the next level of the
+arithmetical hierarchy: whether a machine beeps finitely often. So BBB grows faster than any
+function that can be computed with a BB oracle. That qualitative fact is known. What we add is
+a machine-checked proof with an explicit, small threshold:</p>
+
+<div class="thm"><b>Theorem.</b> For every N ≥ 400,
+<p style="text-align:center">BBB(N) &gt; BB<sup>BB(N)</sup>(N) = BB(BB(⋯BB(N)⋯)),
+&nbsp; with BB applied BB(N) times.</p></div>
+
+<p>The definitions follow the bbchallenge conventions and the Coq development in which
+BBB(4) = 32,779,478 was proved. A step that reads an undefined transition counts as a step,
+so BB(2) = 6. The BBB score is the index of the last configuration in the beep state plus one,
+so BBB(2) = 6 and BBB(3) = 55. The full statement is in <code>BBB/Spec.lean</code>, about
+100 lines of definitions that import only Mathlib. The Lean kernel checks the proof with the
+standard axioms only. It has no <code>sorry</code> and no <code>native_decide</code>, and two
+independent checkers, <code>leanchecker</code> and <code>nanoda</code>, also accepted it.</p>
+
+<p>Write G(N) = BB<sup>BB(N)</sup>(N). The plan is to build, for every N ≥ 400, one
+N-state machine whose last beep comes after time G(N). Then BBB(N) &gt; G(N) by definition.</p>
+
+<h2>2. Approximating an oracle from below</h2>
+<p>A machine with an oracle for BB computes G(N) easily: ask for BB(N), then apply BB that many
+times. Our beeping machine has no oracle, so it approximates one. For a time bound <i>t</i>
+and a number of states <i>k</i>, define</p>
+<div class="thm">ĝ<sub>t</sub>(k) = the largest running time ≤ t of a k-state machine that halts
+within t steps (0 if there is none).</div>
+<p>This is computable: enumerate all k-state machines, run each for <i>t</i> steps and keep the
+largest halting time. Two facts make the approximation useful:</p>
+<ol>
+<li><b>It never exceeds its time bound:</b> ĝ<sub>t</sub>(k) ≤ t.</li>
+<li><b>It is eventually exact:</b> ĝ<sub>t</sub>(k) = BB(k) for every t ≥ BB(k).
+Every halting k-state machine has halted by time BB(k), and the champion halts exactly
+then.</li>
+</ol>
+
+<figure>@@FIG_TOY@@<figcaption>Figure 1. Approximating BB(2) from below. In round t every 2-state machine has run t steps; the best halting time seen so far, ĝ<sub>t</sub>(2), climbs in steps and stops at BB(2) = 6 once the champion halts. It never rises above the line y = t.</figcaption></figure>
+<h2>3. A tree of guesses, and pruning</h2>
+<p>The original idea behind the construction works for <i>any</i> machine S that uses a BB oracle,
+not only for G. A beeping machine B simulates S without the oracle by guessing:</p>
+<ul>
+<li><b>Branching.</b> When S asks "what is BB(k)?", B branches, with one branch for every k-state
+machine M<sub>i</sub>. The branch assumes "BB(k) = the running time of M<sub>i</sub>".</li>
+<li><b>Activation.</b> A branch becomes <i>active</i> only when its machine M<sub>i</sub> halts,
+because only then is its guess known. All k-state machines and all active branches are run side by
+side, a step at a time (fair dovetailing).</li>
+<li><b>Pruning.</b> When some M<sub>j</sub> halts with a larger running time, every branch that
+relied on a smaller value is wrong, since BB(k) is at least that large. It is pruned together
+with its entire subtree, including any later queries it made.</li>
+<li><b>Beeping.</b> B beeps only when a simulation of S on an active branch halts.</li>
+</ul>
+<figure>@@FIG_PRUNE@@<figcaption>Figure 2. The toy example from the video: S asks BB(2). The candidate machines halt at 1, 3 and 6, and M<sub>4</sub> never halts. Each branch goes live when its machine halts, and is pruned (with its whole subtree, here a dependent second query) when a longer runtime appears. The branch of the champion M<sub>3</sub> is the true one.</figcaption></figure>
+
+<p><b>Why there are finitely many beeps.</b> Each query has finitely many candidate machines, and
+each candidate can be pruned at most once. Machines with the same running time give identical
+branches, so no tie-breaking is needed. The champion for BB(k) is the last k-state machine to halt,
+so when the true branch becomes active, every competitor has already been pruned and no larger value
+can ever appear. The true run of S makes only finitely many queries, so from some round on its branch
+is the only active one and nothing changes any more.</p>
+<p><b>Why the last beep is late.</b> The true branch halts only after S itself halts on it, and S
+needs at least f(n) steps to write its answer f(n). So the last beep comes after f(n).</p>
+<p><b>The simplification: the tree is really one path.</b> A branch is active at round t exactly
+when each of its answers equals ĝ<sub>t</sub>(k) for the k it asked about. That value is the
+largest running time seen so far: a smaller guess has been pruned, and a larger one has not halted
+yet. So at any moment the whole live tree is the single computation "S, with every query answered
+by ĝ<sub>t</sub>". B does not need to store a tree. It recomputes this one run in every round and
+beeps when it reaches a new completed list of answers.</p>
+<figure>@@FIG_COLLAPSE@@<figcaption>Figure 3. The collapsed view: one run of S, each query answered by the current approximation ĝ<sub>t</sub>.</figcaption></figure>
+
+<p>This general version is formalised too (<code>Oracle.lean</code>, <code>Run.lean</code>,
+<code>OTM.lean</code>). It proves that BBB dominates every function computable with a BB oracle,
+with an explicit but large constant. For the single function G we use the collapsed form directly:
+the "run of S with answers ĝ<sub>t</sub>" is just the value V<sub>t</sub> of the next section.
+A beep at a new list of answers becomes a beep when V<sub>t</sub> changes.</p>
+<h2>4. The beeper</h2>
+<p>The machine works in rounds t = 0, 1, 2, …. In round <i>t</i> it computes</p>
+<div class="thm">V<sub>t</sub> = ĝ<sub>t</sub> applied ĝ<sub>t</sub>(N) times to N
+(and V<sub>t</sub> = 0 if ĝ<sub>t</sub>(N) = 0),</div>
+<p>that is, the definition of G(N) with BB replaced by its round-<i>t</i> approximation.
+<b>The machine beeps at the end of round t if and only if V<sub>t</sub> ≠ V<sub>t−1</sub></b>
+(with V<sub>−1</sub> = 0).</p>
+
+<h3>Finitely many beeps</h3>
+<p>The true computation of G(N) evaluates BB at finitely many arguments:
+N, BB(N), BB(BB(N)), …. Let T be the largest BB value among them. For t ≥ T, the approximation
+is exact at every one of these arguments, so the round-<i>t</i> chain is exactly the true chain
+and V<sub>t</sub> = G(N). The sequence V<sub>t</sub> is therefore eventually constant, so it
+changes only finitely often. That gives finitely many beeps.</p>
+
+<h3>The last beep is late</h3>
+<p>Let t<sub>1</sub> be the last round with V<sub>t<sub>1</sub></sub> ≠ V<sub>t<sub>1</sub>−1</sub>.
+Such a round exists because V<sub>−1</sub> = 0 and G(N) &gt; 0. From then on V stays constant,
+so V<sub>t<sub>1</sub></sub> = G(N). Every value of ĝ<sub>t<sub>1</sub></sub> is at most
+t<sub>1</sub>, so</p>
+<p style="text-align:center">G(N) = V<sub>t<sub>1</sub></sub> ≤ t<sub>1</sub>.</p>
+<p>Each round takes at least one step, so the beep of round t<sub>1</sub>, which is the last
+beep, happens at a time greater than t<sub>1</sub> ≥ G(N). Hence <b>BBB(#states) &gt;
+G(N)</b>. The machine never has to know when it is done. Some beep is the last one, and it
+comes late enough.</p>
+
+<figure>@@FIG_VT@@<figcaption>Figure 4. The values V<sub>t</sub> computed in successive rounds (schematic). Every change is a beep. After the last change t<sub>1</sub>, V<sub>t</sub> is frozen at G(N), and since V<sub>t<sub>1</sub></sub> ≤ t<sub>1</sub>, the last beep comes after G(N).</figcaption></figure>
+
+
+<h2>5. From the idea to N states</h2>
+<p>The machine for N states consists of three parts:</p>
+<ul>
+<li><b>A writer.</b> It prepares the tape: the input n = N − 400 in unary (one state per unit),
+the constants a = 4, b = 10, e = 2, and empty registers.</li>
+<li><b>A body.</b> It runs one round at a time.</li>
+<li><b>Two beep states.</b> The beep state, and a "back" state that returns to the body.</li>
+</ul>
+<p>Its first action is N := n + a·b<sup>e</sup> = n + 400. The fixed part has exactly 400
+states, so the machine has n + 400 = N states. This is why the theorem starts at 400: the
+threshold is the size of the fixed part, rounded up to a number of the form a·b<sup>e</sup>
+that the writer can produce cheaply.</p>
+
+<figure>@@FIG_MACHINE@@<figcaption>Figure 5. Structure of the N-state machine. The writer prepares the tape once; then the body runs round after round, visiting the beep state only when the round's flag is set.</figcaption></figure>
+<h3>The round as a program</h3>
+<p>A round is written in a small structured language. It has registers holding natural
+numbers and the instructions <code>inc</code>, <code>dec</code>, <code>clr</code>,
+<code>mv</code>, a loop <code>rep x body</code> (run body x times) and zero tests
+<code>ifz</code>. The language has a total mathematical semantics. One round is proved to perform
+exactly the computation of V<sub>t</sub> described above, with these parts:</p>
+<ul>
+<li><b>The chain.</b> Iterate ĝ<sub>t</sub> the required number of times.</li>
+<li><b>Computing ĝ<sub>t</sub>(k).</b> Loop over every code m &lt; (4(k+1))<sup>2k</sup>. Each
+base-4(k+1) digit of m is one transition: written bit, direction, and next state or halt. Simulate
+each machine for t steps, keeping the tape as two binary numbers (left and right of the head), and
+record the largest halting time.</li>
+<li><b>The flag.</b> Compare with the previous value and set the beep flag.</li>
+</ul>
+<p>Codes that do not describe a valid machine are harmless: every code describes some k-state
+machine, so none of them can exceed BB(k).</p>
+
+<h3>The compiler: an instruction pointer on the tape</h3>
+<p>The program is turned into a Turing machine by a compiler that is verified in Lean.</p>
+<ul>
+<li><b>Registers.</b> Each register is a unary block <span class="mono">1<sup>v+1</sup>0</span>
+on the tape.</li>
+<li><b>The program.</b> It is a binary tree whose leaves are primitive operations
+(<code>inc x</code>, decrement-or-branch-if-zero <code>dnz x</code>, break, continue).</li>
+<li><b>The instruction pointer.</b> In the style of A. J. Wade's ZF machines, the pointer is
+<i>written on the tape</i> as a path in the tree.</li>
+<li><b>One state per node.</b> The finite control has one state per node of the program, with
+identical subtrees shared (a DAG), so repeated code costs nothing.</li>
+<li><b>Framework.</b> A small shared framework selects a register by walking to it and marking it
+with a "hole", performs the operation, and moves the pointer on.</li>
+</ul>
+<figure>@@FIG_TAPE@@<figcaption>Figure 6. The tape during a computation (schematic): a marker, the instruction pointer as a path in the program tree, a gap of blanks, then the registers as unary blocks.</figcaption></figure>
+<figure>@@FIG_TREE@@<figcaption>Figure 7. The program is a binary tree whose leaves are primitive operations. The current instruction is a path from the root. Identical subtrees are merged, so the machine needs one state per distinct node.</figcaption></figure>
+<p>Between the path and the register file there is a gap of blank cells. Each operation needs the
+gap to be large enough. The proof tracks how the gap grows during the initial phase, because every
+successful decrement moves the register file two cells right. This allows a very small initial
+gap of 8 cells.</p>
+<p>The writer is a loop as well. It writes the non-empty blocks one state per cell, then a 12-state
+loop writes the empty registers two at a time, driven by a unary counter that it erases as it
+goes.</p>
+
+<h3>The state count</h3>
+<table class="acc">
+<tr><th>part</th><th>states</th></tr>
+<tr><td>writer: straight part (blocks of b, n, 0, e, a, spacing, counter)</td><td>n + 38</td></tr>
+<tr><td>writer: loop and finish</td><td>20</td></tr>
+<tr><td>body: program DAG nodes</td><td>252</td></tr>
+<tr><td>body: register-selection chains (2 × 25)</td><td>50</td></tr>
+<tr><td>body: shared framework (select, inc, dnz, break, continue, walks)</td><td>38</td></tr>
+<tr><td>beep state + back state</td><td>2</td></tr>
+<tr><th>total</th><th style="text-align:right">n + 400 = N</th></tr>
+</table>
+<figure>@@FIG_BUDGET@@<figcaption>Figure 8. The 400 states of the fixed part.</figcaption></figure>
+<p>The count 340 for the body is computed by the Lean kernel itself, over the set of states
+that the machine can actually reach.</p>
+
+<h2>6. What exactly was verified</h2>
+<p>Every step above is a theorem in Lean 4 with Mathlib:</p>
+<ul>
+<li><b>Mathematics.</b> ĝ<sub>t</sub>(k) ≤ t; it equals BB(k) for t ≥ BB(k); there are finitely
+many beeps and the last one comes after G(N).</li>
+<li><b>Program.</b> The round program computes V<sub>t</sub>.</li>
+<li><b>Compiler.</b> The compiler to the instruction-pointer tree is correct, and the Turing
+machine realises every run of the tree. These are tape-level lemmas, with exact handling of the
+gap.</li>
+<li><b>Writer.</b> The writer produces the exact initial tape.</li>
+<li><b>Beep times.</b> The assembled machine beeps exactly at the ends of the rounds whose flag
+is set.</li>
+<li><b>Definitions.</b> Our definitions of BB and BBB agree with a direct transliteration of the
+Coq ones.</li>
+</ul>
+<p>The trusted base is the roughly 100 lines of <code>BBB/Spec.lean</code>. The final theorem
+<code>BBB.Coq.main : MainStatement</code> depends only on the axioms
+<code>propext</code>, <code>Classical.choice</code> and <code>Quot.sound</code>.</p>
+
+<h3>How the number came down</h3>
+<p>The first explicit threshold, obtained by compiling general recursive-function codes, was
+275,895,487,240. It came down to 400 in these steps:</p>
+<ul>
+<li>Deduplication, and the observation that an oracle answer a is only available at
+round t ≥ a: 112,607,096.</li>
+<li>A hand-written beeper for G: 137,781.</li>
+<li>Cheaper primitives: 57,122.</li>
+<li>Registers as contiguous unary blocks: 8,640.</li>
+<li>A direct compiler: 5,120.</li>
+<li>Tuning: 4,312.</li>
+<li>The instruction-pointer backend: 539.</li>
+<li>Per-leaf and dynamic gap: 468.</li>
+<li>A looping writer: 432.</li>
+<li>Smaller round programs: 425, 405 and finally 400.</li>
+</ul>
+<figure>@@FIG_HISTORY@@<figcaption>Figure 9. How the threshold came down, from 2.8·10<sup>11</sup> to 400.</figcaption></figure>
+<p>The number 400 is what this construction achieves. It is not the true point at which BBB
+overtakes G, which is surely far smaller.</p>
+
+<div class="appendix">
+<h2>Appendix: the machine (N = 400)</h2>
+<p>Below is the complete 400-state machine for N = 400 (input n = 0). It is extracted from the
+same transition functions that the proof uses (<code>tools/Export.lean</code>). The extraction
+script itself is not verified in Lean.</p>
+<ul>
+<li><b>States</b> are named A, B, …, Z, AA, AB, … OJ. A is the start state.</li>
+<li><b>Entries.</b> An entry such as <span class="mono">1RC</span> means: write 1, move right, go
+to state C.</li>
+<li><b>No halting.</b> There are no halting transitions; the machine runs forever.</li>
+<li><b>The beep state is <b class="bp">OI</b></b>. The machine beeps whenever it is in OI. OJ is
+the back state.</li>
+<li><b>Order.</b> Writer: A–BF. Body: BG–OH.</li>
+</ul>
+<p>The first beep comes extremely late: a simulation of 2·10<sup>8</sup> steps sees none.</p>
+@@TABLES@@
+<h3>The same machine in bbchallenge standard text format</h3>
+<p class="oneline">@@ONELINE@@</p>
+</div>
+</body></html>
