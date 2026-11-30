@@ -1,4 +1,5 @@
 import BBB.IPSmall
+import BBB.BProg8
 open BBB IPS BP5
 
 def cnt (s : St) : ℕ := (nodesAux (IPT.compile SR s) []).length
@@ -34,9 +35,16 @@ def PREN : St := .seq (.inc 16) (.seq (.add 19 11) (.seq (.add 18 12)
 def mk (pre dig lr : St) : St := .seq pre (.seq dig (.seq DEC lr))
 def lrS (l : St) : St := .seq (.ifz 18 SK SWAP) (.seq l (.ifzD 18 SK SWAP))
 
+def PRE2 : St := .seq (.inc 16) (.seq (.add 19 11) (.seq (.mv 18 12)
+  (.seq (St.dbl 18 23) (.seq (.mv 18 14) (.dec 18)))))
+def DEC2 : St := .seq (.clr 19) (.seq (St.half 20 21 22) (St.half 21 12 18))
+def LEFT2 : St := .seq (St.dbl 15 23) (.seq (.mv 15 22) (.seq (St.half 13 21 14) (.mv 13 21)))
+def SWAPb : St := .seq (.mv 23 13) (.seq (.mv 13 15) (.mv 15 23))
+def mk2 (pre dec l : St) : St :=
+  .seq pre (.seq BP8.DIG (.seq dec (.seq (.ifz 18 SK SWAPb) (.seq l (.ifzD 18 SK SWAPb)))))
+
 def main : IO Unit := do
-  IO.println s!"mainT {nodes.length}; check {(nodesAux (mainWith STEP) []).length}"
-  for (nm, st) in [("swap", mk PRE DIG (lrS LEFT)), ("divnop", mk PRE DIGN (.ifzD 18 LEFT RIGHT)),
-      ("noClrL", mk PRE DIG (.ifzD 18 LEFTN RIGHTN)), ("pre", mk PREN DIG (.ifzD 18 LEFT RIGHT)),
-      ("all3", mk PREN DIGN (.ifzD 18 LEFTN RIGHTN)), ("all+swap", mk PREN DIGN (lrS LEFTN))] do
+  IO.println s!"BP8 now: {(nodesAux (mainWith BP8.STEP) []).length}"
+  for (nm, st) in [("pre2", mk2 PRE2 BP8.DEC BP8.LEFT), ("dec2+pre2", mk2 PRE2 DEC2 BP8.LEFT),
+      ("all", mk2 PRE2 DEC2 LEFT2)] do
     IO.println s!"{nm}: {(nodesAux (mainWith st) []).length}"
