@@ -2,6 +2,8 @@
 
 By **Alon Yuval** (formalization written with Claude, Anthropic).
 
+Short overview, credits and who did what: [SUMMARY.md](SUMMARY.md).
+
 This repository proves, in Lean 4 with Mathlib, that the **Beeping Busy Beaver** function
 dominates Busy Beaver iterated Busy-Beaver-many times, with an **explicit threshold**:
 
