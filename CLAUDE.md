@@ -337,3 +337,7 @@ would give an explicit N for statements like "BBB(n) > BB(BB(n)) for all n ≥ N
   cIP = a+b+e+42+357 = 423. Checks: leanchecker OK, nanoda 11239 decls OK.
   Next K below 425 is 405 = 5·3^4 (needs base ≤ 393, i.e. 6 more states). tools/Nodes.lean
   measures STEP variants via roundWith.
+- **N0 = 405 PROVED (2026-11-30)**: BBB/BProg9.lean = BProg8 with PRE using mv for q and a (no clr q
+  in DEC, no clr a in LEFT), DAG 265 → 256, machine 346 states. IPSmall: K = 5·3⁴ (same 14-step
+  prefix, path p13, count 6), cIP = a+b+e+42+348 = 402. Checks: leanchecker OK, nanoda 11241 OK.
+  Next K below 405: 400 = 4·10² (base ≤ 384; base now 390), 392 = 8·7² (base ≤ 375).

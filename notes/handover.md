@@ -6,11 +6,11 @@ trusted statement).
 
 ## State
 
-* Proved: BBB(N) > BB^[BB N](N) for every **N ≥ 425** (`BBB/IPSmall.lean`,
-  `BBB_gt_iterBB_425`, `BBBlit_gt_iterBB_425`; trusted statement `BBB.Coq.main :
-  MainStatement` in `BBB/Spec.lean` / `BBB/Coq.lean`). Commit `f41eefb`.
-* Standard axioms only, no `sorry`, no `native_decide`. Independent checks at 425:
-  leanchecker exit 0, nanoda 11,239 declarations OK (`CHECKS.md`).
+* Proved: BBB(N) > BB^[BB N](N) for every **N ≥ 405** (`BBB/IPSmall.lean`,
+  `BBB_gt_iterBB_405`, `BBBlit_gt_iterBB_405`; trusted statement `BBB.Coq.main :
+  MainStatement` in `BBB/Spec.lean` / `BBB/Coq.lean`). Round program `BBB/BProg9.lean`.
+* Standard axioms only, no `sorry`, no `native_decide`. Independent checks at 405:
+  leanchecker exit 0, nanoda 11,241 declarations OK (`CHECKS.md`).
 * Rule: do not change the definitions in `BBB/Spec.lean`. Only the threshold number in
   `MainStatement` (and the matching numbers in `Coq.lean`) may change.
 * The repository has no git remote; commits are local only.
@@ -21,18 +21,18 @@ The beeping machine for N states = writer + body + 2 beep/back states (`Bits.top
 `IPSmall.G_lt_BBB a b e` needs `cIP a b e ≤ a * b ^ e` where
 
     cIP a b e = (a + b + e + 42)   -- writer states (looping writer, IPWrite)
-              + (355 + 2)          -- body states (S.card) + topM's 2 states
+              + (346 + 2)          -- body states (S.card) + topM's 2 states
 
-and then N0 = K = a * b ^ e. Now a, b, e = 17, 5, 2: cIP = 423 ≤ 425 = K.
+and then N0 = K = a * b ^ e. Now a, b, e = 5, 3, 4: cIP = 402 ≤ 405 = K.
 
-Granularity: K must have the form a·b^e with a + b + e + base ≤ K (base = 399 now). The next
-reachable values below 425: **405 = 5·3⁴** (needs base ≤ 393, i.e. 6 more states saved),
-400 = 4·10² (base ≤ 384), 392 = 8·7² (base ≤ 375). Changing a, b, e also requires re-running
+Granularity: K must have the form a·b^e with a + b + e + base ≤ K (base = 390 now). The next
+reachable values below 405: **400 = 4·10²** (needs base ≤ 384, i.e. 6 more states saved),
+392 = 8·7² (base ≤ 375), 384 = 3·2⁷ (base ≤ 372). Changing a, b, e also requires re-running
 the INIT prefix check (see "Gap" below).
 
 Where the states come from: body = DAG nodes of the program tree (265) + register chain
 states (2 per register, 26 registers) + shared framework (~29 + BRK/CONT/W/SEEK). Each DAG
-node removed saves 1 state; each register removed saves 2 chain states (plus writer cells
+node removed saves 1 state (DAG now 256 nodes); each register removed saves 2 chain states (plus writer cells
 only if it changes the number of written blocks).
 
 ## The pieces added on 2026-11-30 (432 and 425)
@@ -80,8 +80,8 @@ q ≠ 0, which `sem_STEP` has). 276 → 265 DAG nodes. `IPSmall` uses `BP8.ROUND
 
 ## Tasks
 
-### Lowering N0 further (next target 405 = 5·3⁴: save 6 states)
-- [ ] MEASURED, not yet proved (2026-11-30): consume `q` and `a` in `PRE` with `mv` instead of
+### Lowering N0 further (next target 400 = 4·10²: save 6 states)
+- [x] DONE (BProg9, N0 = 405): consume `q` and `a` in `PRE` with `mv` instead of
       `add` (then drop `clr rq` in `DEC` and `clr ra` in `LEFT`): 265 → 256 DAG nodes, enough
       for K = 405 = 5·3⁴ (overhead ≈ 402). Variants `PRE2`, `DEC2`, `LEFT2` in
       `tools/Nodes.lean`. To prove: new `BProg9` (copy of BProg8), adapt `sem_PRE`, `sem_DEC`,
@@ -112,8 +112,8 @@ q ≠ 0, which `sem_STEP` has). 276 → 265 DAG nodes. `IPSmall` uses `BP8.ROUND
 | `BBB/IPTM.lean` | the Turing machine `mach P`, tape lemmas, `sim_reach(C)`, `restrict` |
 | `BBB/IPGap.lean` | checked prefix `chk`, `CR_chk`, `sim_chk` |
 | `BBB/IPWrite.lean` | looping writer `wrt`, `writer_runs`, states `SW`, `card_SW` |
-| `BBB/BProg8.lean` | the round program (current) |
-| `BBB/IPSmall.lean` | concrete tree `mainT`, DAG table, kernel checks, state set (355), rounds, final theorem |
+| `BBB/BProg9.lean` | the round program (current; BProg8 = previous, BProg5 = older) |
+| `BBB/IPSmall.lean` | concrete tree `mainT`, DAG table, kernel checks, state set (346), rounds, final theorem |
 | `tools/Nodes.lean`, `tools/GapScan.lean`, `tools/Boot.lean`, `tools/IPSim.lean` | measurement / prototypes (not part of the proof) |
 
 ## Pitfalls
