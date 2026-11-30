@@ -98,6 +98,13 @@ q ≠ 0, which `sem_STEP` has). 276 → 265 DAG nodes. `IPSmall` uses `BP8.ROUND
 - [ ] Bigger, semantic changes (need new Gh.lean math): simpler code enumeration
       (e.g. m < 2^(c·k)), cheaper digit decoding.
 
+- Measured on BProg10 but NOT done (2026-11-30, the user chose to stop at 400): UPD with `mv`
+      (−1 node), FT without `clr ph` (−1; ph is 0 after the first BODY), one beep state instead
+      of two (−1), writer with 3 blocks per round (−1). Together ≈ 4, short of the 7 (396) / 9
+      (392) needed. A real step down likely needs a different machine enumeration (e.g. base a
+      power of 2 so digit decoding is repeated `half`), which changes the math in `Gh.lean`
+      (garbage codes must not exceed BB(k)).
+
 ### After every new N0
 - [ ] Update the threshold in `Spec.lean` / `Coq.lean` (number only), `README.md` (title,
       history table, file map), `AUDIT.md`, `CLAUDE.md`, `VIDEO_BRIEF.md` (note at top),

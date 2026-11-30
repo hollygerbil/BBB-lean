@@ -1,7 +1,7 @@
 import BBB.IPSmall
-open BBB IPS BP9
+open BBB IPS BP10
 
-/-! Measure DAG node counts of variants of the round program (current: `BP9.ROUND`).
+/-! Measure DAG node counts of variants of the round program (current: `BP10.ROUND`).
 `roundW` rebuilds the round from its parts; replace a part and count `nodesAux`. -/
 
 structure Parts where
@@ -14,11 +14,13 @@ structure Parts where
   ft : St := FT
   gha : St := GHA
   ghb : St := GHB
+  updElse : St := SK
+  sim0 : St := .ifz 4 SK (.inc 12)
 
 def roundW (p : Parts) : St :=
   let SIMLOOP' := St.rep 17 (.ifz 12 SK p.step)
-  let SIM' := St.seq (.ifz 4 SK (.inc 12)) (.seq (.add 17 1) SIMLOOP')
-  let BODYM' := St.seq SIM' (.seq (.ifz 12 p.upd SK) (.seq (.inc 11) p.clrs))
+  let SIM' := St.seq p.sim0 (.seq (.add 17 1) SIMLOOP')
+  let BODYM' := St.seq SIM' (.seq (.ifz 12 p.upd p.updElse) (.seq (.inc 11) p.clrs))
   let MLOOP' := St.rep 10 BODYM'
   let GH' := St.seq p.gha (.seq p.ghb (.seq POW (.seq MLOOP' (.seq (.clr 11) (.clr 9)))))
   let BODY' := St.seq GH' p.bodyTail
@@ -107,26 +109,20 @@ def permsF : ℕ → List ℕ → List (List ℕ)
   | 0, _ => [[]]
   | f + 1, l => if l = [] then [[]] else l.flatMap fun x => (permsF f (l.erase x)).map (x :: ·)
 
+def count10 (p : Parts) : ℕ :=
+  (nodesAux (.cons initT (.cons (IPT.compile SR (roundW p)) endT)) []).length
+
+-- y := max y cnt with mv
+def UPD2 : St := .seq (.mv 17 8) (.seq (.rep 16 (.seq (.inc 8) (.ifz 17 SK (.dec 17)))) (.mv 8 17))
+-- clear cnt/q only when not halted
+def CLRS2 : St := .seq (.clr 13) (.seq (.clr 14) (.clr 15))
+-- BODYM variant handled via upd: ifz q UPD (clr q; clr cnt)
+def mainX : IO Unit := do
+  IO.println s!"BP10: {count10 {}}"
+  IO.println s!"UPD2: {count10 {upd := UPD2}}"
 def main : IO Unit := do
-  IO.println s!"BP9 check: {count {}} / {countFull BP7.INIT ROUND}"
-  IO.println s!"FT1: {count {ft := FT1}}  FT2: {count {ft := FT2}}"
-  IO.println s!"no reg 23: {countFull (ren r23 BP7.INIT) (ren r23 ROUND)}"
-  IO.println s!"no reg 23 + FT1: {countFull (ren r23 BP7.INIT) (ren r23 (roundW {ft := FT1}))}"
-  let initN := IPT.compile SR (ren r23 BP7.INIT)
-  let mainN : IPT.T := .cons initN (.cons (IPT.compile SR (ren r23 (roundW {ft := FT1}))) endT)
-  let front := [24, 3, 2, 1, 6, 7, 4, 16, 5, 8, 11, 19, 12, 18, 20, 13, 15, 22, 14, 25]
-  for L in [front ++ [21, 9, 0, 17, 10], [24, 3, 2, 1, 6, 7, 4, 16, 5, 8, 11, 19, 12, 18, 20, 13, 15, 22, 14, 21, 25, 9, 0, 17, 10],
-      front ++ [9, 0, 21, 17, 10], front ++ [9, 21, 0, 17, 10]] do
-    let FI := staticF L initN [false]
-    let (b, pre, pc) := scanT mainN L (BP7.r0 0 4 10 2) FI
-    IO.println s!"{L.drop 19}: Fmin {staticF L mainN []} FI {FI} F0 {b} prefix {pre} steps cnt {pc}"
-  let front' := [24, 3, 2, 1, 6, 7, 4, 16, 5, 8, 11, 19, 12, 18, 20, 13, 15, 22, 14]
-  for t in permsF 6 [25, 21, 9, 0, 17, 10] do
-    let L := front' ++ t
-    let FI := staticF L initN [false]
-    let (b, pre, pc) := scanT mainN L (BP7.r0 0 4 10 2) FI
-    if b ≤ 9 then IO.println s!"{t}: FI {FI} F0 {b} prefix {pre} cnt {pc} Fmin {staticF L mainN []}"
-  let L := [23, 24, 3, 2, 1, 6, 7, 4, 16, 5, 8, 11, 19, 12, 18, 20, 13, 15, 22, 14, 25, 9, 0, 21, 17, 10]
-  let FI := staticF L initN [false]
-  let (b, pre, pc) := scanT mainN L (BP7.r0 0 4 10 2) FI
-  IO.println s!"final lay: FI {FI} Fmin {staticF L mainN []} F0 {b} prefix {pre} cnt {pc} path {pathAtStep mainN (BP7.r0 0 4 10 2) pre}"
+  IO.println s!"BP10: {count10 {}}"
+  IO.println s!"UPD2: {count10 {upd := UPD2}}"
+  IO.println s!"CLRS2 (+clr q, cnt in else): {count10 {clrs := CLRS2, updElse := .seq (.clr 12) (.clr 16)}}"
+  IO.println s!"sim0 = inc q: {count10 {sim0 := .inc 12}}"
+  IO.println s!"FT w/o clr ph: {count10 {ft := .seq (.rep 4 (.seq (.inc 21) (.ifz 2 (.inc 17) (.dec 2)))) (.seq (.mv 17 2) (.seq (.ifzD 17 SK (.inc 3)) (.seq (.mv 2 21) (.seq (.inc 1) (.seq (.clr 5) (.clr 7))))))}}"
