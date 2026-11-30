@@ -4,7 +4,7 @@ A short, non-technical overview of this repository. For the file map and history
 [README.md](README.md); for how to re-check the proof see [CHECKS.md](CHECKS.md).
 
 - Paper: [paper/BBB400.pdf](paper/BBB400.pdf)
-- Video explainer: [YOUTUBE_LINK]
+- Video explainer: https://youtu.be/FVnedGr7n7U
 
 ## Who did what
 
