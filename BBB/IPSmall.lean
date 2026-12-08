@@ -181,7 +181,7 @@ theorem leafB_sound {F : ℕ} {q : List Bool} {l : IPT.Lf} (h : leafB F q l = tr
     simp only [LeafOK] <;> first
     | exact ⟨h.1.1, runLeB_sound h.1.2, h.2, rfl⟩
     | exact ⟨h.1, runLeB_sound h.2⟩
-    | exact ⟨h.1.1.1, runLeB_sound h.1.1.2, h.1.2, h.2⟩
+    | exact ⟨h.1.1.1, runLeB_sound h.1.1.2, h.1.2, h.2, fun h' => by simp [P] at h'⟩
     | trivial
 
 theorem den_main : denB P.tbl (.node P.root) mainT = true := by decide +kernel
@@ -423,6 +423,7 @@ theorem tm_round (n a b e j : ℕ) (hab : a = 4 ∧ b = 10 ∧ e = 2) {T : ℤ �
   obtain ⟨pc, g, rfl, rfl, hR, hc, hcont, hF⟩ := hb
   set vs := lay.map (regsAt n a b e j)
   obtain ⟨n1, z, r1, hz⟩ := restart (P := P) (List.replicate g false ++ fileH vs lay.length) hR hc
+    (fun h => by simp [P] at h)
   rw [hcont] at r1 hz
   have e1 : tapeL (true :: (pathAt j ++ (List.replicate z false ++ (List.replicate g false ++
       fileH vs lay.length)))) = tpc (pathAt j) 0 (z + g) vs lay.length := by

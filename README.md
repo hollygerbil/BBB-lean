@@ -1,4 +1,4 @@
-# BBB(N) > BB^[BB(N)](N) for every N ≥ 400 — a Lean 4 formalization
+# BBB(N) > BB^[BB(N)](N) for every N ≥ 84 — a Lean 4 formalization
 
 By **Alon Yuval** (formalization written with Claude, Anthropic).
 
@@ -7,7 +7,7 @@ Short overview, credits and who did what: [SUMMARY.md](SUMMARY.md).
 This repository proves, in Lean 4 with Mathlib, that the **Beeping Busy Beaver** function
 dominates Busy Beaver iterated Busy-Beaver-many times, with an **explicit threshold**:
 
-> For every N ≥ 400:  BBB(N) > BB(BB(⋯BB(N)⋯)), with BB applied BB(N) times.
+> For every N ≥ 84:  BBB(N) > BB(BB(⋯BB(N)⋯)), with BB applied BB(N) times.
 
 The qualitative fact (BBB eventually dominates every function computable with a BB / halting
 oracle) is known (Aaronson, *The Busy Beaver Frontier*, 2020). What is new here, as far as we
@@ -24,9 +24,11 @@ know, is a machine-checked proof and an explicit, small threshold.
   [carrino/Coq-BBB4](https://github.com/carrino/Coq-BBB4) (in which BBB(2) = 6, BBB(3) = 55,
   BBB(4) = 32,779,478 were proved), and states `MainStatement`. The theorem
   `BBB.Coq.main : MainStatement` is proved in `BBB/Coq.lean`.
-* The state count of the constructed machine (461 states beyond n: 366 machine states, the
-  writer, 2 beep states) is computed **inside the kernel** (`decide +kernel`), not by trusted
-  evaluation.
+* The state counts of the constructed machines are checked by the kernel: the 84-state machine
+  is a Lean machine on `Fin 84`, and the 400-state family's count is computed by
+  `decide +kernel`, not by trusted evaluation.
+* The 84-state machine: [`machine/bbb84.pdf`](machine/bbb84.pdf) (annotated transition table)
+  and [`machine/bbb84.txt`](machine/bbb84.txt) (bbchallenge text format, beep state `AN`).
 
 Conventions (same as the bbchallenge wiki and the Coq development): 2 symbols, one
 bi-infinite tape, start in state 0 on a blank tape; the step that reads an undefined
@@ -48,6 +50,14 @@ The Lean toolchain also ships independent checkers (`leanchecker`, and `leanexpo
 `nanoda_bin`, an external kernel written in Rust); see *Independent checking* below.
 
 ## How the proof works
+
+The final theorem (`BBB.Sub.BBB_gt_iterBB_84`, `BBB/SubTop.lean`) has two cases:
+
+* **N > 2^14:** the earlier theorem `BBB_gt_iterBB_400` (sections 1–3 below): a family of
+  machines that reads N from its writer.
+* **84 ≤ N ≤ 2^14:** one fixed 84-state machine whose last beep comes after more than
+  `BB^[BB N] N` steps for every N ≤ 2^14 (section 5). Unreachable padding states make it count
+  for every N ≥ 84 (BBB is monotone).
 
 ### 1. The idea (see also [`proof.md`](proof.md))
 
@@ -131,11 +141,48 @@ Registers hold N, t, the previous value, and scratch. One round:
    keep the max runtime of those that halted.
 3. `FT`: move x into prev, setting the beep flag iff they differ; t := t + 1.
 
+### 4. Guests and the chain (files `V2*`)
+
+The first fixed machine of this kind (242 states, `V2Final`) simulates small cyclic-tag guests
+instead of all k-state Turing machines. Its guest library stays in use: `V2Embed*`, `V2TM*`
+show that guests simulate Turing machines (2-tag systems after Cook, then cyclic tag), so
+`BB(y) ≤ Γ(y)` for y ≥ 64, where Γ(x) is the largest halting time of a code m < 2^(2^x)
+(`V2Chain`, `V2Dom`). The 84-state machine reuses this chain for its guests.
+
+### 5. The 84-state machine (files `Sub*`)
+
+A Turing machine written directly (no compiler, no interpreter), with a new guest and a new
+way to decide when to beep. Details: [`notes/paper-proof-sub100.md`](notes/paper-proof-sub100.md)
+(proof on paper), [`notes/proof-84.md`](notes/proof-84.md) (Lean file map).
+
+* **Guest: binary (bitwise) cyclic tag.** Command `0` deletes the front data bit; command `1x`
+  appends `x` if the front bit is 1. The program is read cyclically; a run halts when the data
+  is empty. Guests still simulate Turing machines (TM → tag → cyclic tag → bitwise cyclic tag),
+  so their space use dominates BB (`SubGuest`).
+* **Space instead of time.** Round g starts with g free fuel pairs on the tape. Every append
+  uses one; a run that halts is committed, a run that runs out is rolled back. There is no step
+  counter.
+* **Growth by conservation.** Committed runs are merged into the next program counter P, so the
+  programs grow by the space used by all halting programs before them. A counter C and a second
+  pass (rename) make the total space T* of the ideal computation exceed `BB^[BB N] N` for every
+  N ≤ 2^14 (`SubChain`, `SubTstar`).
+* **Beep by failure.** A placement that finds fewer than 2 free pairs walks back through the
+  beep state. Every round g ≥ T* runs the ideal computation and is quiet; round T* − 1 beeps
+  (`SubRound`). So the beeps are finite, and the last one comes after more than T* steps.
+* **The machine.** The tape is read in pairs (f, v): one bit marks the region or read/unread,
+  one carries the data. A 100-state raw machine (`tools/sub100/m11.py`) was reduced to 84 by
+  merging states with compatible rows. `SubMach` holds the machine (generated by
+  `tools/sub100/genlean.py`); `SubZip` … `SubTop` prove, phase by phase, that it realises the
+  rounds. The exported table is isomorphic to the Lean machine (`tools/sub100/isocheck.py`).
+
 ## Repository map
 
-Current chain (used by the final theorem): `Spec, Coq, TM, Compute, TMCode, GTM, Frag,
-Rounds, Bits, Lit, Example (G), Gh, SL2, SLMacro, SLMacro2, BProg, BProg5, BL, BLS, BLC,
-BodyB, Small3, Small5, Small6` (some earlier files supply small lemmas).
+Current chain (used by the final theorem): `Spec, Coq, TM, GTM, Frag, Rounds, Bits, Lit,
+IPT, IPTC, IPTM, IPTG, IPSmall` (N ≥ 400), `V2Guest, V2Embed*, V2TM*, V2Family,
+V2Query, V2Chain, V2Dom` (guests and the chain), and for the 84-state
+machine `SubGuest, SubRound, SubChain, SubTstar, SubMach, SubZip, SubLay, SubPh1–4, SubExh,
+SubRun, SubCode, SubTop` with `BeepBound` (some earlier files supply small lemmas). The final
+theorem uses the 84-state machine and the 400-state family.
 
 Earlier stages, kept because they are correct and document the history (each proves its
 own version of the theorem):
@@ -150,7 +197,9 @@ own version of the theorem):
 | `BLS`, `Small4` | direct compiler: N₀ = 5,120 |
 | `BProg5`, `Small5` | tuned program: N₀ = 4,608 |
 | `Small6` | writer pre-loads the init constants: N₀ = 4,312 |
-| `IPT`, `IPTC`, `IPTM`, `IPSmall` | instruction-pointer backend: **N₀ = 400** (first 539, then 507, 468, 432, 425, 405) |
+| `IPT`, `IPTC`, `IPTM`, `IPSmall` | instruction-pointer backend: N₀ = 400 (first 539, then 507, 468, 432, 425, 405) |
+| `V2*` | guests instead of Turing machines, one fixed machine for N ≤ 399: N₀ = 242 |
+| `Sub*` | native 84-state machine, bitwise cyclic tag guests, space budget, beep by failure: **N₀ = 84** |
 
 ## History: how the number came down
 
@@ -172,7 +221,9 @@ own version of the theorem):
 | looping writer + checked INIT prefix | **432** | the empty register blocks are written by a 12-state loop with a unary counter right of the file (consumed to zeros, `IPWrite.lean`); a checked 13-step prefix of INIT (`IPGap.lean`) lets the initial gap shrink from 16 to 8 cells |
 | smaller STEP (`BProg8.lean`) | **425** | one tape move plus a conditional swap of L and R instead of mirrored LEFT/RIGHT, `divmod` with `nop`, no redundant `clr`, shorter `PRE`: 11 fewer DAG nodes (355 machine states) |
 | `PRE` consumes `q`, `a` (`BProg9.lean`) | **405** | `mv` instead of `add` in `PRE`, so `DEC`/`LEFT` need no `clr`: 9 fewer DAG nodes (346 machine states), K = 5·3⁴ |
-| no `tmp` register, shorter `FT` (`BProg10.lean`) | **400** | the temporary is `dq` (always zero where `tmp` was used), so one register less (2 chain states); flag via `mv tc prev; ifzD tc`: 4 fewer DAG nodes (340 machine states), K = 4·10² |
+| no `tmp` register, shorter `FT` (`BProg10.lean`) | 400 | the temporary is `dq` (always zero where `tmp` was used), so one register less (2 chain states); flag via `mv tc prev; ifzD tc`: 4 fewer DAG nodes (340 machine states), K = 4·10² |
+| guests, fixed machine (`V2*`) | 242 | N ≥ 400 is already proved, so one machine only has to beat G(399); it simulates small cyclic-tag guests (codes < 2^2^x) instead of all k-state TMs, with a chain Γ starting at 3 |
+| native machine (`Sub*`) | **84** | a Turing machine written directly instead of an interpreter + program; bitwise cyclic tag guests; rounds with a space budget instead of a time budget; beep when a placement runs out of space; conservation chain for growth; 100 raw states merged to 84 |
 
 The threshold is an upper bound produced by this construction, not the true point where
 BBB overtakes G.
@@ -185,6 +236,7 @@ Rust). See `CHECKS.md` for the commands and results.
 
 ## Maintenance notes
 
+* The independent checks were rerun at N₀ = 84; see `CHECKS.md`.
 * The trusted statement was moved into `BBB/Spec.lean` (imports only Mathlib, definitions
   only) so that a reviewer reads one short file; `BBB.Coq.main : MainStatement` proves it.
 * The proof was re-checked by two independent checkers (`leanchecker`, and the external

@@ -29,10 +29,17 @@ root = "tools.Boot"
 name = "gapscan"
 root = "tools.GapScan"
 
-[[lean_exe]]
-name = "nodes"
-root = "tools.Nodes"
 
 [[lean_exe]]
 name = "export"
 root = "tools.Export"
+
+[[lean_exe]]
+name = "v2meas"
+root = "tools.V2Meas"
+
+[[lean_exe]]
+name = "v2parts"
+root = "tools.V2Parts"
+
+

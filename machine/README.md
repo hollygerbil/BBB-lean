@@ -1,6 +1,30 @@
-# The 400-state beeping machine
+# The beeping machines
 
-Machine of the proof by Alon Yuval; exported by Claude (Anthropic) at the author's request.
+Machines of the proofs by Alon Yuval; exported by Claude (Anthropic) at the author's request.
+
+## The 84-state machine (`bbb84.*`)
+
+`bbb84.txt` is the beeping Turing machine of the N0 = 84 theorem (`BBB.Sub.BBB_gt_iterBB_84`,
+used for 84 ≤ N ≤ 2^14), on one line in the bbchallenge standard text format.
+
+- 84 states, named A, B, …, Z, AA, … (bijective base 26); the last one is `CF`. `A` is the
+  start state. Each state is `<write><move><next>` for read 0, then for read 1; states are
+  separated by `_`. There are no halting transitions: the machine never halts.
+- **Beep state: `AN`** (0-based index 39). The machine beeps at every step at which it is in
+  `AN`; it is visited only in rounds that run out of space.
+- `bbb84.names` gives, for every state, the states of the 100-state raw machine
+  (`tools/sub100/m11.py`) that were merged into it; `bbb84.pdf` is the annotated table with a
+  short description of how the machine works.
+- The table is checked against the Lean machine `BBB.Sub.Mm` (the machine of the proof):
+
+      lake env lean tools/sub100/Dump84.lean > tools/sub100/lean84.dump   # dump Mm.δ from Lean
+      cd tools/sub100 && python isocheck.py ../../machine/bbb84.txt lean84.dump AN
+
+  `isocheck.py` finds the two tables isomorphic (all 168 transitions, beep state ↦ `AN`).
+  The PDF is made by `tools/machine_pdf84.py`.
+- The last beep comes after more than BB^[BB N] N steps for every N ≤ 2^14.
+
+## The 400-state machine (`bbb400.txt`)
 
 `bbb400.txt` is the beeping Turing machine of the N0 = 400 theorem
 (`BBB.BBB_gt_iterBB_400`), on one line in the bbchallenge standard text format.

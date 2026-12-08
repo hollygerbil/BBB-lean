@@ -1,0 +1,140 @@
+"""Render tools/sub100/bbb84.txt (+ .names) as an HTML page for printing to PDF (local tool).
+
+Written by Claude (Anthropic) under Alon Yuval's direction.
+Usage: python tools/machine_pdf84.py OUT.html
+"""
+import html, re, sys
+
+TXT, NAMES = 'tools/sub100/bbb84.txt', 'tools/sub100/bbb84.names'
+BEEP = 'AN'
+
+rows_txt = open(TXT).read().strip().split('_')
+T = [re.findall(r'[01][LR][A-Z]+|---', r) for r in rows_txt]
+names = {}
+for l in open(NAMES):
+    if l.strip():
+        a, b = l.split(None, 1)
+        names[a] = b.strip()
+n = len(T)
+assert n == 84 and all(len(t) == 2 for t in T)
+
+
+def letters(i):
+    s, i = '', i + 1
+    while i:
+        i, r = divmod(i - 1, 26)
+        s = chr(65 + r) + s
+    return s
+
+
+GROUPS = [
+    ('writer', 'Writer', ('Wv', 'Wc', 'Wl', 'Wz', 'Ws', 'Xs')),
+    ('place', 'Placement / normalise / decrement', ('Pl', 'N1', 'N2', 'N3', 'D1', 'Df', 'Dv2')),
+    ('micro', 'Guest microstep (cyclic tag)', ('Cur', 'Mv', 'Xf', 'Xv', 'F1', 'F2', 'Dv', 'Dn', 'Pa', 'Ga', 'Ea', 'Ef')),
+    ('back', 'Back to cursor / wrap', ('B1', 'B2', 'B3', 'B4', 'Zv', 'Zf', 'Sk', 'WL', 'WM')),
+    ('rb', 'Rollback', ('Rb',)),
+    ('qend', 'Query end (merge / rename / quiet end)', ('Q1', 'Cv', 'Cf', 'Y', 'Z1', 'Bk', 'Rn', 'K1', 'K2')),
+    ('fwalk', 'F-walk (beep walk)', ('Fv', 'Ff')),
+]
+
+
+def group(raw):
+    first = raw.split('|')[0]
+    for key, label, pre in GROUPS:
+        if any(first == p or first.startswith(p) for p in pre):
+            return key, label
+    return 'other', 'Other'
+
+
+def cell(t):
+    c = ' tobeep' if t[2:] == BEEP else ''
+    return f"<td class='tr{c}'>{t}</td>"
+
+
+rows, counts = [], {}
+for i in range(n):
+    nm = letters(i)
+    raw = names[nm]
+    key, label = group(raw)
+    if nm == BEEP:
+        key, label = 'beep', 'BEEP STATE (F-walk phase 1, f cell)'
+    counts[key] = counts.get(key, 0) + 1
+    rawd = raw.replace('|', ' | ')
+    merged = ' (merged)' if '|' in raw else ''
+    rows.append(f"<tr class='{key}'><td class='num'>{i}</td><td class='nm'>{nm}</td>"
+                f"<td class='raw'>{html.escape(rawd)}</td>{cell(T[i][0])}{cell(T[i][1])}"
+                f"<td class='note'>{html.escape(label + merged)}</td></tr>")
+
+std = rows_txt
+std_wrapped = '_<wbr>'.join(std)
+nmerged = sum(1 for v in names.values() if '|' in v)
+page = f"""<!doctype html><html><head><meta charset='utf-8'><title>BBB 84-state machine</title>
+<style>
+@page {{ size: A4; margin: 14mm 12mm; }}
+body {{ font-family: 'Segoe UI', Arial, sans-serif; font-size: 9.5pt; color: #1b1b1f; }}
+h1 {{ font-size: 18pt; margin: 0 0 4px; }}
+h2 {{ font-size: 12pt; margin: 16px 0 6px; }}
+.sub {{ color: #555; margin-bottom: 10px; }}
+table {{ border-collapse: collapse; width: 100%; }}
+th, td {{ border-bottom: 1px solid #ddd; padding: 2px 6px; text-align: left; }}
+th {{ background: #24324a; color: #fff; font-weight: 600; }}
+thead {{ display: table-header-group; }}
+tr {{ page-break-inside: avoid; }}
+td.num {{ color: #777; text-align: right; width: 24px; }}
+td.nm {{ font-weight: 700; font-family: Consolas, monospace; width: 30px; }}
+td.raw {{ font-family: Consolas, monospace; font-size: 8.5pt; }}
+td.tr {{ font-family: Consolas, monospace; width: 50px; }}
+td.note {{ color: #444; font-size: 8.5pt; }}
+tr.writer td.nm {{ color: #1d7a3a; }} tr.place td.nm {{ color: #1f5fa8; }}
+tr.micro td.nm {{ color: #6a3fa0; }} tr.back td.nm {{ color: #7a5a1d; }}
+tr.rb td.nm {{ color: #a83232; }} tr.qend td.nm {{ color: #b35c00; }} tr.fwalk td.nm {{ color: #0f7c7c; }}
+td.tobeep {{ background: #ffd54a; font-weight: 700; }}
+tr.beep {{ background: #fff3c4; }}
+.legend span {{ display: inline-block; margin-right: 12px; font-weight: 600; }}
+.std {{ font-family: Consolas, monospace; font-size: 7.5pt; word-break: break-all; line-height: 1.35;
+        background: #f4f5f7; padding: 8px; border-radius: 4px; }}
+ul {{ margin: 4px 0; padding-left: 18px; }}
+code {{ font-size: 9pt; }}
+</style></head><body>
+<h1>The 84-state beeping Turing machine</h1>
+<div class='sub'>Machine of the theorem <b>BBB(N) &gt; BB<sup>BB(N)</sup>(N) for all N ≥ 84</b>
+(<code>BBB.Sub.BBB_gt_iterBB_84</code>, BBB/SubTop.lean; trusted statement <code>BBB.Coq.main</code>).
+Machine design and Lean proof by Claude (Anthropic) under Alon Yuval's direction.</div>
+<ul>
+<li>{n} states, 2 symbols, no halting transitions (the machine never halts). Start state <b>A</b>, blank tape.</li>
+<li>Beep state: <b>{BEEP}</b> (index {[letters(i) for i in range(n)].index(BEEP)}). The machine beeps at every step at which it is in this state;
+it is visited only in rounds that run out of space, and the last beep comes after more than BB<sup>BB(2<sup>14</sup>)</sup>(2<sup>14</sup>) steps.</li>
+<li>Transition <code>1RB</code> = write 1, move right, go to state B. States are named A … Z, AA, AB, … (bijective base 26).</li>
+<li>Obtained from a 100-state raw machine (<code>tools/sub100/m11.py</code>) by {nmerged} merges of states with compatible
+rows (column "raw states": the raw states sharing this state).</li>
+<li>Verified: this table is isomorphic to the machine <code>Mm</code> on which the Lean proof runs
+(<code>tools/sub100/isocheck.py</code>, all 168 transitions, beep state ↦ {BEEP}).
+Proof checked by Lean, leanchecker and nanoda; axioms propext, Classical.choice, Quot.sound only.</li>
+</ul>
+<h2>How it works</h2>
+<ul>
+<li><b>Tape in pairs</b> (f, v): f marks the region or read/unread, v carries the data. Layout:
+W (flag) | C (counter bits) | LB1 | P (program counter, read/unread marks) | Z | S | committed cells | current guest run | fuel pairs 01 … | blank.</li>
+<li><b>Rounds.</b> Round g starts with g free fuel pairs; the writer lays out W, C = 111, LB1, Z, S.</li>
+<li><b>Guest:</b> binary cyclic tag. Command 0 deletes the front data bit, command 1x appends x if the front bit is 1;
+the program is read cyclically and halts when the data is empty. Programs are enumerated by counting P down.</li>
+<li><b>Space budget:</b> every append uses a fuel pair; a run that halts is committed, a run that runs out is rolled back.
+Committed runs are merged into the next P (tower growth); C counts the queries; a rename starts a second pass.</li>
+<li><b>Beep:</b> a placement that finds fewer than 2 free pairs walks back to W through the beep state.
+With T* the space used by the ideal computation, rounds g ≥ T* are quiet and round T*−1 beeps, so the beep set is finite
+and its last element exceeds T* > BB<sup>BB(N)</sup>(N) for every N ≤ 2<sup>14</sup>.</li>
+</ul>
+<h2>Transition table</h2>
+<div class='legend'><span style='color:#1d7a3a'>■ writer</span><span style='color:#1f5fa8'>■ placement / normalise / decrement</span>
+<span style='color:#6a3fa0'>■ guest microstep</span><span style='color:#7a5a1d'>■ back to cursor / wrap</span>
+<span style='color:#a83232'>■ rollback</span><span style='color:#b35c00'>■ query end</span><span style='color:#0f7c7c'>■ F-walk</span>
+<span style='background:#fff3c4'>■ beep state</span><span style='background:#ffd54a'>■ transition into the beep state</span></div>
+<table><thead><tr><th>#</th><th>State</th><th>raw states</th><th>read 0</th><th>read 1</th><th>Phase</th></tr></thead>
+<tbody>
+{''.join(rows)}
+</tbody></table>
+<h2>Standard text format (bbchallenge)</h2>
+<div class='std'>{std_wrapped}</div>
+</body></html>"""
+open(sys.argv[1], 'w', encoding='utf-8').write(page)
+print('rows', len(rows), counts)

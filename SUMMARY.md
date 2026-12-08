@@ -1,15 +1,17 @@
-# BBB(N) beats "BB iterated BB(N) times", for all N ≥ 400
+# BBB(N) beats "BB iterated BB(N) times", for all N ≥ 84
 
 A short, non-technical overview of this repository. For the file map and history see
 [README.md](README.md); for how to re-check the proof see [CHECKS.md](CHECKS.md).
 
-- Paper: [paper/BBB400.pdf](paper/BBB400.pdf)
-- Video explainer: https://youtu.be/o45EZpjTKSs
+- The 84-state machine: [machine/bbb84.pdf](machine/bbb84.pdf) (annotated transition table),
+  [machine/bbb84.txt](machine/bbb84.txt) (bbchallenge text format, beep state `AN`)
+- Paper (400 version): [paper/BBB400.pdf](paper/BBB400.pdf)
+- Video explainer (400 version): https://youtu.be/o45EZpjTKSs
 
 ## Who did what
 
 The core idea of the construction is mine (Alon Yuval). All of the Lean code and proofs
-were written by Claude (Anthropic), working under my direction. Every result is checked by
+were written by Claude (Anthropic). Every result is checked by
 Lean, so nothing relies on trusting the model.
 
 ## The statement
@@ -22,7 +24,7 @@ In the usual notation this is BB<sup>BB(N)</sup>(N), with the superscript meanin
 composition, not a power. For example, the number of nested BB's in F(5) is
 BB(5) = 47,176,870.
 
-**Theorem (Lean):** for every N ≥ 400, **F(N) < BBB(N)**.
+**Theorem (Lean):** for every N ≥ 84, **F(N) < BBB(N)**.
 
 ## How it works
 
@@ -42,18 +44,39 @@ machine's simulated computation finishes.
 
 ## The explicit constant
 
-After the general proof, I directed Claude to optimize the construction. The work included
+After the general proof, Claude optimized the construction. The work included
 a specialized beeper, a verified compiler down to a single-tape, 2-symbol TM, and a
 400-state machine whose state count is checked by the kernel. The Lean proof stayed valid
 at every step. The bound went down over successive optimizations:
-1.4·10¹¹ → 4,312 → 539 → 400.
+1.4·10¹¹ → 4,312 → 539 → 400 → 84.
 
-To be honest: I understand the optimization part much less well than the core
-construction. I steered it at a high level, but many of the details are Claude's. I'm
-confident it's correct only because Lean checks it, not because I've followed every step
-myself.
+### From 400 to 84
+
+Since N ≥ 400 was already proved, the remaining range needs just one fixed machine whose last
+beep comes after F(N) for the small N. The final theorem uses an 84-state machine for
+84 ≤ N ≤ 2^14 and the 400-state proof for larger N. The design of the 84-state machine was
+Claude's idea:
+
+- It is a Turing machine written directly, without the compiler and interpreter of the
+  earlier machines.
+- Instead of simulating all k-state Turing machines, it runs tiny "guest" programs: bitwise
+  cyclic tag (delete the front bit, or append a bit if the front bit is 1). Guests can still
+  simulate Turing machines, so the longest guest runs dominate BB.
+- Each round has a fixed amount of tape space instead of a number of steps. A guest that
+  halts within the space is kept, one that runs out is undone.
+- The machine beeps when a round runs out of space. From some round on the space is enough
+  for everything, so the beeps stop, and the last one comes after more than F(N) steps for
+  every N ≤ 2^14.
+- A 100-state version was reduced to **84 states** by merging states with compatible rows.
 
 ## Credit
+
+The problem and the tools come from:
+
+- Scott Aaronson, who defined the Beeping Busy Beaver (*The Busy Beaver Frontier*, 2020);
+- the bbchallenge community and wiki, for the conventions (step counting, beep state, last-beep
+  score) and the standard text format of the machine file;
+- Mathlib, on which the whole Lean proof is built.
 
 The optimization relies heavily on existing community work:
 
@@ -61,6 +84,22 @@ The optimization relies heavily on existing community work:
   machines), which is the basis of the compiler backend;
 - Gregory Morse's verified beeping compiler, which served as a reference point;
 - carrino's Coq-BBB4 definitions, which the statement uses.
+
+The step from 400 to 84 builds on:
+
+- Matthew Cook's simulation of tag systems by cyclic tag systems, and Minsky's
+  simulation of Turing machines by tag systems: the guests reach BB through this chain
+  (our own variant of the TM → tag step, formalised in Lean);
+- the work of Turlough Neary and Damien Woods on efficient small universal systems, and the
+  explicit TM → cyclic tag sketch in Cotler et al. (arXiv:2510.08342), which Claude used
+  when designing these layers;
+- state merging of unused transitions as done by Gregory Morse (SAT-based merging) and by
+  Joseph M. Shunia (arXiv:2609.30306, reachability-restricted merging), the model for merging states
+  with compatible rows;
+- Bitwise Cyclic Tag, created by "r.e.s." in 2005 (esolangs wiki), the guest language of the
+  84-state machine.
+
+Everything from 400 to 84 is also checked by Lean, with the same trusted definitions.
 
 ## Definitions and checking
 

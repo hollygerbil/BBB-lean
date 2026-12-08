@@ -1,0 +1,375 @@
+import BBB.SubGuest
+
+/-!
+# sub100: round semantics and the threshold theorem
+
+Designed by Claude (Anthropic) under Alon Yuval's direction.
+
+A round with fuel `f` (`fstep`) and the ideal round without fuel (`istep`), code by code, as in
+tools/sub100/ref6.py. State: rename flag, counter `C` (tape order, LSB last), program counter `P`
+(LSB first), committed bits `com`, `rb` = the previous code was rolled back (its placement is
+reused, so the next placement is free).
+
+Threshold: if the ideal round consumes `T` pairs, every round with fuel `≥ T` ends quietly
+(`quiet_of`) and the round with fuel `T - 1` beeps (`beep_of`).
+-/
+
+namespace BBB
+namespace Sub
+
+open V2 Classical
+
+/-! ## Halting appends -/
+
+theorem bN_none {p : List Bool} {n : ℕ} {s : BS} (h1 : bN p n = some s) (h2 : bstep p s = none) :
+    ∀ k, bN p (n + 1 + k) = none := by
+  intro k
+  rw [bN, bRun_add, bRun_add, ← bN, h1]
+  simp [h2, bRun]
+
+theorem halts_unique {p : List Bool} {r r' : ℕ} (h : HaltsWith p r) (h' : HaltsWith p r') :
+    r = r' := by
+  obtain ⟨n, s, h1, h2, rfl⟩ := h
+  obtain ⟨n', s', h1', h2', rfl⟩ := h'
+  rcases lt_trichotomy n n' with hlt | rfl | hlt
+  · have := bN_none h1 h2 (n' - n - 1)
+    rw [show n + 1 + (n' - n - 1) = n' by omega, h1'] at this
+    simp at this
+  · rw [h1] at h1'; cases h1'; rfl
+  · have := bN_none h1' h2' (n - n' - 1)
+    rw [show n' + 1 + (n - n' - 1) = n by omega, h1] at this
+    simp at this
+
+/-- Appends of the halting run (`none`: the program does not halt). -/
+noncomputable def hr (p : List Bool) : Option ℕ :=
+  if h : ∃ r, HaltsWith p r then some (Nat.find h) else none
+
+theorem hr_eq {p : List Bool} {r : ℕ} (h : HaltsWith p r) : hr p = some r := by
+  unfold hr
+  rw [dif_pos ⟨r, h⟩]
+  exact congrArg some (halts_unique (Nat.find_spec (⟨r, h⟩ : ∃ r, HaltsWith p r)) h)
+
+theorem hr_some {p : List Bool} {r : ℕ} (h : hr p = some r) : HaltsWith p r := by
+  unfold hr at h
+  split at h
+  · rename_i hx; cases h; exact Nat.find_spec hx
+  · cases h
+
+theorem hr_none {p : List Bool} (h : hr p = none) (r : ℕ) : ¬ HaltsWith p r := by
+  intro hh; rw [hr_eq hh] at h; cases h
+
+/-! ## Binary counters -/
+
+/-- Decrement, LSB first: the new list and the program word above the lowest `1`. -/
+def dec : List Bool → Option (List Bool × List Bool)
+  | [] => none
+  | true :: t => some (false :: t, t)
+  | false :: t => (dec t).map fun q => (true :: q.1, q.2)
+
+theorem dec_val : ∀ {l l' w : List Bool}, dec l = some (l', w) →
+    ofBits l' + 1 = ofBits l ∧ l'.length = l.length
+  | [], _, _, h => by simp [dec] at h
+  | true :: t, l', w, h => by
+    simp only [dec, Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h; simp; omega
+  | false :: t, l', w, h => by
+    simp only [dec, Option.map_eq_some_iff, Prod.mk.injEq] at h
+    obtain ⟨⟨a, b⟩, hq, rfl, rfl⟩ := h
+    obtain ⟨h1, h2⟩ := dec_val hq
+    simp; omega
+
+theorem dec_none_iff : ∀ {l : List Bool}, dec l = none ↔ ofBits l = 0
+  | [] => by simp [dec]
+  | true :: t => by simp [dec]
+  | false :: t => by
+    simp only [dec, Option.map_eq_none_iff, ofBits_cons, Bool.false_eq_true, ite_false,
+      zero_add]
+    rw [dec_none_iff]; omega
+
+theorem dec_some_of {l : List Bool} (h : ofBits l ≠ 0) : ∃ l' w, dec l = some (l', w) := by
+  cases hd : dec l with
+  | none => exact absurd (dec_none_iff.mp hd) h
+  | some q => exact ⟨q.1, q.2, rfl⟩
+
+theorem dec_spec (w : List Bool) : ∀ j : ℕ,
+    dec (List.replicate j false ++ true :: w) = some (List.replicate j true ++ false :: w, w)
+  | 0 => by simp [dec]
+  | j + 1 => by simp [List.replicate_succ, dec, dec_spec w j]
+
+theorem ofBits_inj : ∀ {a b : List Bool}, a.length = b.length → ofBits a = ofBits b → a = b
+  | [], [], _, _ => rfl
+  | [], _ :: _, h, _ => by simp at h
+  | _ :: _, [], h, _ => by simp at h
+  | x :: a, y :: b, h, h' => by
+    simp only [List.length_cons, add_left_inj] at h
+    simp only [ofBits_cons] at h'
+    have hx : x = y := by cases x <;> cases y <;> first | rfl | (simp at h'; omega)
+    subst hx
+    rw [ofBits_inj h (by omega)]
+
+/-! ## States and steps -/
+
+structure St where
+  flag : Bool
+  C : List Bool
+  P : List Bool
+  com : List Bool
+  rb : Bool
+
+def St.need (s : St) : ℕ := if s.rb then 0 else 2
+
+def merged (s : St) : List Bool := List.replicate s.P.length true ++ [true, true] ++ s.com
+
+/-- Query end (`P` exhausted): `none` = quiet round end. -/
+def qend (s : St) : Option St :=
+  match dec s.C.reverse with
+  | some (C', _) => some ⟨s.flag, C'.reverse, merged s, [], false⟩
+  | none => if s.flag then none else
+      some ⟨true, List.replicate (s.C.length + 1) true ++ (merged s).dropLast, [], [], false⟩
+
+def commit (s : St) (P' : List Bool) (r : ℕ) : St :=
+  ⟨s.flag, s.C, P', s.com ++ false :: List.replicate (r + 1) true, false⟩
+
+def rollback (s : St) (P' : List Bool) : St := ⟨s.flag, s.C, P', s.com, true⟩
+
+inductive IR
+  | next (s : St) (c : ℕ)
+  | quiet (c : ℕ)
+
+/-- Ideal step: next state and the pairs it consumes. -/
+noncomputable def istep (s : St) : IR :=
+  match dec s.P with
+  | some (P', w) =>
+    match hr (w ++ [false]) with
+    | some r => .next (commit s P' r) (s.need + r)
+    | none => .next (rollback s P') s.need
+  | none =>
+    match qend s with
+    | some s' => .next s' s.need
+    | none => .quiet s.need
+
+inductive FR
+  | next (s : St) (f : ℕ)
+  | quiet
+  | beep
+
+/-- Step of a round with `f` free pairs. -/
+noncomputable def fstep (f : ℕ) (s : St) : FR :=
+  if f < s.need then .beep else
+  match dec s.P with
+  | some (P', w) =>
+    match hr (w ++ [false]) with
+    | some r => if r ≤ f - s.need then .next (commit s P' r) (f - s.need - r)
+                else .next (rollback s P') (f - s.need)
+    | none => .next (rollback s P') (f - s.need)
+  | none =>
+    match qend s with
+    | some s' => .next s' (f - s.need)
+    | none => .quiet
+
+theorem need_le_c {s s' : St} {c : ℕ} (h : istep s = .next s' c) : s.need ≤ c := by
+  unfold istep at h
+  split at h
+  · split at h <;> (cases h; omega)
+  · split at h
+    · cases h; omega
+    · cases h
+
+theorem follow {s s' : St} {c f : ℕ} (h : istep s = .next s' c) (hf : c ≤ f) :
+    fstep f s = .next s' (f - c) := by
+  have hn := need_le_c h
+  unfold istep at h
+  unfold fstep
+  rw [if_neg (by omega)]
+  rcases hd : dec s.P with _ | ⟨P', w⟩
+  · simp only [hd] at h
+    rcases hq : qend s with _ | s''
+    · simp only [hq] at h; cases h
+    · simp only [hq, IR.next.injEq] at h; obtain ⟨rfl, rfl⟩ := h; simp
+  · simp only [hd] at h
+    rcases hh : hr (w ++ [false]) with _ | r
+    · simp only [hh, IR.next.injEq] at h; obtain ⟨rfl, rfl⟩ := h; simp [hh]
+    · simp only [hh, IR.next.injEq] at h; obtain ⟨rfl, rfl⟩ := h
+      simp only [hh]; rw [if_pos (by omega)]; congr 1; omega
+
+theorem follow_q {s : St} {c f : ℕ} (h : istep s = .quiet c) (hf : c ≤ f) :
+    fstep f s = .quiet := by
+  unfold istep at h
+  unfold fstep
+  rcases hd : dec s.P with _ | ⟨P', w⟩
+  · simp only [hd] at h
+    rcases hq : qend s with _ | s''
+    · simp only [hq, IR.quiet.injEq] at h; subst h
+      rw [if_neg (by omega)]
+    · simp only [hq] at h; cases h
+  · simp only [hd] at h
+    rcases hh : hr (w ++ [false]) with _ | r <;> simp only [hh] at h <;> cases h
+
+theorem quiet_c {s : St} {c : ℕ} (h : istep s = .quiet c) : c = s.need := by
+  unfold istep at h
+  split at h
+  · split at h <;> cases h
+  · split at h
+    · cases h
+    · cases h; rfl
+
+theorem rb_c {s s' : St} {c : ℕ} (h : istep s = .next s' c) (hrb : s'.rb = true) :
+    c = s.need := by
+  unfold istep at h
+  split at h
+  · split at h
+    · cases h; simp [commit] at hrb
+    · cases h; rfl
+  · split at h
+    · rename_i s'' hq
+      cases h
+      unfold qend at hq
+      split at hq
+      · cases hq; simp at hrb
+      · split at hq
+        · cases hq
+        · cases hq; simp at hrb
+    · cases h
+
+/-! ## Runs -/
+
+/-- The ideal run from `s` ends quietly after consuming `T` pairs. -/
+inductive IReach : St → ℕ → Prop
+  | quiet {s : St} {c : ℕ} : istep s = .quiet c → IReach s c
+  | next {s s' : St} {c T : ℕ} : istep s = .next s' c → IReach s' T → IReach s (c + T)
+
+/-- The round from `s` with `f` free pairs ends with a beep (`true`) or quietly (`false`). -/
+inductive FEnd : ℕ → St → Bool → Prop
+  | beep {f : ℕ} {s : St} : fstep f s = .beep → FEnd f s true
+  | quiet {f : ℕ} {s : St} : fstep f s = .quiet → FEnd f s false
+  | next {f f' : ℕ} {s s' : St} {b : Bool} : fstep f s = .next s' f' → FEnd f' s' b → FEnd f s b
+
+theorem need_le {s : St} {T : ℕ} (h : IReach s T) : s.need ≤ T := by
+  cases h with
+  | quiet h => rw [quiet_c h]
+  | next h _ => have := need_le_c h; omega
+
+/-- **Enough fuel: quiet.** -/
+theorem quiet_of {s : St} {T : ℕ} (h : IReach s T) : ∀ f, T ≤ f → FEnd f s false := by
+  induction h with
+  | quiet h => intro f hf; exact .quiet (follow_q h hf)
+  | next h _ ih =>
+    rename_i c T
+    intro f hf
+    exact .next (follow h (by omega)) (ih _ (by omega))
+
+/-- **One pair short: beep.** -/
+theorem beep_of {s : St} {T : ℕ} (h : IReach s T) (hT : 1 ≤ T) : FEnd (T - 1) s true := by
+  induction h with
+  | quiet h =>
+    rename_i s c
+    have hc := quiet_c h
+    refine .beep ?_
+    unfold fstep
+    rw [if_pos]
+    unfold St.need at hc ⊢; split_ifs at hc ⊢ <;> omega
+  | next h h2 ih =>
+    rename_i s s' c T
+    by_cases hT' : 1 ≤ T
+    · rw [show c + T - 1 = c + (T - 1) by omega]
+      exact .next (follow h (by omega)) (by rw [show c + (T - 1) - c = T - 1 by omega]; exact ih hT')
+    · have hT0 : T = 0 := by omega
+      have hn := need_le h2
+      rw [hT0] at hn
+      have hrb : s'.rb = true := by
+        unfold St.need at hn; split_ifs at hn with hb
+        · exact hb
+        · omega
+      have hc := rb_c h hrb
+      refine .beep ?_
+      unfold fstep
+      rw [if_pos]
+      rw [hT0] at hT
+      unfold St.need at hc ⊢; split_ifs at hc ⊢ <;> omega
+
+/-! ## Termination -/
+
+/-- Lexicographic measure: rename flag, counter, program counter. -/
+def μ (s : St) : ℕ ×ₗ (ℕ ×ₗ ℕ) :=
+  toLex (cond s.flag 0 1, toLex (ofBits s.C.reverse, ofBits s.P))
+
+theorem μ_commit {s : St} {P' w : List Bool} (hd : dec s.P = some (P', w)) (r : ℕ) :
+    μ (commit s P' r) < μ s := by
+  have := (dec_val hd).1
+  simp only [μ, commit, Prod.Lex.toLex_lt_toLex]
+  simp; omega
+
+theorem μ_rollback {s : St} {P' w : List Bool} (hd : dec s.P = some (P', w)) :
+    μ (rollback s P') < μ s := by
+  have := (dec_val hd).1
+  simp only [μ, rollback, Prod.Lex.toLex_lt_toLex]
+  simp; omega
+
+theorem μ_qend {s s' : St} (hq : qend s = some s') : μ s' < μ s := by
+  unfold qend at hq
+  split at hq
+  · rename_i C' w hd
+    cases hq
+    have := (dec_val hd).1
+    simp only [μ, Prod.Lex.toLex_lt_toLex, List.reverse_reverse]
+    simp; omega
+  · split at hq
+    · cases hq
+    · rename_i hf
+      cases hq
+      simp only [μ, Prod.Lex.toLex_lt_toLex]
+      left; simp [hf]
+
+theorem μ_istep {s s' : St} {c : ℕ} (h : istep s = .next s' c) : μ s' < μ s := by
+  unfold istep at h
+  split at h
+  · rename_i P' w hd
+    split at h
+    · cases h; exact μ_commit hd _
+    · cases h; exact μ_rollback hd
+  · split at h
+    · rename_i s'' hq; cases h; exact μ_qend hq
+    · cases h
+
+theorem μ_fstep {s s' : St} {f f' : ℕ} (h : fstep f s = .next s' f') : μ s' < μ s := by
+  unfold fstep at h
+  split at h
+  · cases h
+  · split at h
+    · rename_i P' w hd
+      split at h
+      · split at h
+        · cases h; exact μ_commit hd _
+        · cases h; exact μ_rollback hd
+      · cases h; exact μ_rollback hd
+    · split at h
+      · rename_i s'' hq; cases h; exact μ_qend hq
+      · cases h
+
+theorem iterm : ∀ s : St, ∃ T, IReach s T := by
+  intro s
+  induction h : μ s using WellFoundedLT.induction generalizing s with
+  | ind m ih =>
+    cases hs : istep s with
+    | quiet c => exact ⟨c, .quiet hs⟩
+    | next s' c =>
+      obtain ⟨T, hT⟩ := ih (μ s') (h ▸ μ_istep hs) s' rfl
+      exact ⟨c + T, .next hs hT⟩
+
+theorem fterm : ∀ (s : St) (f : ℕ), ∃ b, FEnd f s b := by
+  intro s
+  induction h : μ s using WellFoundedLT.induction generalizing s with
+  | ind m ih =>
+    intro f
+    cases hs : fstep f s with
+    | beep => exact ⟨true, .beep hs⟩
+    | quiet => exact ⟨false, .quiet hs⟩
+    | next s' f' =>
+      obtain ⟨b, hb⟩ := ih (μ s') (h ▸ μ_fstep hs) s' rfl f'
+      exact ⟨b, .next hs hb⟩
+
+/-- The start of every round. -/
+def s0 : St := ⟨false, [true, true, true], [], [], false⟩
+
+end Sub
+end BBB

@@ -36,6 +36,8 @@ structure Prog where
   Z : ℕ
   kOf : ℕ → ℕ
   cells : List Bool
+  /-- Trap the rows that a program never uses (state merging, see `V3Merge`): they halt. -/
+  trap : Bool := false
 
 inductive Q where
   | node (i : ℕ)
@@ -62,7 +64,9 @@ def into (P : Prog) (b : Bool) : Tg → Act
   | .node j => (b, true, .inl (.node j))
   | .leaf (.inc x) => (b, true, .inl (.D false (P.kOf x)))
   | .leaf (.dnz x) => (b, true, .inl (.D true (P.kOf x)))
-  | .leaf .beep => (b, true, .inl .BEEP)
+  -- a beep leaf steps LEFT onto the previous path bit and leaves the body (exit `true`); the top
+  -- machine's beep state reads that bit (always `1`), steps back and resumes at `BRK 0`
+  | .leaf .beep => (b, false, .inr true)
   | .leaf (.brk k) => brkT k b
   | .leaf (.cont k) => contT k b
   | .leaf .halt => (b, true, .inr false)
@@ -77,7 +81,7 @@ def δ (P : Prog) : Q → Bool → Act
       into P b (if b then c.2 else c.1)
   | .D op k, true => (true, true, .inl (if k ≤ 1 then opStart op else .D op (k - 1)))
   | .D _ _, false => (false, true, .inl .SELm)
-  | .SELm, _ => (true, true, .inl .SELg)
+  | .SELm, b => if b && P.trap then (false, false, .inr false) else (true, true, .inl .SELg)
   | .SELg, false => (false, true, .inl .SELg)
   | .SELg, true => (true, true, .inl .SELf)
   | .SELf, true => (true, true, .inl .SELf)
@@ -87,7 +91,7 @@ def δ (P : Prog) : Q → Bool → Act
   | .SELa, _ => (true, false, .inl .SELb)
   | .SELb, true => (true, false, .inl .SELb)
   | .SELb, false => (false, true, .inl .SELc)
-  | .SELc, _ => (false, false, .inl .R1)
+  | .SELc, b => if !b && P.trap then (false, false, .inr false) else (false, false, .inl .R1)
   | .INCm, _ => (true, true, .inl .INCg)
   | .INCg, false => (false, true, .inl .INCg)
   | .INCg, true => (true, true, .inl .INCf)
@@ -102,10 +106,10 @@ def δ (P : Prog) : Q → Bool → Act
   | .Pc1, false => (true, true, .inl .Pd1)
   | .Pd1, true => (false, true, .inl .Pc1)
   | .Pd1, false => (false, true, .inl .C1)
-  | .C1, s => (s, true, .inl .C2)
+  | .C1, s => if !s && P.trap then (false, false, .inr false) else (s, true, .inl .C2)
   | .C2, false => (false, false, .inl .R2)
   | .C2, true => (true, false, .inl .C3)
-  | .C3, _ => (false, false, .inl .WL)
+  | .C3, b => if !b && P.trap then (false, false, .inr false) else (false, false, .inl .WL)
   | .WL, true => (true, false, .inl .WL)
   | .WL, false => (false, false, .inl .WLz)
   | .WLz, true => (true, false, .inl .WL)
@@ -129,7 +133,7 @@ def δ (P : Prog) : Q → Bool → Act
   | .R2g, false => (false, false, .inl .R2g)
   | .R2g, true => (false, false, .inl (.BRK 1))
   | .BRK k, b => brkT k b
-  | .CONT k, b => contT k b
+  | .CONT k, b => if !b && (k == 1) && P.trap then (false, false, .inr false) else contT k b
   | .W _, true => (true, false, .inl (.W 0))
   | .W i, false =>
       if i + 1 > P.Z then (false, true, .inl .SEEK) else (false, false, .inl (.W (i + 1)))
@@ -863,15 +867,16 @@ theorem reach_brk (Rest : List Bool) :
 on the last bit of the remaining path. -/
 theorem reach_cont (Rest : List Bool) :
     ∀ (p : List Bool) (k : ℕ), 1 ≤ k → k ≤ p.count true →
+      (P.trap = true → (p.reverse.take k).all id = true) →
       ∃ n, Reach (mach P) (.CONT k) (tapeL (true :: (p ++ Rest))) p.length n (.W 0)
         (tapeL (true :: ((IPT.contR k p.reverse).reverse ++
           (List.replicate (p.length - (IPT.contR k p.reverse).length) false ++ Rest))))
         (IPT.contR k p.reverse).length := by
   intro p
   induction p using List.reverseRecOn generalizing Rest with
-  | nil => intro k hk hc; simp at hc; omega
+  | nil => intro k hk hc _; simp at hc; omega
   | append_singleton p0 b ih =>
-    intro k hk hc
+    intro k hk hc htr
     have hb : tapeL (true :: (p0 ++ [b] ++ Rest)) ((p0 ++ [b]).length : ℤ) = b := by
       have := tapeL_at (true :: p0) Rest b
       simp only [List.cons_append, List.append_assoc] at this ⊢
@@ -893,10 +898,15 @@ theorem reach_cont (Rest : List Bool) :
     obtain ⟨j, rfl⟩ : ∃ j, k = j + 1 := ⟨k - 1, by omega⟩
     cases b with
     | false =>
+      have htf : P.trap = false := by
+        cases h : P.trap
+        · rfl
+        · have := htr h; simp at this
       have r1 := step_at (A := mach P) (q := .CONT (j + 1)) (q' := .CONT (j + 1)) (w := false)
-        (d := false) hb (by simp [mach, δ, contT])
+        (d := false) hb (by simp [mach, δ, contT, htf])
       rw [eclr, moveHead_false] at r1
       obtain ⟨n, hn⟩ := ih (false :: Rest) (j + 1) hk (by simpa using hc)
+        (fun h => absurd h (by simp [htf]))
       have hl := hlen (j + 1) p0.reverse
       simp only [List.length_reverse] at hl
       refine ⟨_, Reach.cast (r1.trans' hn rfl (by simp)) ?_ ?_⟩
@@ -922,6 +932,12 @@ theorem reach_cont (Rest : List Bool) :
           (d := false) hb (by simp [mach, δ, contT])
         rw [eclr, moveHead_false] at r1
         obtain ⟨n, hn⟩ := ih (false :: Rest) (j + 1) (by omega) (by simp at hc; omega)
+          (fun h => by
+            have := htr h
+            simp only [List.reverse_append, List.reverse_singleton, List.singleton_append,
+              List.take_succ_cons, List.all_cons] at this
+            simp only [Bool.and_eq_true] at this
+            exact this.2)
         have hl := hlen (j + 1) p0.reverse
         simp only [List.length_reverse] at hl
         refine ⟨_, Reach.cast (r1.trans' hn rfl (by simp)) ?_ ?_⟩
@@ -1516,7 +1532,8 @@ theorem leaf_brk {t : IPT.T} (hden : Den P (.node P.root) t) {q : List Bool}
 /-- A `cont k` leaf (`1 ≤ k`, at least `k` ones on the path). -/
 theorem leaf_cont {t : IPT.T} (hden : Den P (.node P.root) t) {q : List Bool}
     (hq : (IPT.descend t q).2 = q) {k : ℕ} (hl : (IPT.descend t q).1 = .cont k) (hk : 1 ≤ k)
-    (hc : k ≤ q.count true) {g : ℕ} {vs : List ℕ} (hR : RunLe P.Z q) :
+    (hc : k ≤ q.count true)
+    (htr : P.trap = true → (q.reverse.take k).all id = true) {g : ℕ} {vs : List ℕ} (hR : RunLe P.Z q) :
     ∃ n G, Reach (mach P) (.node P.root) (tpc q 0 g vs vs.length) 1 n (.node P.root)
       (tpc (IPT.cont k q) 0 G vs vs.length) 1 ∧ g ≤ G ∧
       q.length + g = (IPT.cont k q).length + G := by
@@ -1524,12 +1541,32 @@ theorem leaf_cont {t : IPT.T} (hden : Den P (.node P.root) t) {q : List Bool}
     hden (by intro i hi; rw [hq] at hi ⊢; exact tpc_cell q 0 g vs vs.length i hi)
   rw [hq] at r1 hb; rw [hl] at hδ
   set Rest := List.replicate g false ++ fileH vs vs.length with hRest
-  obtain ⟨n2, r2⟩ := reach_cont (P := P) Rest q k hk hc
+  obtain ⟨n2, r2⟩ := reach_cont (P := P) Rest q k hk hc htr
   have eT : tapeL (true :: (q ++ Rest)) = tpc q 0 g vs vs.length := by simp [tpc, hRest]
   rw [eT] at r2
   obtain ⟨m, rfl⟩ := Reach.pos r2 (by simp)
   have hb' : tpc q 0 g vs vs.length (q.length : ℤ) = b := by convert hb using 2; simp
-  have r2' := Reach.swap_first (q := .node i') (by rw [hb', hδ]; rfl) (Reach.cast_end r2 rfl)
+  have hcont : (mach P).δ (.CONT k) b = contT k b := by
+    simp only [mach, δ]
+    cases htp : P.trap
+    · simp
+    · have h1 := htr htp
+      obtain ⟨q', c, rfl⟩ : ∃ q' c, q = q' ++ [c] := by
+        rcases List.eq_nil_or_concat q with h | ⟨q', c, h⟩
+        · subst h; simp at hc; omega
+        · exact ⟨q', c, by simpa using h⟩
+      obtain ⟨k', rfl⟩ : ∃ k', k = k' + 1 := ⟨k - 1, by omega⟩
+      simp only [List.reverse_append, List.reverse_singleton, List.singleton_append,
+        List.take_succ_cons, List.all_cons, Bool.and_eq_true, id] at h1
+      have hbc : b = c := by
+        rw [← hb']
+        simp only [tpc]
+        have := tapeL_at (true :: q') (List.replicate 0 true ++ (List.replicate g false ++
+          fileH vs vs.length)) c
+        convert this using 2 <;> simp
+      subst hbc; simp [h1.1]
+  have r2' := Reach.swap_first (q := .node i') (by rw [hb', hδ, hcont]; rfl)
+    (Reach.cast_end r2 rfl)
   set p0 := (IPT.contR k q.reverse).reverse with hp0
   obtain ⟨d, hd⟩ := IPT.contR_drop k q.reverse
   have hp0q : p0 = q.take (q.length - d) := by
@@ -1728,14 +1765,16 @@ theorem sim_brk {t : IPT.T} (hden : Den P (.node P.root) t) {p : List Bool} {k m
 theorem sim_cont {t : IPT.T} (hden : Den P (.node P.root) t) {p : List Bool} {k m : ℕ}
     (hdes : IPT.descend t p = (.cont k, p ++ List.replicate m false))
     (hR : RunLe P.Z (p ++ List.replicate m false)) (hk : 1 ≤ k)
-    (hc : k ≤ (p ++ List.replicate m false).count true) {g : ℕ} (hm : m ≤ g) (vs : List ℕ) :
+    (hc : k ≤ (p ++ List.replicate m false).count true)
+    (htr : P.trap = true → ((p ++ List.replicate m false).reverse.take k).all id = true)
+    {g : ℕ} (hm : m ≤ g) (vs : List ℕ) :
     ∃ n g', Reach (mach P) (.node P.root) (tpc p 0 g vs vs.length) 1 n (.node P.root)
       (tpc (IPT.cont k (p ++ List.replicate m false)) 0 g' vs vs.length) 1 ∧
       p.length + g ≤ (IPT.cont k (p ++ List.replicate m false)).length + g' := by
   have hid := IPT.descend_idem t p
   rw [hdes] at hid
   obtain ⟨n, G, r, -, hG⟩ := leaf_cont (P := P) hden (q := p ++ List.replicate m false)
-    (by rw [hid]) (by rw [hid]) hk hc (g := g - m) (vs := vs) hR
+    (by rw [hid]) (by rw [hid]) hk hc htr (g := g - m) (vs := vs) hR
   have hT : tpc p 0 g vs vs.length = tpc (p ++ List.replicate m false) 0 (g - m) vs vs.length := by
     rw [tpc_pad]; congr 1; omega
   refine ⟨_, _, Reach.cast_start r hT.symm, ?_⟩
@@ -1750,7 +1789,8 @@ def LeafOK (P : Prog) (lay : List ℕ) (Fmin : ℕ) (q : List Bool) : IPT.Lf →
   | .dnz x => q.length + P.kOf x + 3 ≤ Fmin ∧ RunLe P.Z q ∧ x ∈ lay ∧
       P.kOf x = lay.length - lay.idxOf x
   | .brk _ => q.length ≤ Fmin ∧ RunLe P.Z q
-  | .cont k => q.length ≤ Fmin ∧ RunLe P.Z q ∧ 1 ≤ k ∧ k ≤ q.count true
+  | .cont k => q.length ≤ Fmin ∧ RunLe P.Z q ∧ 1 ≤ k ∧ k ≤ q.count true ∧
+      (P.trap = true → (q.reverse.take k).all id = true)
   | _ => True
 
 def TreeOK (P : Prog) (lay : List ℕ) (Fmin : ℕ) (t : IPT.T) : Prop :=
@@ -1812,12 +1852,12 @@ theorem sim_step {t : IPT.T} (hden : Den P (.node P.root) t) {lay : List ℕ} (h
     cases he
     simpa using sim_brk hden hdes hR hq' (g := g) (by simp only [List.length_append, List.length_replicate] at hD; omega) (lay.map r)
   | cont k =>
-    obtain ⟨hD, hR, hk, hc⟩ := hlok
+    obtain ⟨hD, hR, hk, hc, htr⟩ := hlok
     dsimp only at hs
     simp only [Option.some.injEq, Prod.mk.injEq] at hs
     obtain ⟨he, -⟩ := hs
     cases he
-    simpa using sim_cont hden hdes hR hk hc (g := g) (by simp only [List.length_append, List.length_replicate] at hD; omega) (lay.map r)
+    simpa using sim_cont hden hdes hR hk hc htr (g := g) (by simp only [List.length_append, List.length_replicate] at hD; omega) (lay.map r)
   | beep => dsimp only at hs; simp at hs
   | halt => dsimp only at hs; simp at hs
   | exit _ => dsimp only at hs; simp at hs
@@ -1886,12 +1926,12 @@ theorem sim_stepG {t : IPT.T} (hden : Den P (.node P.root) t) {lay : List ℕ} (
     cases he
     simpa using sim_brk hden hdes hR hq' (g := g) (by simp only [List.length_append, List.length_replicate] at hD; omega) (lay.map r)
   | cont k =>
-    obtain ⟨hD, hR, hk, hc⟩ := hlok
+    obtain ⟨hD, hR, hk, hc, htr⟩ := hlok
     dsimp only at hs
     simp only [Option.some.injEq, Prod.mk.injEq] at hs
     obtain ⟨he, -⟩ := hs
     cases he
-    simpa using sim_cont hden hdes hR hk hc (g := g) (by simp only [List.length_append, List.length_replicate] at hD; omega) (lay.map r)
+    simpa using sim_cont hden hdes hR hk hc htr (g := g) (by simp only [List.length_append, List.length_replicate] at hD; omega) (lay.map r)
   | beep => dsimp only at hs; simp at hs
   | halt => dsimp only at hs; simp at hs
   | exit _ => dsimp only at hs; simp at hs
@@ -1977,11 +2017,11 @@ theorem Runs.shift {E : Type} {A : Frag Q E} {q : Q} {t t' : ℤ → Bool} {x x'
 /-- Restart: `CONT 1` on the last cell of `pc` (at least one `1` in `pc`) clears back over one
 `1` and walks to the root; the new path is what `IPT.cont 1` leaves. -/
 theorem restart (Rest : List Bool) {pc : List Bool} (hR : RunLe P.Z pc)
-    (hc : 1 ≤ pc.count true) :
+    (hc : 1 ≤ pc.count true) (htr : P.trap = true → (pc.reverse.take 1).all id = true) :
     ∃ n z, Reach (mach P) (.CONT 1) (tapeL (true :: (pc ++ Rest))) pc.length n (.node P.root)
       (tapeL (true :: (IPT.cont 1 pc ++ (List.replicate z false ++ Rest)))) 1 ∧
       (IPT.cont 1 pc).length + z = pc.length := by
-  obtain ⟨n1, r1⟩ := reach_cont (P := P) Rest pc 1 le_rfl hc
+  obtain ⟨n1, r1⟩ := reach_cont (P := P) Rest pc 1 le_rfl hc htr
   set p0 := (IPT.contR 1 pc.reverse).reverse with hp0
   obtain ⟨d, hd⟩ := IPT.contR_drop 1 pc.reverse
   have hp0q : p0 = pc.take (pc.length - d) := by rw [hp0, hd, List.reverse_drop]; simp
