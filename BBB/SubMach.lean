@@ -5,9 +5,9 @@ import BBB.GTM
 
 Designed by Claude (Anthropic) under Alon Yuval's direction.
 
-`Q`: the 100 states of the raw machine m11 (tools/sub100/m11.py). `δr`: its rows, `none` for
-rows that are never read (reads_m11.pkl). `Mm`: the merged machine on `Fin 84`
-(merged_m11.pkl, the order of bbb84.txt: index 0 = state A). `φ`: raw state ↦ merged state.
+`Q`: the 91 states of the raw machine m23 (tools/sub100/m23.py). `δr`: its rows, `none` for
+rows that are never read (reads_m23.pkl). `Mm`: the merged machine on `Fin 74`
+(merged_m23.pkl, the order of bbb74.txt: index 0 = state A). `φ`: raw state ↦ merged state.
 -/
 
 namespace BBB
@@ -16,16 +16,14 @@ namespace Sub
 inductive Q
   | Wv
   | Wc0f
-  | Wc0v
   | Wc1f
   | Wc1v
   | Wc2f
-  | Wc2v
+  | Kq
   | Wlf
   | Wlv
   | Wzf
   | Wzv
-  | Wsf
   | Xs
   | PlRv
   | PlDf
@@ -44,20 +42,16 @@ inductive Q
   | Q1f
   | Cv
   | Cf0
-  | Y
   | Z1
   | Cf1
-  | Bk1v
   | Bk1f
   | Bk2v
   | Bk2f
-  | RnSv
   | RnSf
   | RnWv
   | RnWf
   | RnB1
   | RnB2
-  | K1v
   | K1f
   | K2v
   | K2f
@@ -74,34 +68,31 @@ inductive Q
   | Xf
   | Xv
   | F1d
-  | F1dv
   | F2dv
   | F1a0
   | F1a0v
   | F2a0v
+  | F2a1v
   | F1a1
   | F1a1v
-  | F2a1v
+  | F1a1w
   | F2d
   | Dv
   | Dn
   | F2a0
-  | Pa0
   | Ga0
   | Ga0v
   | Ea0
   | F2a1
   | Pa1
   | Ga1
+  | Gx
   | Ga1v
   | Ea1
   | Ef
   | B2v
-  | B2f
   | B1v
   | B1f
-  | Zv
-  | Zf
   | B3v
   | B3f
   | B4v
@@ -116,7 +107,7 @@ inductive Q
   | RbF0
   deriving DecidableEq, Repr
 
-def allQ : List Q := [.Wv, .Wc0f, .Wc0v, .Wc1f, .Wc1v, .Wc2f, .Wc2v, .Wlf, .Wlv, .Wzf, .Wzv, .Wsf, .Xs, .PlRv, .PlDf, .PlDv, .PlDw, .N1v, .N1f, .N2v, .N2f, .N3v, .N3f, .D1, .Df, .Dv2, .Q1v, .Q1f, .Cv, .Cf0, .Y, .Z1, .Cf1, .Bk1v, .Bk1f, .Bk2v, .Bk2f, .RnSv, .RnSf, .RnWv, .RnWf, .RnB1, .RnB2, .K1v, .K1f, .K2v, .K2f, .Fv1, .Ff1, .Fv2, .Ff2, .Fv3, .Ff3, .Fv4, .Ff4, .Cur, .Mv, .Xf, .Xv, .F1d, .F1dv, .F2dv, .F1a0, .F1a0v, .F2a0v, .F1a1, .F1a1v, .F2a1v, .F2d, .Dv, .Dn, .F2a0, .Pa0, .Ga0, .Ga0v, .Ea0, .F2a1, .Pa1, .Ga1, .Ga1v, .Ea1, .Ef, .B2v, .B2f, .B1v, .B1f, .Zv, .Zf, .B3v, .B3f, .B4v, .B4f, .Sk, .WL, .WLv, .WM, .WMv, .RbV, .RbF1, .RbF0]
+def allQ : List Q := [.Wv, .Wc0f, .Wc1f, .Wc1v, .Wc2f, .Kq, .Wlf, .Wlv, .Wzf, .Wzv, .Xs, .PlRv, .PlDf, .PlDv, .PlDw, .N1v, .N1f, .N2v, .N2f, .N3v, .N3f, .D1, .Df, .Dv2, .Q1v, .Q1f, .Cv, .Cf0, .Z1, .Cf1, .Bk1f, .Bk2v, .Bk2f, .RnSf, .RnWv, .RnWf, .RnB1, .RnB2, .K1f, .K2v, .K2f, .Fv1, .Ff1, .Fv2, .Ff2, .Fv3, .Ff3, .Fv4, .Ff4, .Cur, .Mv, .Xf, .Xv, .F1d, .F2dv, .F1a0, .F1a0v, .F2a0v, .F2a1v, .F1a1, .F1a1v, .F1a1w, .F2d, .Dv, .Dn, .F2a0, .Ga0, .Ga0v, .Ea0, .F2a1, .Pa1, .Ga1, .Gx, .Ga1v, .Ea1, .Ef, .B2v, .B1v, .B1f, .B3v, .B3f, .B4v, .B4f, .Sk, .WL, .WLv, .WM, .WMv, .RbV, .RbF1, .RbF0]
 
 theorem mem_allQ (q : Q) : q ∈ allQ := by cases q <;> decide
 
@@ -124,38 +115,34 @@ theorem mem_allQ (q : Q) : q ∈ allQ := by cases q <;> decide
 def δr : Q → Bool → Option (Bool × Bool × Q)
   | .Wv, false => none
   | .Wv, true => some (true, true, .Wc0f)
-  | .Wc0f, false => some (true, true, .Wc0v)
+  | .Wc0f, false => some (true, true, .Mv)
   | .Wc0f, true => none
-  | .Wc0v, false => none
-  | .Wc0v, true => some (true, true, .Wc1f)
-  | .Wc1f, false => some (true, true, .Wc1v)
+  | .Wc1f, false => none
   | .Wc1f, true => none
   | .Wc1v, false => none
   | .Wc1v, true => some (true, true, .Wc2f)
-  | .Wc2f, false => some (true, true, .Wc2v)
-  | .Wc2f, true => none
-  | .Wc2v, false => none
-  | .Wc2v, true => some (true, true, .Wlf)
+  | .Wc2f, false => some (true, true, .Cf1)
+  | .Wc2f, true => some (true, false, .Kq)
+  | .Kq, false => some (false, true, .Fv2)
+  | .Kq, true => some (false, false, .Fv4)
   | .Wlf, false => some (true, true, .Wlv)
-  | .Wlf, true => none
+  | .Wlf, true => some (true, false, .Q1f)
   | .Wlv, false => some (false, true, .Wzf)
   | .Wlv, true => some (true, true, .Wzf)
   | .Wzf, false => some (false, true, .Wzv)
   | .Wzf, true => none
-  | .Wzv, false => some (false, true, .Wsf)
-  | .Wzv, true => some (false, true, .Wsf)
-  | .Wsf, false => some (true, true, .Xs)
-  | .Wsf, true => none
+  | .Wzv, false => some (false, true, .Fv3)
+  | .Wzv, true => some (false, true, .Fv3)
   | .Xs, false => some (true, true, .Dn)
   | .Xs, true => some (true, true, .Dn)
   | .PlRv, false => some (true, false, .Ff1)
   | .PlRv, true => some (false, true, .PlDf)
   | .PlDf, false => some (false, true, .PlDv)
   | .PlDf, true => none
-  | .PlDv, false => some (true, false, .Ff1)
+  | .PlDv, false => some (false, false, .Dn)
   | .PlDv, true => some (true, false, .PlDw)
   | .PlDw, false => some (true, false, .N1v)
-  | .PlDw, true => none
+  | .PlDw, true => some (true, false, .Ga0v)
   | .N1v, false => some (false, false, .N1f)
   | .N1v, true => some (true, false, .N1f)
   | .N1f, false => some (false, false, .N1v)
@@ -181,25 +168,19 @@ def δr : Q → Bool → Option (Bool × Bool × Q)
   | .Cv, false => some (true, false, .Cf1)
   | .Cv, true => some (true, false, .Cf0)
   | .Cf0, false => some (false, true, .Z1)
-  | .Cf0, true => some (true, true, .Y)
-  | .Y, false => none
-  | .Y, true => some (false, true, .Bk1f)
+  | .Cf0, true => some (true, true, .Xf)
   | .Z1, false => none
   | .Z1, true => some (false, true, .RnSf)
-  | .Cf1, false => some (true, true, .K1v)
-  | .Cf1, true => some (true, false, .Cv)
-  | .Bk1v, false => none
-  | .Bk1v, true => some (true, true, .Bk1f)
+  | .Cf1, false => some (false, true, .K2f)
+  | .Cf1, true => some (true, true, .Wlf)
   | .Bk1f, false => some (false, true, .Bk2v)
-  | .Bk1f, true => some (true, true, .Bk1v)
+  | .Bk1f, true => none
   | .Bk2v, false => some (false, true, .Bk2f)
-  | .Bk2v, true => some (true, true, .Bk2f)
+  | .Bk2v, true => some (true, true, .Bk1f)
   | .Bk2f, false => some (false, true, .Bk2v)
   | .Bk2f, true => some (true, true, .Xs)
-  | .RnSv, false => none
-  | .RnSv, true => some (true, true, .RnSf)
   | .RnSf, false => some (true, true, .RnWv)
-  | .RnSf, true => some (true, true, .RnSv)
+  | .RnSf, true => some (true, true, .RnSf)
   | .RnWv, false => some (false, true, .RnWf)
   | .RnWv, true => some (true, true, .RnWf)
   | .RnWf, false => some (true, true, .RnWv)
@@ -208,42 +189,38 @@ def δr : Q → Bool → Option (Bool × Bool × Q)
   | .RnB1, true => none
   | .RnB2, false => none
   | .RnB2, true => some (false, true, .Bk2v)
-  | .K1v, false => none
-  | .K1v, true => some (true, true, .K1f)
-  | .K1f, false => some (false, true, .K2v)
-  | .K1f, true => some (true, true, .K1v)
-  | .K2v, false => some (false, true, .K2f)
+  | .K1f, false => none
+  | .K1f, true => none
+  | .K2v, false => some (true, true, .K2f)
   | .K2v, true => some (true, true, .K2f)
   | .K2f, false => some (false, true, .K2v)
-  | .K2f, true => some (false, false, .Fv3)
-  | .Fv1, false => some (true, false, .Ff1)
+  | .K2f, true => some (false, false, .Wc2f)
+  | .Fv1, false => some (false, false, .PlDf)
   | .Fv1, true => some (true, false, .Ff1)
   | .Ff1, false => some (false, false, .Fv1)
   | .Ff1, true => some (false, false, .Fv2)
   | .Fv2, false => some (true, false, .Ff2)
   | .Fv2, true => some (true, false, .Ff2)
-  | .Ff2, false => some (false, false, .Fv3)
+  | .Ff2, false => some (true, false, .K2v)
   | .Ff2, true => some (false, false, .Fv2)
-  | .Fv3, false => some (true, false, .Ff3)
-  | .Fv3, true => some (true, false, .Ff3)
-  | .Ff3, false => some (false, false, .Fv3)
-  | .Ff3, true => some (false, false, .Fv4)
+  | .Fv3, false => some (true, true, .Xs)
+  | .Fv3, true => none
+  | .Ff3, false => none
+  | .Ff3, true => none
   | .Fv4, false => some (true, false, .Ff4)
   | .Fv4, true => some (true, false, .Ff4)
   | .Ff4, false => some (false, true, .Wv)
-  | .Ff4, true => some (false, false, .Fv4)
+  | .Ff4, true => some (true, true, .Wc2f)
   | .Cur, false => none
   | .Cur, true => some (false, true, .Mv)
   | .Mv, false => some (false, true, .F1d)
   | .Mv, true => some (true, true, .Xf)
-  | .Xf, false => none
+  | .Xf, false => some (true, true, .Wc1v)
   | .Xf, true => some (false, true, .Xv)
   | .Xv, false => some (false, true, .F1a0)
   | .Xv, true => some (true, true, .F1a1)
   | .F1d, false => some (false, true, .F2dv)
-  | .F1d, true => some (true, true, .F1dv)
-  | .F1dv, false => some (false, true, .F1d)
-  | .F1dv, true => some (true, true, .F1d)
+  | .F1d, true => some (true, true, .WL)
   | .F2dv, false => some (false, true, .F2d)
   | .F2dv, true => some (true, true, .F2d)
   | .F1a0, false => some (false, true, .F2a0v)
@@ -252,52 +229,48 @@ def δr : Q → Bool → Option (Bool × Bool × Q)
   | .F1a0v, true => some (true, true, .F1a0)
   | .F2a0v, false => some (false, true, .F2a0)
   | .F2a0v, true => some (true, true, .F2a0)
-  | .F1a1, false => some (false, true, .F2a1v)
-  | .F1a1, true => some (true, true, .F1a1v)
-  | .F1a1v, false => some (false, true, .F1a1)
-  | .F1a1v, true => some (true, true, .F1a1)
   | .F2a1v, false => some (false, true, .F2a1)
   | .F2a1v, true => some (true, true, .F2a1)
+  | .F1a1, false => some (false, true, .Bk2f)
+  | .F1a1, true => some (true, true, .F1a1v)
+  | .F1a1v, false => some (false, true, .F1a1)
+  | .F1a1v, true => some (true, true, .F1a1w)
+  | .F1a1w, false => some (false, true, .F2a1v)
+  | .F1a1w, true => some (true, true, .F1a1v)
   | .F2d, false => some (false, true, .F2dv)
   | .F2d, true => some (false, true, .Dv)
   | .Dv, false => some (true, true, .Dn)
   | .Dv, true => some (true, true, .Dn)
   | .Dn, false => some (false, true, .PlRv)
-  | .Dn, true => some (true, false, .B1v)
+  | .Dn, true => some (true, false, .B2v)
   | .F2a0, false => some (false, true, .F2a0v)
-  | .F2a0, true => some (true, true, .Pa0)
-  | .Pa0, false => some (false, false, .Dn)
-  | .Pa0, true => some (true, true, .Ga0)
-  | .Ga0, false => some (false, true, .Ea0)
+  | .F2a0, true => some (true, true, .PlDv)
+  | .Ga0, false => some (true, true, .Ga1v)
   | .Ga0, true => some (true, true, .Ga0v)
   | .Ga0v, false => some (false, true, .Ga0)
   | .Ga0v, true => some (true, true, .Ga0)
-  | .Ea0, false => some (false, false, .RbF1)
-  | .Ea0, true => some (false, false, .Ef)
+  | .Ea0, false => none
+  | .Ea0, true => none
   | .F2a1, false => some (false, true, .F2a1v)
   | .F2a1, true => some (true, true, .Pa1)
   | .Pa1, false => some (false, false, .Dn)
   | .Pa1, true => some (true, true, .Ga1)
   | .Ga1, false => some (false, true, .Ea1)
-  | .Ga1, true => some (true, true, .Ga1v)
-  | .Ga1v, false => some (false, true, .Ga1)
-  | .Ga1v, true => some (true, true, .Ga1)
+  | .Ga1, true => some (true, true, .Gx)
+  | .Gx, false => some (false, true, .Ga1)
+  | .Gx, true => some (true, true, .Ga1)
+  | .Ga1v, false => some (false, false, .RbF1)
+  | .Ga1v, true => some (false, false, .Dn)
   | .Ea1, false => some (false, false, .RbF1)
   | .Ea1, true => some (true, false, .Ef)
-  | .Ef, false => some (true, false, .B2v)
+  | .Ef, false => some (true, true, .Dn)
   | .Ef, true => none
-  | .B2v, false => some (false, false, .B2f)
-  | .B2v, true => some (true, false, .B2f)
-  | .B2f, false => some (false, false, .B1v)
-  | .B2f, true => some (true, false, .B2v)
-  | .B1v, false => some (false, false, .B1f)
+  | .B2v, false => some (false, true, .B1v)
+  | .B2v, true => some (true, false, .B2v)
+  | .B1v, false => some (false, false, .B1v)
   | .B1v, true => some (true, false, .B1f)
-  | .B1f, false => some (false, false, .B1v)
-  | .B1f, true => some (true, false, .Zv)
-  | .Zv, false => some (false, false, .Zf)
-  | .Zv, true => none
-  | .Zf, false => some (false, false, .B3v)
-  | .Zf, true => some (true, false, .B4v)
+  | .B1f, false => some (false, false, .B2v)
+  | .B1f, true => some (true, false, .B3v)
   | .B3v, false => some (false, false, .B3f)
   | .B3v, true => some (true, false, .B3f)
   | .B3f, false => some (false, false, .B3v)
@@ -309,7 +282,7 @@ def δr : Q → Bool → Option (Bool × Bool × Q)
   | .Sk, false => some (false, true, .Cur)
   | .Sk, true => some (true, true, .Cur)
   | .WL, false => some (false, true, .WLv)
-  | .WL, true => none
+  | .WL, true => some (true, true, .F1d)
   | .WLv, false => some (false, true, .WM)
   | .WLv, true => some (true, true, .WL)
   | .WM, false => some (true, true, .WMv)
@@ -324,204 +297,185 @@ def δr : Q → Bool → Option (Bool × Bool × Q)
   | .RbF0, true => some (false, false, .RbV)
 
 /-- Merged state of a raw state. -/
-def φ : Q → Fin 84
+def φ : Q → Fin 74
   | .Wv => 1
   | .Wc0f => 2
-  | .Wc0v => 3
-  | .Wc1f => 4
-  | .Wc1v => 5
-  | .Wc2f => 6
-  | .Wc2v => 0
+  | .Wc1f => 0
+  | .Wc1v => 3
+  | .Wc2f => 4
+  | .Kq => 5
   | .Wlf => 0
-  | .Wlv => 7
-  | .Wzf => 8
-  | .Wzv => 9
-  | .Wsf => 10
-  | .Xs => 11
-  | .PlRv => 12
-  | .PlDf => 13
-  | .PlDv => 14
-  | .PlDw => 15
-  | .N1v => 16
-  | .N1f => 17
-  | .N2v => 18
-  | .N2f => 19
-  | .N3v => 20
-  | .N3f => 21
-  | .D1 => 13
-  | .Df => 22
-  | .Dv2 => 23
-  | .Q1v => 15
-  | .Q1f => 24
-  | .Cv => 25
-  | .Cf0 => 3
-  | .Y => 4
-  | .Z1 => 10
-  | .Cf1 => 26
-  | .Bk1v => 6
-  | .Bk1f => 5
-  | .Bk2v => 27
-  | .Bk2f => 28
-  | .RnSv => 29
-  | .RnSf => 30
-  | .RnWv => 31
-  | .RnWf => 32
-  | .RnB1 => 33
-  | .RnB2 => 2
-  | .K1v => 34
-  | .K1f => 35
-  | .K2v => 36
-  | .K2f => 37
-  | .Fv1 => 38
-  | .Ff1 => 39
-  | .Fv2 => 40
-  | .Ff2 => 41
-  | .Fv3 => 42
-  | .Ff3 => 43
-  | .Fv4 => 44
-  | .Ff4 => 45
-  | .Cur => 8
-  | .Mv => 46
-  | .Xf => 33
-  | .Xv => 47
-  | .F1d => 48
-  | .F1dv => 49
-  | .F2dv => 50
-  | .F1a0 => 51
-  | .F1a0v => 52
-  | .F2a0v => 53
-  | .F1a1 => 54
-  | .F1a1v => 55
-  | .F2a1v => 56
-  | .F2d => 57
-  | .Dv => 11
-  | .Dn => 58
-  | .F2a0 => 59
-  | .Pa0 => 60
-  | .Ga0 => 61
-  | .Ga0v => 62
-  | .Ea0 => 63
-  | .F2a1 => 64
-  | .Pa1 => 65
-  | .Ga1 => 66
-  | .Ga1v => 67
-  | .Ea1 => 68
-  | .Ef => 29
-  | .B2v => 69
-  | .B2f => 70
-  | .B1v => 71
-  | .B1f => 72
-  | .Zv => 34
-  | .Zf => 73
-  | .B3v => 74
-  | .B3f => 75
-  | .B4v => 76
-  | .B4f => 77
-  | .Sk => 7
-  | .WL => 1
-  | .WLv => 78
-  | .WM => 79
-  | .WMv => 80
-  | .RbV => 81
-  | .RbF1 => 82
-  | .RbF0 => 83
+  | .Wlv => 6
+  | .Wzf => 7
+  | .Wzv => 8
+  | .Xs => 49
+  | .PlRv => 9
+  | .PlDf => 10
+  | .PlDv => 11
+  | .PlDw => 12
+  | .N1v => 13
+  | .N1f => 14
+  | .N2v => 15
+  | .N2f => 16
+  | .N3v => 17
+  | .N3f => 1
+  | .D1 => 2
+  | .Df => 18
+  | .Dv2 => 19
+  | .Q1v => 0
+  | .Q1f => 20
+  | .Cv => 21
+  | .Cf0 => 22
+  | .Z1 => 23
+  | .Cf1 => 24
+  | .Bk1f => 25
+  | .Bk2v => 26
+  | .Bk2f => 27
+  | .RnSf => 28
+  | .RnWv => 29
+  | .RnWf => 30
+  | .RnB1 => 31
+  | .RnB2 => 10
+  | .K1f => 0
+  | .K2v => 32
+  | .K2f => 33
+  | .Fv1 => 31
+  | .Ff1 => 34
+  | .Fv2 => 35
+  | .Ff2 => 36
+  | .Fv3 => 23
+  | .Ff3 => 0
+  | .Fv4 => 37
+  | .Ff4 => 3
+  | .Cur => 7
+  | .Mv => 38
+  | .Xf => 39
+  | .Xv => 40
+  | .F1d => 41
+  | .F2dv => 42
+  | .F1a0 => 43
+  | .F1a0v => 44
+  | .F2a0v => 45
+  | .F2a1v => 46
+  | .F1a1 => 26
+  | .F1a1v => 25
+  | .F1a1w => 47
+  | .F2d => 48
+  | .Dv => 49
+  | .Dn => 50
+  | .F2a0 => 51
+  | .Ga0 => 52
+  | .Ga0v => 53
+  | .Ea0 => 0
+  | .F2a1 => 54
+  | .Pa1 => 55
+  | .Ga1 => 56
+  | .Gx => 57
+  | .Ga1v => 58
+  | .Ea1 => 59
+  | .Ef => 49
+  | .B2v => 60
+  | .B1v => 61
+  | .B1f => 62
+  | .B3v => 63
+  | .B3f => 64
+  | .B4v => 65
+  | .B4f => 66
+  | .Sk => 6
+  | .WL => 67
+  | .WLv => 68
+  | .WM => 69
+  | .WMv => 70
+  | .RbV => 71
+  | .RbF1 => 72
+  | .RbF0 => 73
 
 /-- Merged rows, as a table (index = merged state). -/
 def tbl : List ((Bool × Bool × ℕ) × (Bool × Bool × ℕ)) := [
-  ((true, true, 7), (true, true, 0)),
-  ((false, true, 78), (true, true, 2)),
-  ((true, true, 3), (false, true, 27)),
-  ((false, true, 10), (true, true, 4)),
-  ((true, true, 5), (false, true, 5)),
-  ((false, true, 27), (true, true, 6)),
-  ((true, true, 0), (true, true, 5)),
-  ((false, true, 8), (true, true, 8)),
-  ((false, true, 9), (false, true, 46)),
-  ((false, true, 10), (false, true, 10)),
-  ((true, true, 11), (false, true, 30)),
-  ((true, true, 58), (true, true, 58)),
-  ((true, false, 39), (false, true, 13)),
-  ((false, true, 14), (true, true, 22)),
-  ((true, false, 39), (true, false, 15)),
-  ((true, false, 16), (true, false, 24)),
-  ((false, false, 17), (true, false, 17)),
-  ((false, false, 16), (true, false, 18)),
-  ((false, false, 19), (true, false, 19)),
-  ((false, false, 20), (false, false, 18)),
-  ((false, false, 21), (true, false, 21)),
-  ((false, false, 20), (true, true, 13)),
-  ((false, true, 23), (false, false, 15)),
-  ((true, true, 22), (false, true, 79)),
-  ((false, false, 15), (true, false, 25)),
-  ((true, false, 26), (true, false, 3)),
-  ((true, true, 34), (true, false, 25)),
-  ((false, true, 28), (true, true, 28)),
-  ((false, true, 27), (true, true, 11)),
-  ((true, false, 69), (true, true, 30)),
-  ((true, true, 31), (true, true, 29)),
-  ((false, true, 32), (true, true, 32)),
-  ((true, true, 31), (true, false, 33)),
-  ((false, false, 2), (false, true, 47)),
-  ((false, false, 73), (true, true, 35)),
-  ((false, true, 36), (true, true, 34)),
-  ((false, true, 37), (true, true, 37)),
-  ((false, true, 36), (false, false, 42)),
-  ((true, false, 39), (true, false, 39)),
-  ((false, false, 38), (false, false, 40)),
-  ((true, false, 41), (true, false, 41)),
-  ((false, false, 42), (false, false, 40)),
-  ((true, false, 43), (true, false, 43)),
-  ((false, false, 42), (false, false, 44)),
-  ((true, false, 45), (true, false, 45)),
-  ((false, true, 1), (false, false, 44)),
-  ((false, true, 48), (true, true, 33)),
-  ((false, true, 51), (true, true, 54)),
-  ((false, true, 50), (true, true, 49)),
+  ((true, true, 6), (true, false, 20)),
+  ((false, false, 17), (true, true, 2)),
+  ((true, true, 38), (true, true, 18)),
+  ((false, true, 1), (true, true, 4)),
+  ((true, true, 24), (true, false, 5)),
+  ((false, true, 35), (false, false, 37)),
+  ((false, true, 7), (true, true, 7)),
+  ((false, true, 8), (false, true, 38)),
+  ((false, true, 23), (false, true, 23)),
+  ((true, false, 34), (false, true, 10)),
+  ((false, true, 11), (false, true, 26)),
+  ((false, false, 50), (true, false, 12)),
+  ((true, false, 13), (true, false, 53)),
+  ((false, false, 14), (true, false, 14)),
+  ((false, false, 13), (true, false, 15)),
+  ((false, false, 16), (true, false, 16)),
+  ((false, false, 17), (false, false, 15)),
+  ((false, false, 1), (true, false, 1)),
+  ((false, true, 19), (false, false, 0)),
+  ((true, true, 18), (false, true, 69)),
+  ((false, false, 0), (true, false, 21)),
+  ((true, false, 24), (true, false, 22)),
+  ((false, true, 23), (true, true, 39)),
+  ((true, true, 49), (false, true, 28)),
+  ((false, true, 33), (true, true, 0)),
+  ((false, true, 26), (true, true, 47)),
+  ((false, true, 27), (true, true, 25)),
+  ((false, true, 26), (true, true, 49)),
+  ((true, true, 29), (true, true, 28)),
+  ((false, true, 30), (true, true, 30)),
+  ((true, true, 29), (true, false, 31)),
+  ((false, false, 10), (true, false, 34)),
+  ((true, true, 33), (true, true, 33)),
+  ((false, true, 32), (false, false, 4)),
+  ((false, false, 31), (false, false, 35)),
+  ((true, false, 36), (true, false, 36)),
+  ((true, false, 32), (false, false, 35)),
+  ((true, false, 3), (true, false, 3)),
+  ((false, true, 41), (true, true, 39)),
+  ((true, true, 3), (false, true, 40)),
+  ((false, true, 43), (true, true, 26)),
+  ((false, true, 42), (true, true, 67)),
   ((false, true, 48), (true, true, 48)),
-  ((false, true, 57), (true, true, 57)),
-  ((false, true, 53), (true, true, 52)),
+  ((false, true, 45), (true, true, 44)),
+  ((false, true, 43), (true, true, 43)),
   ((false, true, 51), (true, true, 51)),
-  ((false, true, 59), (true, true, 59)),
-  ((false, true, 56), (true, true, 55)),
   ((false, true, 54), (true, true, 54)),
-  ((false, true, 64), (true, true, 64)),
-  ((false, true, 50), (false, true, 11)),
-  ((false, true, 12), (true, false, 71)),
-  ((false, true, 53), (true, true, 60)),
-  ((false, false, 58), (true, true, 61)),
-  ((false, true, 63), (true, true, 62)),
-  ((false, true, 61), (true, true, 61)),
-  ((false, false, 82), (false, false, 29)),
-  ((false, true, 56), (true, true, 65)),
-  ((false, false, 58), (true, true, 66)),
-  ((false, true, 68), (true, true, 67)),
-  ((false, true, 66), (true, true, 66)),
-  ((false, false, 82), (true, false, 29)),
-  ((false, false, 70), (true, false, 70)),
-  ((false, false, 71), (true, false, 69)),
-  ((false, false, 72), (true, false, 72)),
-  ((false, false, 71), (true, false, 34)),
-  ((false, false, 74), (true, false, 76)),
-  ((false, false, 75), (true, false, 75)),
-  ((false, false, 74), (true, true, 78)),
-  ((false, false, 77), (true, false, 77)),
-  ((false, true, 7), (true, false, 76)),
-  ((false, true, 79), (true, true, 1)),
-  ((true, true, 80), (true, false, 76)),
-  ((false, true, 79), (true, true, 79)),
-  ((true, false, 83), (true, false, 82)),
-  ((false, false, 81), (false, false, 81)),
-  ((false, true, 12), (false, false, 81))]
+  ((false, true, 46), (true, true, 25)),
+  ((false, true, 42), (false, true, 49)),
+  ((true, true, 50), (true, true, 50)),
+  ((false, true, 9), (true, false, 60)),
+  ((false, true, 45), (true, true, 11)),
+  ((true, true, 58), (true, true, 53)),
+  ((false, true, 52), (true, true, 52)),
+  ((false, true, 46), (true, true, 55)),
+  ((false, false, 50), (true, true, 56)),
+  ((false, true, 59), (true, true, 57)),
+  ((false, true, 56), (true, true, 56)),
+  ((false, false, 72), (false, false, 50)),
+  ((false, false, 72), (true, false, 49)),
+  ((false, true, 61), (true, false, 60)),
+  ((false, false, 61), (true, false, 62)),
+  ((false, false, 60), (true, false, 63)),
+  ((false, false, 64), (true, false, 64)),
+  ((false, false, 63), (true, true, 68)),
+  ((false, false, 66), (true, false, 66)),
+  ((false, true, 6), (true, false, 65)),
+  ((false, true, 68), (true, true, 41)),
+  ((false, true, 69), (true, true, 67)),
+  ((true, true, 70), (true, false, 65)),
+  ((false, true, 69), (true, true, 69)),
+  ((true, false, 73), (true, false, 72)),
+  ((false, false, 71), (false, false, 71)),
+  ((false, true, 9), (false, false, 71))]
 
-def δm (i : Fin 84) (s : Bool) : Bool × Bool × Option (Fin 84) :=
+def δm (i : Fin 74) (s : Bool) : Bool × Bool × Option (Fin 74) :=
   let r := tbl.getD i.val ((false, false, 0), (false, false, 0))
   let t := if s then r.2 else r.1
-  (t.1, t.2.1, if h : t.2.2 < 84 then some ⟨t.2.2, h⟩ else none)
+  (t.1, t.2.1, if h : t.2.2 < 74 then some ⟨t.2.2, h⟩ else none)
 
-def Mm : GTM (Fin 84) := ⟨δm, φ .Wlf⟩
+def Mm : GTM (Fin 74) := ⟨δm, φ .Wlf⟩
 
 /-- The beep state. -/
-def qb : Fin 84 := φ .Ff1
+def qb : Fin 74 := φ .Ff1
 
 def checkB (q : Q) (s : Bool) : Bool :=
   match δr q s with

@@ -1,4 +1,5 @@
 /.lake
 /video/
 __pycache__/
-*.pkl
+tools/sub100/ls/overnight/
+tools/sub100/ext/kissat/

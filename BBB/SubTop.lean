@@ -32,7 +32,7 @@ theorem CL_fstep {s s' : St} {f f' : ℕ} (h : fstep f s = .next s' f') (hc : CL
   · rcases hh : hr (w ++ [false]) with _ | r <;> simp only [hh] at h
     · simp only [FR.next.injEq] at h; obtain ⟨rfl, rfl⟩ := h; exact hc
     · split_ifs at h
-      · simp only [FR.next.injEq] at h; obtain ⟨rfl, rfl⟩ := h; exact CL_commit _ _
+      · simp only [FR.next.injEq] at h; obtain ⟨rfl, rfl⟩ := h; exact CL_commit hc _
       · simp only [FR.next.injEq] at h; obtain ⟨rfl, rfl⟩ := h; exact hc
 
 /-- **A whole round from a code start.** -/
@@ -51,9 +51,9 @@ theorem rounds {f : ℕ} {s : St} {e : Bool} (h : FEnd f s e) : ∀ (k : ℕ) (b
     rw [show Φ s + 4 + f = Φ s' + 4 + f' by omega]
     exact ⟨fun he => h1.bp (i1 he), fun he => h1.trans (i2 he)⟩
 
-def Kst (g : ℕ) (b : ℤ) : GCfg (Fin 84) := K (if g = 0 then 4 else g + 6) b
+def Kst (g : ℕ) (b : ℤ) : GCfg (Fin 74) := K (if g = 0 then 4 else g + 6) b
 
-theorem rq_pos {c c' : GCfg (Fin 84)} (h : Rq c c') (hs : c.state ≠ c'.state) :
+theorem rq_pos {c c' : GCfg (Fin 74)} (h : Rq c c') (hs : c.state ≠ c'.state) :
     ∃ n, 1 ≤ n ∧ RR c c' n false := by
   obtain ⟨n, hn⟩ := h
   refine ⟨n, ?_, hn⟩
@@ -130,8 +130,8 @@ theorem quiet_after {T : ℕ} (hT : IReach s0 T) : ∀ j g t b, T ≤ g →
       have := quiet_after hT j (g + 1) (n + t) (b - 2) (by omega) hs' (τ - n) (by omega)
       rwa [show τ - n + (n + t) = τ + t by omega] at this
 
-/-- **The 84-state machine beats `BB^[BB N] N` for `84 ≤ N ≤ 2^14`.** -/
-theorem BBB_gt_iterBB_sub {N : ℕ} (hN : 84 ≤ N) (hN' : N ≤ 2 ^ 14) : BB^[BB N] N < BBB N := by
+/-- **The 74-state machine beats `BB^[BB N] N` for `74 ≤ N ≤ 2^14`.** -/
+theorem BBB_gt_iterBB_sub {N : ℕ} (hN : 74 ≤ N) (hN' : N ≤ 2 ^ 14) : BB^[BB N] N < BBB N := by
   obtain ⟨T, hT⟩ := iterm s0
   have hTs := Tstar_gt hN' hT
   obtain ⟨tT, bT, -, hsT⟩ := starts T
@@ -152,15 +152,64 @@ theorem BBB_gt_iterBB_sub {N : ℕ} (hN : 84 ≤ N) (hN' : N ≤ 2 ^ 14) : BB^[B
   have := le_BBB_of_beep Mm qb hfin h0 (N := N) (by simp; omega)
   omega
 
-/-- **Main result: `BB^[BB N] N < BBB N` for every `N ≥ 84`.** -/
-theorem BBB_gt_iterBB_84 : ∀ N ≥ 84, BB^[BB N] N < BBB N := fun N hN => by
+/-- **Main result: `BB^[BB N] N < BBB N` for every `N ≥ 74`.** -/
+theorem BBB_gt_iterBB_74 : ∀ N ≥ 74, BB^[BB N] N < BBB N := fun N hN => by
   by_cases h : N ≤ 2 ^ 14
   · exact BBB_gt_iterBB_sub hN h
   · exact BBB_gt_iterBB_400 N (by omega)
 
 /-- The same in the literature convention (one-based last-beep score). -/
+theorem BBBlit_gt_iterBB_74 : ∀ N ≥ 74, BB^[BB N] N < BBBlit N := fun N hN =>
+  lt_of_lt_of_le (BBB_gt_iterBB_74 N hN) (BBB_le_BBBlit N)
+
+theorem BBB_gt_iterBB_75 : ∀ N ≥ 75, BB^[BB N] N < BBB N := fun N hN =>
+  BBB_gt_iterBB_74 N (by omega)
+
+theorem BBBlit_gt_iterBB_75 : ∀ N ≥ 75, BB^[BB N] N < BBBlit N := fun N hN =>
+  BBBlit_gt_iterBB_74 N (by omega)
+
+theorem BBB_gt_iterBB_76 : ∀ N ≥ 76, BB^[BB N] N < BBB N := fun N hN =>
+  BBB_gt_iterBB_75 N (by omega)
+
+theorem BBBlit_gt_iterBB_76 : ∀ N ≥ 76, BB^[BB N] N < BBBlit N := fun N hN =>
+  BBBlit_gt_iterBB_75 N (by omega)
+
+/-- Earlier statements (thresholds 77, 78, 79, 81, 82, 84), kept as corollaries. -/
+theorem BBB_gt_iterBB_77 : ∀ N ≥ 77, BB^[BB N] N < BBB N := fun N hN =>
+  BBB_gt_iterBB_76 N (by omega)
+
+theorem BBBlit_gt_iterBB_77 : ∀ N ≥ 77, BB^[BB N] N < BBBlit N := fun N hN =>
+  BBBlit_gt_iterBB_76 N (by omega)
+
+theorem BBB_gt_iterBB_78 : ∀ N ≥ 78, BB^[BB N] N < BBB N := fun N hN =>
+  BBB_gt_iterBB_76 N (by omega)
+
+theorem BBBlit_gt_iterBB_78 : ∀ N ≥ 78, BB^[BB N] N < BBBlit N := fun N hN =>
+  BBBlit_gt_iterBB_76 N (by omega)
+
+theorem BBB_gt_iterBB_79 : ∀ N ≥ 79, BB^[BB N] N < BBB N := fun N hN =>
+  BBB_gt_iterBB_76 N (by omega)
+
+theorem BBBlit_gt_iterBB_79 : ∀ N ≥ 79, BB^[BB N] N < BBBlit N := fun N hN =>
+  BBBlit_gt_iterBB_76 N (by omega)
+
+theorem BBB_gt_iterBB_81 : ∀ N ≥ 81, BB^[BB N] N < BBB N := fun N hN =>
+  BBB_gt_iterBB_76 N (by omega)
+
+theorem BBBlit_gt_iterBB_81 : ∀ N ≥ 81, BB^[BB N] N < BBBlit N := fun N hN =>
+  BBBlit_gt_iterBB_76 N (by omega)
+
+theorem BBB_gt_iterBB_82 : ∀ N ≥ 82, BB^[BB N] N < BBB N := fun N hN =>
+  BBB_gt_iterBB_76 N (by omega)
+
+theorem BBBlit_gt_iterBB_82 : ∀ N ≥ 82, BB^[BB N] N < BBBlit N := fun N hN =>
+  BBBlit_gt_iterBB_76 N (by omega)
+
+theorem BBB_gt_iterBB_84 : ∀ N ≥ 84, BB^[BB N] N < BBB N := fun N hN =>
+  BBB_gt_iterBB_76 N (by omega)
+
 theorem BBBlit_gt_iterBB_84 : ∀ N ≥ 84, BB^[BB N] N < BBBlit N := fun N hN =>
-  lt_of_lt_of_le (BBB_gt_iterBB_84 N hN) (BBB_le_BBBlit N)
+  BBBlit_gt_iterBB_76 N (by omega)
 
 end Sub
 end BBB

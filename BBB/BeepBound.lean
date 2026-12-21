@@ -5,7 +5,8 @@ import BBB.TM
 /-!
 # A finite beep set bounds BBB (generic)
 
-Used by the final theorem with the 84-state machine.
+Moved from V3Final.lean (unchanged) so that the main theorem does not depend on the
+204/195-state machine files.
 -/
 
 namespace BBB

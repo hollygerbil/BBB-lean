@@ -74,7 +74,7 @@ theorem Φ_fstep {s s' : St} {f f' : ℕ} (h : fstep f s = .next s' f') : Φ s' 
 
 /-- A halting run (`r ≤ F` appends): the next code start. -/
 theorem run_halt (A0 : List Pr) (j : ℕ) {p : List Bool} (hp : p ≠ []) (hl : p.getLast? = some false)
-    (com : List Bool) (F : ℕ) (b : ℤ) {r : ℕ} (hh : HaltsWith p r) (hr : r ≤ F) :
+    (com : List Bool) (hcom : com = [] ∨ com.head? = some false) (F : ℕ) (b : ℤ) {r : ℕ} (hh : HaltsWith p r) (hr : r ≤ F) :
     ∃ pc, pc < p.length ∧
       Rq (CurB A0 j p com F b bs0) (zc .PlRv b (((com.map rP ++ rP false ::
         List.replicate (r + 1) fuelP).reverse ++ Sp :: (((p.drop (pc + 1)).map uP).reverse ++
@@ -82,7 +82,7 @@ theorem run_halt (A0 : List Pr) (j : ℕ) {p : List Bool} (hp : p ≠ []) (hl : 
         (List.replicate (F - r) fuelP) true) := by
   obtain ⟨n, s, hs, hst, rfl⟩ := hh
   obtain ⟨i1, i2, i3⟩ := binv_run hp n s hs
-  have h1 := run_to A0 j hp hl com F b n s hs hr
+  have h1 := run_to A0 j hp hl com hcom F b n s hs hr
   obtain ⟨pc, D, app⟩ := s
   simp only at i1 i2 i3 hr h1 ⊢
   refine ⟨pc, i1, h1.trans ?_⟩
@@ -103,7 +103,7 @@ theorem run_halt (A0 : List Pr) (j : ℕ) {p : List Bool} (hp : p ≠ []) (hl : 
 
 /-- A run that does not halt within `F` appends: rollback, the next code start. -/
 theorem run_exh (A0 : List Pr) (j : ℕ) {p : List Bool} (hp : p ≠ []) (hl : p.getLast? = some false)
-    (com : List Bool) (F : ℕ) (b : ℤ) (hn : ∀ r, r ≤ F → ¬ HaltsWith p r) :
+    (com : List Bool) (hcom : com = [] ∨ com.head? = some false) (F : ℕ) (b : ℤ) (hn : ∀ r, r ≤ F → ¬ HaltsWith p r) :
     ∃ pc, pc + 1 < p.length ∧
       Rq (CurB A0 j p com F b bs0) (zc .PlRv b ((com.map rP).reverse ++ Sp ::
         (((p.drop (pc + 2)).map uP).reverse ++ ((p.take (pc + 2)).map rP).reverse ++
@@ -111,7 +111,7 @@ theorem run_exh (A0 : List Pr) (j : ℕ) {p : List Bool} (hp : p ≠ []) (hl : p
   rcases exhaust p hp F with ⟨r, hr, hh⟩ | ⟨n, s, hs, happ, hc, hD⟩
   · exact absurd hh (hn r hr)
   obtain ⟨i1, i2, i3⟩ := binv_run hp n s hs
-  have h1 := run_to A0 j hp hl com F b n s hs (le_of_eq happ)
+  have h1 := run_to A0 j hp hl com hcom F b n s hs (le_of_eq happ)
   obtain ⟨pc, D, app⟩ := s
   simp only at i1 i2 i3 happ hc hD h1
   subst happ
@@ -132,7 +132,7 @@ theorem run_exh (A0 : List Pr) (j : ℕ) {p : List Bool} (hp : p ≠ []) (hl : p
   exact this
 
 /-- `Df` configuration after the placement, `F` free pairs left. -/
-def D0 (s : St) (F : ℕ) (b : ℤ) : GCfg (Fin 84) :=
+def D0 (s : St) (F : ℕ) (b : ℤ) : GCfg (Fin 74) :=
   zc .Df b (Sp :: (s.C.map uP).reverse ++ [(false, !s.flag)])
     ((s.P ++ [false]).map rP ++ Sp :: s.com.map rP ++ rP false :: Sp :: List.replicate F fuelP) false
 
@@ -157,13 +157,13 @@ theorem to_run {s : St} {F : ℕ} {b : ℤ} {j : ℕ} {w : List Bool}
     (s.com.map rP ++ rP false :: Sp :: List.replicate F fuelP) b) (by simp)) (by simp)
 
 /-- Rollback case. -/
-theorem code_rb {s : St} {F : ℕ} {b : ℤ} {j : ℕ} {w P' : List Bool}
+theorem code_rb {s : St} {F : ℕ} {b : ℤ} {j : ℕ} {w P' : List Bool} (hc : CL s.com)
     (hP : s.P = List.replicate j false ++ true :: w) (hP' : P' = List.replicate j true ++ false :: w)
     (hn : ∀ r, r ≤ F → ¬ HaltsWith (w ++ [false]) r) :
     ∃ k', k' ≤ P'.length ∧
       Rq (D0 s F b) (CS (rollback s P') k' (F + rbn (rollback s P')) b) := by
   obtain ⟨pc, hpc, h⟩ := run_exh ((false, !s.flag) :: s.C.map uP) j (p := w ++ [false])
-    (by simp) (by simp) s.com F b hn
+    (by simp) (by simp) s.com hc.head F b hn
   refine ⟨((w ++ [false]).drop (pc + 2)).length, by subst hP'; simp; omega, (to_run hP).trans ?_⟩
   rw [cs_eq (rollback s P') (List.replicate j true ++ false :: (w ++ [false]).take (pc + 2))
     ((w ++ [false]).drop (pc + 2)) (by
@@ -172,13 +172,13 @@ theorem code_rb {s : St} {F : ℕ} {b : ℤ} {j : ℕ} {w P' : List Bool}
   simp [Lft, rollback]
 
 /-- Commit case. -/
-theorem code_cm {s : St} {F : ℕ} {b : ℤ} {j : ℕ} {w P' : List Bool} {r : ℕ}
+theorem code_cm {s : St} {F : ℕ} {b : ℤ} {j : ℕ} {w P' : List Bool} {r : ℕ} (hc : CL s.com)
     (hP : s.P = List.replicate j false ++ true :: w) (hP' : P' = List.replicate j true ++ false :: w)
     (hh : HaltsWith (w ++ [false]) r) (hr : r ≤ F) :
     ∃ k', k' ≤ P'.length ∧
       Rq (D0 s F b) (CS (commit s P' r) k' (F - r + rbn (commit s P' r)) b) := by
   obtain ⟨pc, hpc, h⟩ := run_halt ((false, !s.flag) :: s.C.map uP) j (p := w ++ [false])
-    (by simp) (by simp) s.com F b hh hr
+    (by simp) (by simp) s.com hc.head F b hh hr
   refine ⟨((w ++ [false]).drop (pc + 1)).length, by subst hP'; simp; omega, (to_run hP).trans ?_⟩
   rw [cs_eq (commit s P' r) (List.replicate j true ++ false :: (w ++ [false]).take (pc + 1))
     ((w ++ [false]).drop (pc + 1)) (by
@@ -260,17 +260,17 @@ theorem code_next {s s' : St} {f f' k : ℕ} {b : ℤ} (hk : k ≤ s.P.length) (
     rcases hh : hr (w ++ [false]) with _ | r
     · simp only [hh, FR.next.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
-      obtain ⟨k', hk', h2⟩ := code_rb (F := f - s.need) (b := b) hP hP' (fun r _ => hr_none hh r)
+      obtain ⟨k', hk', h2⟩ := code_rb (F := f - s.need) (b := b) hc hP hP' (fun r _ => hr_none hh r)
       exact ⟨k', hk', hpl.trans h2⟩
     · simp only [hh] at h
       split_ifs at h with hrF
       · simp only [FR.next.injEq] at h
         obtain ⟨rfl, rfl⟩ := h
-        obtain ⟨k', hk', h2⟩ := code_cm (b := b) hP hP' (hr_some hh) hrF
+        obtain ⟨k', hk', h2⟩ := code_cm (b := b) hc hP hP' (hr_some hh) hrF
         exact ⟨k', hk', hpl.trans h2⟩
       · simp only [FR.next.injEq] at h
         obtain ⟨rfl, rfl⟩ := h
-        obtain ⟨k', hk', h2⟩ := code_rb (F := f - s.need) (b := b) hP hP'
+        obtain ⟨k', hk', h2⟩ := code_rb (F := f - s.need) (b := b) hc hP hP'
           (fun r' hr' hh' => hrF (by rw [hr_eq hh'] at hh; cases hh; exact hr'))
         exact ⟨k', hk', hpl.trans h2⟩
 

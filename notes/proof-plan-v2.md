@@ -7,7 +7,7 @@ Authorship: designed and written by Claude (Anthropic) under Alon Yuval's direct
 Where the code is: `tools/Nodes.lean`, namespaces `CT3` (guest runner `GH`, reference `refGH`),
 `R4` (round `ROUND`, reference `ref`). Tests: the `main` functions there (array interpreter
 `semA`, never `St.sem` on function registers). Design history and measurements:
-`notes/native-design.md`.
+`notes/native-design.md`, `notes/plan-small-v2.md`.
 
 ## 1. Objects (exact semantics to formalise)
 

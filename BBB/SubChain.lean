@@ -102,14 +102,26 @@ theorem G_some {P P' w : List Bool} (h : dec P = some (P', w)) : G P = usage w +
 theorem G_none {P : List Bool} (h : dec P = none) : G P = 0 := by
   rw [G]; split <;> simp_all
 
-/-- Committed bits are empty or end with a dead pair `1`. -/
-def CL (l : List Bool) : Prop := l = [] ∨ l.getLast? = some true
+/-- Committed bits are empty or start with `RS` (`0`) and end with a dead pair `1`. -/
+def CL (l : List Bool) : Prop := l = [] ∨ (l.getLast? = some true ∧ l.head? = some false)
 
-theorem CL_commit (l : List Bool) (r : ℕ) : CL (l ++ false :: List.replicate (r + 1) true) := by
+theorem CL.head {l : List Bool} (h : CL l) : l = [] ∨ l.head? = some false := by
+  rcases h with h | ⟨-, h⟩
+  · exact .inl h
+  · exact .inr h
+
+theorem CL_commit {l : List Bool} (hc : CL l) (r : ℕ) :
+    CL (l ++ false :: List.replicate (r + 1) true) := by
   right
-  rw [show l ++ false :: List.replicate (r + 1) true =
-    (l ++ false :: List.replicate r true) ++ [true] by simp [List.replicate_succ']]
-  rw [List.getLast?_append]; rfl
+  constructor
+  · rw [show l ++ false :: List.replicate (r + 1) true =
+      (l ++ false :: List.replicate r true) ++ [true] by simp [List.replicate_succ']]
+    rw [List.getLast?_append]; rfl
+  · rcases hc.head with rfl | h
+    · simp
+    · cases l with
+      | nil => simp
+      | cons a t => simpa using h
 
 theorem countdown : ∀ n (s : St), ofBits s.P = n → CL s.com →
     ∃ s', IPath s s' ∧ dec s'.P = none ∧ s'.flag = s.flag ∧ s'.C = s.C ∧
@@ -129,13 +141,13 @@ theorem countdown : ∀ n (s : St), ofBits s.P = n → CL s.com →
     · have hs : istep s = .next (commit s P' r) (s.need + r) := by
         unfold istep; simp [hd, hh]
       obtain ⟨s', h1, h2, h3, h4, h5, h6, h7⟩ :=
-        countdown n (commit s P' r) (by simp [commit]; omega) (CL_commit _ _)
+        countdown n (commit s P' r) (by simp [commit]; omega) (CL_commit hc _)
       refine ⟨s', .step hs h1, h2, h3, h4, by rw [h5]; simp [commit, hv.2], ?_, h7⟩
       rw [h6, G_some hd]; simp [commit, usage, hh]; omega
 
 theorem merged_last {s : St} (hc : CL s.com) : (merged s).getLast? = some true := by
   unfold merged
-  rcases hc with h | h
+  rcases hc with h | ⟨h, -⟩
   · rw [h]; simp
   · rw [List.getLast?_append, h]; simp
 

@@ -65,10 +65,53 @@ def merge_all(seen, protect, rng=None):
         reads[a] |= reads.pop(b); row.pop(b)
     return cls, find, members, row, log
 
+def merge_part(seen, fname):
+    # partition given by an exact merge (exactmerge.py merged.txt: first token = class 'A|B|C');
+    # states not listed stay alone. Checks rows on common reads modulo the partition.
+    M = m.M
+    cls = {q: q for q in M}
+    for line in open(fname):
+        w = line.split()
+        if not w:
+            continue
+        qs = [q for q in w[0].split('|') if q in M]
+        for q in qs[1:]:
+            cls[q] = qs[0]
+    for q in M:   # states with no reads (unreachable) join the start state's class
+        if not seen[q] and cls[q] == q and not any(cls[o] == q for o in M if o != q):
+            cls[q] = cls[MOD.START]
+    def find(q):
+        return cls[q]
+    members = {}
+    for q in M:
+        members.setdefault(find(q), set()).add(q)
+    row, log = {}, []
+    for r, ms in members.items():
+        row[r] = {}
+        for q in sorted(ms):
+            for t in seen[q]:
+                x = M[q][t]
+                c = (x[0], x[1], find(x[2]))
+                if t in row[r] and row[r][t] != c:
+                    raise SystemExit('partition conflict in class %s on %d' % (sorted(ms), t))
+                row[r].setdefault(t, c)
+        if len(ms) > 1:
+            log.append(sorted(ms))
+    for r in row:
+        for t in row[r]:
+            w, d, x = row[r][t]
+            row[r][t] = (w, d, x)
+    if MOD.BEEP in members and len(members[find(MOD.BEEP)]) > 1:
+        raise SystemExit('beep state merged')
+    return cls, find, members, row, log
+
 seen = measure()
-cls, find, members, row, log = merge_all(seen, {MOD.BEEP})
+if os.environ.get('PART'):
+    cls, find, members, row, log = merge_part(seen, os.environ['PART'])
+else:
+    cls, find, members, row, log = merge_all(seen, {MOD.BEEP})
 TRIALS = int(os.environ.get('TRIALS', '0'))
-if TRIALS:
+if TRIALS and not os.environ.get('PART'):
     import random
     best = len([q for q in m.M if find(q) == q])
     for i in range(TRIALS):

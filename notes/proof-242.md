@@ -128,5 +128,6 @@ Z, body state count and the prefix length until the gap ≥ Fmin. `tools/Nodes.l
 | guest (other than cyclic tag) | V2Sem/V2Guest/V2Query and the embedding layers 1-3 |
 | direct beep (no flag) | a new top-level framework instead of Rounds0's flag-per-round (beeps inside a round) |
 
-Earlier designs: notes/native-design.md. The paper proof is
+The levers with estimates are in notes/plan-small-v2.md, section "Future levers 242 -> 200".
+Earlier designs and rejected ideas: notes/dead-ends.md, notes/native-design.md. The paper proof is
 notes/paper-proof-v2.md.

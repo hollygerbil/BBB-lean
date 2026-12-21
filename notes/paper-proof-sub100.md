@@ -5,11 +5,11 @@ Machine: tools/sub100/m11.py (100 raw states, partial rows), merged: bbb84.txt (
 Reference semantics: tools/sub100/ref6.py (`round_`, `run`).
 
 **Status (2026-12-07): fully proved in Lean** — `BBB.Sub.BBB_gt_iterBB_84` (BBB/SubTop.lean),
-standard axioms only. The Lean proof follows sections A-F below; see notes/proof-84.md
-for the file map and CHECKS.md for the checks.
+standard axioms only. The Lean proof follows sections A-F below; see notes/sub100.md
+("N0 = 84 PROVED") for the file map and the checks.
 
-Goal: `BB^[BB N] N < BBB 84` for every N ≤ 2^14. With `BBB` monotone (padding) and the
-proved `∀ N ≥ 400, BB^[BB N] N < BBB N`, this gives `∀ N ≥ 84, BB^[BB N] N < BBB N`.
+Goal: `BB^[BB 194] 194 < BBB 84`. With `BBB` monotone (padding) and the proved
+`∀ N ≥ 195, BB^[BB N] N < BBB N`, this gives `∀ N ≥ 84, BB^[BB N] N < BBB N`.
 
 ## A. Guest: BCT (bitwise cyclic tag)
 Program `p : List Bool` (nonempty), data `D : List Bool`, start `D = [1]`.

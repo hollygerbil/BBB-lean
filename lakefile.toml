@@ -29,6 +29,9 @@ root = "tools.Boot"
 name = "gapscan"
 root = "tools.GapScan"
 
+[[lean_exe]]
+name = "nodes"
+root = "tools.Nodes"
 
 [[lean_exe]]
 name = "export"

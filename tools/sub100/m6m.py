@@ -1,7 +1,7 @@
 """m6 with half-state merges (sub100): 105 -> 97 states. By Claude under Alon Yuval's direction.
 
 A merged state A|B runs A's row on 0 and B's row on 1, where A provably reads only 0 and B only 1
-(empirically checked by reads6.py). The beep state is not merged.
+(arguments in notes/sub100.md; empirically checked by reads6.py). The beep state is not merged.
 """
 from dsl import TM
 import m6

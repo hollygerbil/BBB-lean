@@ -1,12 +1,17 @@
-"""Render tools/sub100/bbb84.txt (+ .names) as an HTML page for printing to PDF (local tool).
+"""Render tools/sub100/bbbN.txt (+ .names) as an HTML page for printing to PDF (local tool).
 
 Written by Claude (Anthropic) under Alon Yuval's direction.
-Usage: python tools/machine_pdf84.py OUT.html
+Usage: python tools/machine_pdf.py N OUT.html      (N = 84 or 74)
 """
 import html, re, sys
 
-TXT, NAMES = 'tools/sub100/bbb84.txt', 'tools/sub100/bbb84.names'
-BEEP = 'AN'
+MACHINES = {
+    84: ('AN', 100, 'm11'),
+    74: ('AI', 91, 'm23'),
+}
+N = int(sys.argv[1])
+BEEP, RAWN, RAWF = MACHINES[N]
+TXT, NAMES = f'tools/sub100/bbb{N}.txt', f'tools/sub100/bbb{N}.names'
 
 rows_txt = open(TXT).read().strip().split('_')
 T = [re.findall(r'[01][LR][A-Z]+|---', r) for r in rows_txt]
@@ -16,7 +21,7 @@ for l in open(NAMES):
         a, b = l.split(None, 1)
         names[a] = b.strip()
 n = len(T)
-assert n == 84 and all(len(t) == 2 for t in T)
+assert n == N and all(len(t) == 2 for t in T)
 
 
 def letters(i):
@@ -30,10 +35,10 @@ def letters(i):
 GROUPS = [
     ('writer', 'Writer', ('Wv', 'Wc', 'Wl', 'Wz', 'Ws', 'Xs')),
     ('place', 'Placement / normalise / decrement', ('Pl', 'N1', 'N2', 'N3', 'D1', 'Df', 'Dv2')),
-    ('micro', 'Guest microstep (cyclic tag)', ('Cur', 'Mv', 'Xf', 'Xv', 'F1', 'F2', 'Dv', 'Dn', 'Pa', 'Ga', 'Ea', 'Ef')),
+    ('micro', 'Guest microstep (cyclic tag)', ('Cur', 'Mv', 'Xf', 'Xv', 'F1', 'F2', 'Dv', 'Dn', 'Pa', 'Ga', 'Gx', 'Ea', 'Ef')),
     ('back', 'Back to cursor / wrap', ('B1', 'B2', 'B3', 'B4', 'Zv', 'Zf', 'Sk', 'WL', 'WM')),
     ('rb', 'Rollback', ('Rb',)),
-    ('qend', 'Query end (merge / rename / quiet end)', ('Q1', 'Cv', 'Cf', 'Y', 'Z1', 'Bk', 'Rn', 'K1', 'K2')),
+    ('qend', 'Query end (merge / rename / quiet end)', ('Q1', 'Cv', 'Cf', 'Y', 'Z1', 'Bk', 'Rn', 'K1', 'K2', 'Kq')),
     ('fwalk', 'F-walk (beep walk)', ('Fv', 'Ff')),
 ]
 
@@ -68,7 +73,7 @@ for i in range(n):
 std = rows_txt
 std_wrapped = '_<wbr>'.join(std)
 nmerged = sum(1 for v in names.values() if '|' in v)
-page = f"""<!doctype html><html><head><meta charset='utf-8'><title>BBB 84-state machine</title>
+page = f"""<!doctype html><html><head><meta charset='utf-8'><title>BBB {n}-state machine</title>
 <style>
 @page {{ size: A4; margin: 14mm 12mm; }}
 body {{ font-family: 'Segoe UI', Arial, sans-serif; font-size: 9.5pt; color: #1b1b1f; }}
@@ -96,19 +101,19 @@ tr.beep {{ background: #fff3c4; }}
 ul {{ margin: 4px 0; padding-left: 18px; }}
 code {{ font-size: 9pt; }}
 </style></head><body>
-<h1>The 84-state beeping Turing machine</h1>
-<div class='sub'>Machine of the theorem <b>BBB(N) &gt; BB<sup>BB(N)</sup>(N) for all N ≥ 84</b>
-(<code>BBB.Sub.BBB_gt_iterBB_84</code>, BBB/SubTop.lean; trusted statement <code>BBB.Coq.main</code>).
+<h1>The {n}-state beeping Turing machine</h1>
+<div class='sub'>Machine of the theorem <b>BBB(N) &gt; BB<sup>BB(N)</sup>(N) for all N ≥ {n}</b>
+(<code>BBB.Sub.BBB_gt_iterBB_{n}</code>, BBB/SubTop.lean; trusted statement <code>BBB.Coq.main</code>).
 Machine design and Lean proof by Claude (Anthropic) under Alon Yuval's direction.</div>
 <ul>
 <li>{n} states, 2 symbols, no halting transitions (the machine never halts). Start state <b>A</b>, blank tape.</li>
 <li>Beep state: <b>{BEEP}</b> (index {[letters(i) for i in range(n)].index(BEEP)}). The machine beeps at every step at which it is in this state;
 it is visited only in rounds that run out of space, and the last beep comes after more than BB<sup>BB(2<sup>14</sup>)</sup>(2<sup>14</sup>) steps.</li>
 <li>Transition <code>1RB</code> = write 1, move right, go to state B. States are named A … Z, AA, AB, … (bijective base 26).</li>
-<li>Obtained from a 100-state raw machine (<code>tools/sub100/m11.py</code>) by {nmerged} merges of states with compatible
-rows (column "raw states": the raw states sharing this state).</li>
+<li>Obtained from a {RAWN}-state raw machine (<code>tools/sub100/{RAWF}.py</code>) by merging states with compatible rows: {nmerged} states
+hold more than one raw state (column "raw states").</li>
 <li>Verified: this table is isomorphic to the machine <code>Mm</code> on which the Lean proof runs
-(<code>tools/sub100/isocheck.py</code>, all 168 transitions, beep state ↦ {BEEP}).
+(<code>tools/sub100/isocheck.py</code>, all {2 * n} transitions, beep state ↦ {BEEP}).
 Proof checked by Lean, leanchecker and nanoda; axioms propext, Classical.choice, Quot.sound only.</li>
 </ul>
 <h2>How it works</h2>
@@ -136,5 +141,5 @@ and its last element exceeds T* > BB<sup>BB(N)</sup>(N) for every N ≤ 2<sup>14
 <h2>Standard text format (bbchallenge)</h2>
 <div class='std'>{std_wrapped}</div>
 </body></html>"""
-open(sys.argv[1], 'w', encoding='utf-8').write(page)
+open(sys.argv[2], 'w', encoding='utf-8').write(page)
 print('rows', len(rows), counts)

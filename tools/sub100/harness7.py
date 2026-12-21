@@ -17,6 +17,10 @@ ORIG = lambda q, s: q      # merged machines: map (state, symbol) back to the m6
 
 EV = {('PlRv', 0): 'beep', ('PlDv', 0): 'beep', ('Ea0', 0): 'rb', ('Ea1', 0): 'rb', ('Cf0', 1): 'merge',
       ('Cf0', 0): 'rename', ('Cf1', 0): 'end'}
+if 'Gx' in m.M:                      # v23: the append-0 walk ends in Ga1v (on 0 = END: rollback)
+    EV[('Ga1v', 0)] = 'rb'
+if m.M['PlDv'][0][2] == 'Dn':       # v18: PlDv on 0 -> Dn -> PlRv (the beep event is PlRv on 0)
+    del EV[('PlDv', 0)]
 
 
 def pair(tape, k):
@@ -46,7 +50,7 @@ def decode(tape, head):
 
 def simulate(tape, head, q, maxsteps, maxrounds, skip0=False):
     """Run the machine; returns list of rounds, each a list of events."""
-    rounds = [[]]; steps = 0; prevq = None
+    rounds = [[]]; steps = 0; prevq = None; detour = 0
     beepvisits.clear(); beepvisits.append(0)
     M = m.M
     while steps < maxsteps:
@@ -58,6 +62,18 @@ def simulate(tape, head, q, maxsteps, maxrounds, skip0=False):
         e = EV.get((oq, s))
         if (oq, s) == ('Dn', 0) and prevq == 'Dv':
             e = 'halt'
+        # v22: the quiet end bounces Cf1 -> K2f -> Wc2f -> Cf1 over the C bits; only the first Cf1 on 0
+        # (entered from the C decrement, not from Wc2f) is the end event
+        if (oq, s) == ('Cf1', 0) and prevq == 'Wc2f':
+            e = None
+        # v21: F-walk phase 1 on a 00 pair detours Fv1 -> PlDf -> PlDv -> Dn -> PlRv -> Ff1;
+        # the PlRv on 0 inside the detour is not a new fail event
+        if (oq, s) == ('Fv1', 0):
+            detour = 5
+        if detour > 0:
+            if (oq, s) == ('PlRv', 0):
+                e = None
+            detour -= 1
         prevq = oq
         if e:
             rounds[-1].append((e,))

@@ -1,29 +1,32 @@
 # N0 = 84: full record of the proof (handoff)
 
-Design and proof by Claude (Anthropic) under Alon Yuval's direction. Date: 2026-12-07.
+Design and proof by Claude (Anthropic) under Alon Yuval's direction. Branch `sub100`, local,
+NOT pushed (keep it local until Alon announces it in the community). Date: 2026-12-07.
 
 ## Result
 - `BBB.Coq.main : MainStatement` with MainStatement = for every N ≥ 84, with the Coq-style
-  definitions of BBB/Spec.lean: bb^[bb N] N < B. (Coq.lean imports BBB.SubTop.)
+  definitions of BBB/Spec.lean: bb^[bb N] N < B. (Spec.lean / Coq.lean changed 195 → 84 with
+  Alon's approval on 2026-12-07; Coq.lean now imports BBB.SubTop.)
 - `BBB.Sub.BBB_gt_iterBB_84`, `BBB.Sub.BBBlit_gt_iterBB_84` (BBB/SubTop.lean).
 - Axioms: propext, Classical.choice, Quot.sound. No sorry, no native_decide.
 - Checks (CHECKS.md): lake build; leanchecker on BBB.Coq and on all 15 Sub* modules (exit 0);
   nanoda: BBB_gt_iterBB_84 export 14,176 declarations OK, BBB.Coq.main export 14,287 OK.
-- Machine: machine/bbb84.txt (copy of tools/sub100/bbb84.txt) (bbchallenge format, start A, beep state AN), names in
+- Machine: tools/sub100/bbb84.txt (bbchallenge format, start A, beep state AN), names in
   bbb84.names. `python tools/sub100/isocheck.py bbb84.txt lean84.dump AN` (run in tools/sub100):
   isomorphic to the Lean machine `Mm` (dump lean84.dump made by an #eval of `Mm.δ`).
-- Dependencies: N ≤ 2^14:
+- Dependencies (2026-12-07): the main theorem no longer uses the 195-state machine. N ≤ 2^14:
   84-state machine; N > 2^14: `BBB_gt_iterBB_400` (IPSmall, N-dependent writer). A fixed machine
   can never cover all N, so a general result for large N stays necessary. `le_BBB_of_beep` lives in
-  BBB/BeepBound.lean. nanoda on BBB.Coq.main: 12,909 declarations OK.
-- Before this: N0 = 400 (IP/tree-machine architecture, BBB/IPSmall.lean).
+  BBB/BeepBound.lean (moved from V3Final). nanoda on BBB.Coq.main: 12,909 declarations OK.
+- Before this: N0 = 195 (V3Merge, IP/tree-machine architecture on branch small-v2/main).
 
-## How 400 became 84 (the ideas)
-1. Reduction: BBB is monotone (padding) and N ≥ 400 was proved, so ONE beeping TM with s
-   states and last beep > BB^[BB N] N for all N < 400 gives N0 = s (the proof covers
-   N ≤ 2^14).
+## How 195 became 84 (the ideas)
+1. Reduction: BBB is monotone (padding) and N ≥ 195 was proved, so ONE beeping TM with s
+   states and last beep > BB^[BB 194] 194 gives N0 = s. The new machine only has to handle
+   N ≤ 194 (the proof covers N ≤ 2^14).
 2. The IP framework (interpreter + DAG program) had a fixed cost of ~76 states plus a program of
-   75-90 nodes, so < 100 needed a native TM written directly.
+   75-90 nodes, so < 100 needed a native TM written directly (earlier native attempts failed,
+   see dead-ends.md).
 3. Guest = binary cyclic tag (BCT): 0 = delete the front data bit; 1x = if the front is 1,
    append x. Initial data [1]. Simple enough for a handful of TM states, still simulates TMs
    (V2 chain TM → tag → CTS → BCT, lemma `dom` in SubGuest).
@@ -59,7 +62,7 @@ Design and proof by Claude (Anthropic) under Alon Yuval's direction. Date: 2026-
 - SubCode: code_next / code_beep / code_quiet (fstep ↔ machine), Φ_fstep, run_halt, run_exh.
 - SubTop: CL_fstep, rounds (induction on FEnd), round_s0, pre_round, starts, quiet_after,
   BBB_gt_iterBB_sub (84 ≤ N ≤ 2^14), BBB_gt_iterBB_84.
-- Paper version: notes/paper-proof-sub100.md.
+- Paper version: notes/paper-proof-sub100.md. Research log: notes/sub100.md.
 
 ## Pitfalls (Lean) worth remembering
 - `attribute [irreducible] zc` (else unification computes list lengths, whnf timeouts).
@@ -72,4 +75,37 @@ Design and proof by Claude (Anthropic) under Alon Yuval's direction. Date: 2026-
 ## Not done / open
 - DECISION (Alon, 2026-12-07): keep `BBB_gt_iterBB_400` for large N (already published, good
   enough together with the 84 machine). Do not replace it with an N-dependent sub100 variant.
-- A smaller N0 would need a new idea (state merging stops at 84).
+- README.md, SUMMARY.md, machine/ (published files) still describe 195; update when publishing.
+- Nothing pushed. Smaller N0 would need a new idea (machine merge floor at 84, see sub100.md).
+
+## Updates 84 -> 82 -> 81 -> 79 -> 78 -> 77 -> 76 (2026-12-13, all local on branch sub100)
+The same proof carries each smaller machine; only the parts below changed. Recipe per machine:
+`MACH=mXX python tools/sub100/genlean.py` (raw states Q, rows δr with `none` for unread rows,
+merged Mm, map φ), `sed s/Fin old/Fin new/` in the Sub files, build, fix the phases whose walks
+changed, restate SubTop (keep older thresholds as corollaries), checks as in CHECKS.md.
+- 82 (m14): 4 more steps in SubPh2.backC (Z bounce); alignment-free 1-cell walks needed no change.
+- 81 (m17, walk back cell-level, B2f deleted): SubPh2 stepD/stepZ/walkD/walkZ/kB/kD,
+  backC0/backW0, backC/backW with `Y' = [] ∨ Y'.head? = some (false, false)`; SubPh3 backB0, hdc;
+  CL (SubChain) also says committed starts with RS (`CL.head`), threaded through micro, run_to,
+  run_halt, run_exh, code_rb, code_cm.
+- 79 (m18, Y, F1dv, Wc0v, Pa0 deleted): SubPh2 walkF (F1d/WL/WLv), crossB (Bk1f/Bk2v/Bk2f);
+  SubPh3 pa0/pa1 (chosen by `first` in mApp/mExh), mDel/mHalt use walkF; SubPh4 qeM (7 steps
+  through RnWv/RnWf/RnB1/Bk2v/Bk1f, then kR' + crossB), failCS fu = 1 (+2 steps).
+  Writer, placement, rename, quiet end: unchanged proofs (`stp` follows whatever rows exist).
+- 78 (m19, Wc2v and Wsf deleted, i.e. state E = Wc2v|Wsf of the 79): SubPh2 `kC` (C borrow walk
+  Cv -> Cf1 -> Wlf (bounce) -> Q1f -> Cv, replaces `kL` with Cv/Cf1 in the three C decrements),
+  `kF3` (F-walk phase 3: Ff2/Ff3 on f = 0 -> K2v (writes v := 1) -> K2f (restores f = 0) -> Fv3 ->
+  Ff3), `cross1` (`cross` with the v-state writing 1: K walk K2f/K2v); SubPh4 quiet end (cross1 +
+  kF3, the new Z.v is 1) and failB (kF3). Writer proofs unchanged (Wc2f -> Cf1 -> Wlf is followed
+  by `stp`, Wzv -> Fv3 likewise).
+- 77 (m20, raw-level search: RnB1 -> Xv, F1a1 on 0 -> Bk2f, new F1a1w): SubPh2 `walkA1` (append-1
+  mode walk F1a1/F1a1v/F1a1w), `nxA` + `crossA` (Bk walk entered in Bk1f, Bk2f or F1a1v); SubPh3
+  mSkip/mApp/mExh use `first | kR' ... | walkA1 ...` after the cursor step; SubPh4 qeM: after the
+  four steps `kR'` (F1a1v/F1a1w over the 11 pairs) and `crossA ... .F1a1v`. Merged machine built
+  from the exact SAT partition (mergetool PART=...).
+- 76 (m21: Cf0 on 1 -> Xf, Fv1 on 0 -> PlDf): SubPh2 `detour` (Fv1 on 00: PlDf, PlDv, Dn, PlRv,
+  Ff1) and `wLa1`; SubPh4 failW uses wLa1, qeM takes two steps (Cf0 -> Xf -> Xv) before kR'/crossA.
+  harness7 skips the detour's PlRv-on-0 as a fail event.
+Lesson: mode-walk lemmas (state at the next cell depends on the last symbol read) are the
+general tool for drift-made machines; they are short (induction on the list, `cases` on the bit,
+`stp; stp`).

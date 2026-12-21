@@ -1,17 +1,17 @@
-# BBB(N) beats "BB iterated BB(N) times", for all N ≥ 84
+# BBB(N) beats "BB iterated BB(N) times", for all N ≥ 74
 
 A short, non-technical overview of this repository. For the file map and history see
 [README.md](README.md); for how to re-check the proof see [CHECKS.md](CHECKS.md).
 
-- The 84-state machine: [machine/bbb84.pdf](machine/bbb84.pdf) (annotated transition table),
-  [machine/bbb84.txt](machine/bbb84.txt) (bbchallenge text format, beep state `AN`)
+- The 74-state machine: [machine/bbb74.pdf](machine/bbb74.pdf) (annotated transition table),
+  [machine/bbb74.txt](machine/bbb74.txt) (bbchallenge text format, beep state `AI`)
 - Paper (400 version): [paper/BBB400.pdf](paper/BBB400.pdf)
 - Video explainer (400 version): https://youtu.be/o45EZpjTKSs
 
 ## Who did what
 
 The core idea of the construction is mine (Alon Yuval). All of the Lean code and proofs
-were written by Claude (Anthropic). Every result is checked by
+were written by Claude (Anthropic), working under my direction. Every result is checked by
 Lean, so nothing relies on trusting the model.
 
 ## The statement
@@ -24,7 +24,7 @@ In the usual notation this is BB<sup>BB(N)</sup>(N), with the superscript meanin
 composition, not a power. For example, the number of nested BB's in F(5) is
 BB(5) = 47,176,870.
 
-**Theorem (Lean):** for every N ≥ 84, **F(N) < BBB(N)**.
+**Theorem (Lean):** for every N ≥ 74, **F(N) < BBB(N)**.
 
 ## How it works
 
@@ -44,11 +44,11 @@ machine's simulated computation finishes.
 
 ## The explicit constant
 
-After the general proof, Claude optimized the construction. The work included
+After the general proof, I directed Claude to optimize the construction. The work included
 a specialized beeper, a verified compiler down to a single-tape, 2-symbol TM, and a
 400-state machine whose state count is checked by the kernel. The Lean proof stayed valid
 at every step. The bound went down over successive optimizations:
-1.4·10¹¹ → 4,312 → 539 → 400 → 84.
+1.4·10¹¹ → 4,312 → 539 → 400 → 84 → 74.
 
 ### From 400 to 84
 
@@ -68,6 +68,12 @@ Claude's idea:
   for everything, so the beeps stop, and the last one comes after more than F(N) steps for
   every N ≤ 2^14.
 - A 100-state version was reduced to **84 states** by merging states with compatible rows.
+
+### From 84 to 74
+
+The step from 84 to 74 came from automated search over small changes to the machine, each
+tested by simulation before any proof, and each new machine was then proved in Lean by
+regenerating the same proof for the new table.
 
 ## Credit
 
@@ -94,12 +100,11 @@ The step from 400 to 84 builds on:
   explicit TM → cyclic tag sketch in Cotler et al. (arXiv:2510.08342), which Claude used
   when designing these layers;
 - state merging of unused transitions as done by Gregory Morse (SAT-based merging) and by
-  Joseph M. Shunia (arXiv:2609.30306, reachability-restricted merging), the model for merging states
+  Shunia (arXiv:2609.30306, reachability-restricted merging), the model for merging states
   with compatible rows;
-- Bitwise Cyclic Tag, created by "r.e.s." in 2005 (esolangs wiki), the guest language of the
-  84-state machine.
+- bitwise cyclic tag, the guest language of the 84- and 74-state machines.
 
-Everything from 400 to 84 is also checked by Lean, with the same trusted definitions.
+Everything from 400 to 74 is also checked by Lean, with the same trusted definitions.
 
 ## Definitions and checking
 

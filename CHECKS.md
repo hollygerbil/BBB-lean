@@ -1,7 +1,7 @@
 # Independent checks
 
 All run with the toolchain `leanprover/lean4:v4.36.0` (the checkers ship with it).
-Date: 2026-12-08, at N₀ = 84 (`BBB.Sub.BBB_gt_iterBB_84`, BBB/SubTop.lean). Previous: 2026-11-30 at N₀ = 400 (BProg10). (Earlier runs: 2026-11-29 at N₀ = 4608, 2026-11-30 at N₀ = 539, 468, 432, 425 and 405.)
+Latest full run: 2026-12-17, at N₀ = 74 (`BBB.Sub.BBB_gt_iterBB_74`, BBB/SubTop.lean); see the last section. Sections 1-3 below were first written on 2026-12-08 at N₀ = 84; the commands are unchanged. Previous: 2026-11-30 at N₀ = 400 (BProg10). (Earlier runs: 2026-11-29 at N₀ = 4608, 2026-11-30 at N₀ = 539, 468, 432, 425 and 405.)
 
 ## 1. Lean build
 
@@ -107,3 +107,144 @@ single style notes.
   `BBB_gt_iterBB_400` (IPSmall) above. leanchecker BeepBound / SubTop / Coq: exit 0.
 - Rerun 2026-12-08: `lake build` OK, axioms as above, leanchecker BBB.Coq exit 0, nanoda on
   `BBB.Coq.main`: "Checked 12909 declarations with no errors".
+
+## The 82-state machine (2026-12-13): `BBB.Sub.BBB_gt_iterBB_82`
+
+- Machine: merged m14 (`MACH=m14 python tools/sub100/genlean.py` writes BBB/SubMach.lean).
+- `lake build BBB.SubTop`: success. `#print axioms BBB.Sub.BBB_gt_iterBB_82` (and `BBBlit_...`):
+  propext, Classical.choice, Quot.sound.
+- leanchecker: exit 0 on each of BBB.SubMach, SubZip, SubLay, SubPh1, SubPh2, SubPh3, SubPh4,
+  SubExh, SubRun, SubCode, SubTop.
+- nanoda: `leanexport BBB.SubTop -- BBB.Sub.BBB_gt_iterBB_82 BBB.Sub.BBBlit_gt_iterBB_82`
+  (94 MB), `pp_declars = ["BBB.Sub.BBB_gt_iterBB_82"]`: "Checked 12793 declarations with no
+  errors" (2 min). Printed statement:
+  `theorem BBB.Sub.BBB_gt_iterBB_82 (N : Nat) (_ : GE.ge N 82) : LT.lt (Nat.iterate BBB.BB (BBB.BB N) N) (BBB.BBB N)`.
+- Machine file: `python isocheck.py bbb82.txt lean82.dump AM` (in tools/sub100; dump by
+  `lake env lean tools/sub100/Dump82.lean`): ISOMORPHIC, 82 states, 164 transitions, beep AM.
+- Spec.lean / Coq.main still state N >= 84 (via the corollary `BBB_gt_iterBB_84`); moving them
+  to 82 waits for the user's approval.
+
+
+## The 81-state machine (2026-12-13): `BBB.Sub.BBB_gt_iterBB_81`
+
+- Machine: merged m17 (`MACH=m17 python tools/sub100/genlean.py` writes BBB/SubMach.lean).
+- `lake build BBB.SubTop`: success. `#print axioms BBB.Sub.BBB_gt_iterBB_81` (and `BBBlit_...`):
+  propext, Classical.choice, Quot.sound (tools/sub100/Ax81.lean).
+- leanchecker: exit 0 on each of BBB.SubMach, SubZip, SubLay, SubPh1, SubPh2, SubPh3, SubPh4,
+  SubExh, SubRun, SubCode, SubChain, SubTop.
+- nanoda: `leanexport BBB.SubTop -- BBB.Sub.BBB_gt_iterBB_81 BBB.Sub.BBBlit_gt_iterBB_81`
+  (95 MB), `pp_declars = ["BBB.Sub.BBB_gt_iterBB_81"]`: "Checked 12813 declarations with no errors".
+- Machine file: `python isocheck.py bbb81.txt lean81.dump AM` (in tools/sub100; dump by
+  `lake env lean tools/sub100/Dump81.lean`): ISOMORPHIC, 81 states, 162 transitions, beep AM.
+- Spec.lean / Coq.main still state N >= 84 (via the corollary `BBB_gt_iterBB_84`); moving them
+  waits for the user's approval.
+
+## The 79-state machine (2026-12-13): `BBB.Sub.BBB_gt_iterBB_79`
+
+- Machine: merged m18 (`MACH=m18 python tools/sub100/genlean.py` writes BBB/SubMach.lean).
+- `lake build BBB.SubTop`: success. `#print axioms BBB.Sub.BBB_gt_iterBB_79` (and `BBBlit_...`):
+  propext, Classical.choice, Quot.sound (tools/sub100/Ax79.lean).
+- leanchecker: exit 0 on each of BBB.SubMach, SubZip, SubLay, SubPh1, SubPh2, SubPh3, SubPh4,
+  SubExh, SubRun, SubCode, SubChain, SubTop (tools/sub100/ls/checks79.log).
+- nanoda: `leanexport BBB.SubTop -- BBB.Sub.BBB_gt_iterBB_79 BBB.Sub.BBBlit_gt_iterBB_79`
+  (95 MB), `pp_declars = ["BBB.Sub.BBB_gt_iterBB_79"]`: "Checked 12819 declarations with no errors".
+- Machine file: `python isocheck.py bbb79.txt lean79.dump AK` (in tools/sub100; dump by
+  `lake env lean tools/sub100/Dump79.lean`): ISOMORPHIC, 79 states, 158 transitions, beep AK.
+- Spec.lean / Coq.main still state N >= 84 (via the corollary `BBB_gt_iterBB_84`); moving them
+  waits for the user's approval.
+
+## The 78-state machine (2026-12-13): `BBB.Sub.BBB_gt_iterBB_78`
+
+- Machine: merged m19 (`MACH=m19 python tools/sub100/genlean.py` writes BBB/SubMach.lean).
+- `lake build` (whole project): success. `#print axioms BBB.Sub.BBB_gt_iterBB_78` (and `BBBlit_...`):
+  propext, Classical.choice, Quot.sound (tools/sub100/Ax78.lean). No `sorry` in the Sub files.
+- leanchecker: exit 0 on each of BBB.SubMach, SubZip, SubLay, SubPh1, SubPh2, SubPh3, SubPh4,
+  SubExh, SubRun, SubCode, SubChain, SubTop (tools/sub100/ls/checks78.log).
+- nanoda: `leanexport BBB.SubTop -- BBB.Sub.BBB_gt_iterBB_78 BBB.Sub.BBBlit_gt_iterBB_78`
+  (95 MB), `pp_declars = ["BBB.Sub.BBB_gt_iterBB_78"]`: "Checked 12827 declarations with no errors".
+- Machine file: `python isocheck.py bbb78.txt lean78.dump AK` (in tools/sub100; dump by
+  `lake env lean tools/sub100/Dump78.lean`): ISOMORPHIC, 78 states, 156 transitions, beep AK.
+- Spec.lean `MainStatement` / `Coq.main` moved to N >= 78 (user approved 2026-12-13; via
+  `Sub.BBBlit_gt_iterBB_78`): `lake build` OK; `#print axioms BBB.Coq.main` (and `main_coq`): propext,
+  Classical.choice, Quot.sound; `leanchecker BBB.Coq`: exit 0; nanoda on
+  `leanexport BBB.Coq -- BBB.Coq.main`: "Checked 12938 declarations with no errors".
+
+## The 77-state machine (2026-12-13): `BBB.Sub.BBB_gt_iterBB_77`
+
+- Machine: merged m20 (raw 89, found by the raw-level search tools/sub100/ls/rawls.cpp, merged by
+  the exact SAT partition: `PART=ls/part20.txt MACH=m20 python mergetool.py`, then
+  `MACH=m20 python tools/sub100/genlean.py`). harness7 (30 rounds + 11 custom) and lockstep
+  (77 vs raw 89) ALL OK.
+- `lake build` (whole project): success. `#print axioms BBB.Sub.BBB_gt_iterBB_77` (and `BBBlit_...`):
+  propext, Classical.choice, Quot.sound (tools/sub100/Ax77.lean). No `sorry` in the Sub files.
+- leanchecker: exit 0 on each of BBB.SubMach, SubZip, SubLay, SubPh1, SubPh2, SubPh3, SubPh4,
+  SubExh, SubRun, SubCode, SubChain, SubTop (tools/sub100/ls/checks77.log).
+- Machine file: `python isocheck.py bbb77.txt lean77.dump AI` (in tools/sub100; dump by
+  `lake env lean tools/sub100/Dump77.lean`): ISOMORPHIC, 77 states, 154 transitions, beep AI.
+- nanoda: `leanexport BBB.SubTop -- BBB.Sub.BBB_gt_iterBB_77 BBB.Sub.BBBlit_gt_iterBB_77`,
+  `pp_declars = ["BBB.Sub.BBB_gt_iterBB_77"]`: "Checked 12832 declarations with no errors".
+- Spec.lean `MainStatement` / `Coq.main` moved to N >= 77 (user approved 2026-12-13; via
+  `Sub.BBBlit_gt_iterBB_77`): `lake build` OK; `#print axioms BBB.Coq.main` (and `main_coq`): propext,
+  Classical.choice, Quot.sound (tools/sub100/AxCoq77.lean); `leanchecker BBB.Coq`: exit 0; nanoda on
+  `leanexport BBB.Coq -- BBB.Coq.main`: "Checked 12943 declarations with no errors".
+
+## The 76-state machine (2026-12-13): `BBB.Sub.BBB_gt_iterBB_76`
+
+- Machine: merged m21 (raw 89, rawls from raw20; exact SAT partition `PART=ls/part21.txt`). harness7
+  (30 rounds + 11 custom; the failure-walk detour's PlRv-on-0 is not counted as a fail event) and
+  lockstep (76 vs raw 89) ALL OK.
+- `lake build` (whole project): success. `#print axioms BBB.Sub.BBB_gt_iterBB_76` (and `BBBlit_...`):
+  propext, Classical.choice, Quot.sound (tools/sub100/Ax76.lean). No `sorry` in the Sub files.
+- leanchecker: exit 0 on each of the 12 Sub modules (tools/sub100/ls/checks76.log).
+- nanoda: `leanexport BBB.SubTop -- BBB.Sub.BBB_gt_iterBB_76 BBB.Sub.BBBlit_gt_iterBB_76`:
+  "Checked 12836 declarations with no errors".
+- Machine file: `python isocheck.py bbb76.txt lean76.dump AH`: ISOMORPHIC, 76 states, 152
+  transitions, beep AH.
+- Spec.lean `MainStatement` / `Coq.main` moved to N >= 76 (user approved 2026-12-13; via
+  `Sub.BBBlit_gt_iterBB_76`): `lake build` OK; axioms of `Coq.main` / `main_coq` standard
+  (tools/sub100/AxCoq76.lean); `leanchecker BBB.Coq`: exit 0; nanoda on `leanexport BBB.Coq --
+  BBB.Coq.main`: "Checked 12947 declarations with no errors".
+
+## The 74-state machine (2026-12-14): `BBB.Sub.BBB_gt_iterBB_74`
+
+- Machine: merged m23 (raw 91 = m21 + the GUI raw-search 75 edits (Cf1, K2f, Wc2f, new Kq) + the
+  74 edits (Dn, Ef, Ff4, Ga0, Ga1, Ga1v, new Gx), minimised by rawmin against raw21; exact SAT
+  partition `PART=ls/part23.txt`, clique 74 = k, so 74 is optimal for this raw design). harness7
+  (30 rounds + 11 custom; the quiet-end bounce Cf1 -> K2f -> Wc2f and the append-0 rollback at
+  Ga1v are mapped to the reference events) and lockstep (74 vs raw 91) ALL OK.
+- `lake build BBB.SubTop`: success. `#print axioms BBB.Sub.BBB_gt_iterBB_74` (and `BBBlit_...`):
+  propext, Classical.choice, Quot.sound (tools/sub100/Ax74.lean). No `sorry` in the Sub files.
+- leanchecker: exit 0 on each of SubMach, SubZip, SubLay, SubPh1, SubPh2, SubPh3, SubPh4, SubExh,
+  SubRun, SubCode, SubTop (tools/sub100/ls/checks74.log).
+- nanoda: `leanexport BBB.SubTop -- BBB.Sub.BBB_gt_iterBB_74 BBB.Sub.BBBlit_gt_iterBB_74` (95 MB),
+  `pp_declars = ["BBB.Sub.BBB_gt_iterBB_74"]`: "Checked 12844 declarations with no errors".
+- Machine file: `MACH=m23 python exportm.py` -> bbb74.txt (beep AI = Ff1);
+  `python isocheck.py bbb74.txt lean74.dump AI` (dump by `lake env lean tools/sub100/Dump74.lean`):
+  ISOMORPHIC.
+- Spec.lean `MainStatement` / `Coq.main` moved to N >= 74 (user approved 2026-12-14; via
+  `Sub.BBBlit_gt_iterBB_74`): `lake build BBB.Coq` OK; axioms of `Coq.main` / `main_coq` standard
+  (tools/sub100/AxCoq74.lean); `leanchecker BBB.Coq`: exit 0 (51 s); nanoda on `leanexport BBB.Coq --
+  BBB.Coq.main` (96 MB): "Checked 12955 declarations with no errors", MainStatement printed with
+  `74 ≤ N`.
+
+## Pre-publication rerun at N₀ = 74 (2026-12-17)
+
+- Clean build: the project's own build outputs (`.lake/build/lib/lean/BBB*`, `.lake/build/ir/BBB`)
+  deleted, then `lake build`: "Build completed successfully (18430 jobs)", 17 min.
+- `grep -rn "sorry\|native_decide" BBB/`: empty.
+- `#print axioms` of `BBB.Coq.main`, `BBB.Sub.BBB_gt_iterBB_74`, `BBB.Sub.BBBlit_gt_iterBB_74`:
+  propext, Classical.choice, Quot.sound.
+- `leanchecker BBB.Coq`: exit 0 (17 s).
+- nanoda on `leanexport BBB.Coq -- BBB.Coq.main`: MainStatement printed with `74 ≤ N`,
+  "Checked 12955 declarations with no errors".
+- Machine file: fresh dump `lake env lean tools/sub100/Dump74.lean` is byte-identical to
+  tools/sub100/lean74.dump; `python tools/sub100/isocheck.py machine/bbb74.txt <dump> AI`:
+  ISOMORPHIC (74 of 74 states reachable, 148 transitions, beep Lean 34 -> AI).
+
+## Rerun before announcement (2026-12-21)
+
+- Clean build (project outputs deleted): "Build completed successfully (18430 jobs)", 22 min.
+- No `sorry` / `native_decide` in BBB/. Axioms of `BBB.Coq.main`, `main_coq`, `BBB.Sub.BBB_gt_iterBB_74`,
+  `BBBlit_gt_iterBB_74`: propext, Classical.choice, Quot.sound; MainStatement printed with `74 ≤ N`.
+- `leanchecker BBB.Coq`: exit 0 (34 s). nanoda on `leanexport BBB.Coq -- BBB.Coq.main`:
+  "Checked 12955 declarations with no errors".

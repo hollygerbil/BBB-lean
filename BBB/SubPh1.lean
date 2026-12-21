@@ -20,9 +20,9 @@ def marks (L : List Bool) (k : ℕ) : List Pr :=
 def pre (s : St) (k : ℕ) : List Pr :=
   (false, !s.flag) :: s.C.map uP ++ Sp :: marks (s.P ++ [false]) k ++ Sp :: s.com.map rP
 
-def K (m : ℕ) (b : ℤ) : GCfg (Fin 84) := zc .Wv b [] (List.replicate (m + 1) fuelP) true
+def K (m : ℕ) (b : ℤ) : GCfg (Fin 74) := zc .Wv b [] (List.replicate (m + 1) fuelP) true
 
-def CS (s : St) (k fu : ℕ) (b : ℤ) : GCfg (Fin 84) :=
+def CS (s : St) (k fu : ℕ) (b : ℤ) : GCfg (Fin 74) :=
   zc .PlRv b (pre s k).reverse (List.replicate fu fuelP) true
 
 theorem pre_s0 : pre s0 0 = [fuelP, uP true, uP true, uP true, Sp, rP false, Sp] := rfl
