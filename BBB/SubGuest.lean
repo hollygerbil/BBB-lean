@@ -704,7 +704,7 @@ private theorem bound_size (n : ℕ) (hn : 0 < n) :
     (4 * n + 1) * (32 * n + 4) ^ 2 := by
   ring_nf; gcongr <;> norm_num
 
-private theorem dom_many {k : ℕ} (M : TM k) (hM : M.Halts) :
+theorem dom_many {k : ℕ} (M : TM k) (hM : M.Halts) :
     ∃ w : List Bool, w ≠ [] ∧ w.getLast? = some false ∧ w.length < Lb69 k ∧
       ∀ t, ∃ r, 2 * M.rt ≤ r ∧ HaltsWith (w ++ Parity.ones t ++ [false]) r := by
   obtain ⟨N, hN, hrun⟩ := tm_tag M hM

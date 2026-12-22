@@ -1,8 +1,8 @@
 """Render tools/sub100/bbbN.txt (+ .names) as an HTML page for printing to PDF (local tool).
 
 Written by Claude (Anthropic) under Alon Yuval's direction.
-52-, 53-, 54-, 55-, 56-, 57-, 58-, 60-, 61-, 62-, 63- and 64-state guides and tables by Codex (OpenAI).
-Usage: python tools/machine_pdf.py N OUT.html      (N = 84, 74, 71, 68, 67, 64, 63, 62, 61, 60, 58, 57, 56, 55, 54, 53 or 52)
+50-, 52-, 53-, 54-, 55-, 56-, 57-, 58-, 60-, 61-, 62-, 63- and 64-state guides and tables by Codex (OpenAI).
+Usage: python tools/machine_pdf.py N OUT.html      (N = 84, 74, 71, 68, 67, 64, 63, 62, 61, 60, 58, 57, 56, 55, 54, 53, 52 or 50)
 """
 import html, re, sys
 
@@ -24,6 +24,7 @@ MACHINES = {
     54: ('U', 56, 'm41'),
     53: ('U', 55, 'm42'),
     52: ('U', 54, 'm43'),
+    50: ('AU', 50, 'm44'),
 }
 N = int(sys.argv[1])
 BEEP, RAWN, RAWF = MACHINES[N]
@@ -361,6 +362,119 @@ For N ≤ 16,384, w reaches the target. Larger N use <code>BBB_gt_iterBB_400</co
     if n == 52:
         proof = proof.replace('three free pairs', 'two free pairs').replace(
             '2w + 2<sup>w−1</sup>.', '2w + 2<sup>w−1</sup> + 4.')
+    intro = f"""<p>Cells come in pairs. The first bit marks a region or a command’s read status.
+The second carries a value. A free pair is <code>01</code>.</p>
+<div class="tape"><span>W</span><span>C</span><span>LB1</span><span>P</span><span>Z</span><span>S</span>
+<span class="wide">records</span><span class="wide active">queue</span><span class="active">fuel</span></div>
+<p><b>Initialization.</b> The writer sets the pass flag W to zero, the unary counter C to {counter}
+and the binary counter P to {program}. LB1 and S delimit the program region. Z supplies
+a final zero command.</p>
+<p><b>Programs.</b> P counts down with its low bit first. {order} These commands repeat cyclically on a queue
+that starts with a single one.</p>
+<p><b>Queue operations.</b> A <code>{delete}</code> deletes the front bit. An empty queue ends the run.
+A <code>{append}</code> appends only if the front bit is one.{parity}
+<p><b>Space.</b> Each append costs one pair. A halted guest leaves a record. An overflow rolls back its run.
+When P runs out, one unit of C lets the machine fold the records into a larger P.
+{rename}</p>
+"""
+    note = f"The generator <code>tools/sub100/{RAWF}.py</code> merges three of its {RAWN} symbolic states into {shared}."
+    return document(intro, proof, note, rows, wrapped)
+
+
+def render_shared():
+    """The guest's record already lies on the program track."""
+    roles = {
+        'BQ': 'Recover pairs to the left, or start on blank tape',
+        'D': 'Place a new seed or signal failure',
+        'E': 'Inspect the seed value and finish placement',
+        'H': 'Read the counter pair or the phase marker',
+        'HD': 'Select a pass or continue restoration',
+        'HG': 'Test the flag beside the permanent zero',
+        'J': 'Restore a program value',
+        'K': 'Restore a program flag',
+        'L': 'Read a flag on the way back to the delimiter',
+        'M': 'Read a value and detect the permanent zero',
+        'Z1': 'Restore the left edge or enter the second pass',
+        'Z2': 'Rebuild the delimiter or write the initial prefix',
+        'Z3': 'Start the count or continue conversion',
+        'O': 'Read the next program flag in a carry',
+        'P': 'Increment a complemented digit',
+        'BO': 'Seek the right end of the program',
+        'BN': 'Cross a program value on the way right',
+        'T': 'Skip a leading one or rotate past a zero',
+        'U': 'Return to the first command after rotation',
+        'BH': 'Dispatch the current command',
+        'BI': 'Distinguish an append from a wrap',
+        'AL': 'Find the first live pair for a deletion',
+        'AN': 'Skip a value before the live queue',
+        'AY': 'Find the first live pair for an append',
+        'AV': 'Skip a value before an append',
+        'AT': 'Mark the deleted pair as spent',
+        'AU': 'Check whether the deletion emptied the queue',
+        'BP': 'Cross a value during wraparound',
+        'BL': 'Restore a command flag or turn at the separator',
+        'AW': 'Advance through flags on an append',
+        'AX': 'Complement a queue bit on an append',
+        'AZ': 'Test the front bit for a conditional append',
+        'BA': 'Advance through flags on a deletion',
+        'BB': 'Complement a queue bit on a deletion',
+        'BD': 'Append a one or begin recovery on overflow',
+        'BE': 'Return through live values',
+        'BF': 'Return through live flags',
+        'BJ': 'Return through the inactive region',
+        'BK': 'Mark a command read and select the next',
+        'C': 'Clear a flag during recovery',
+        'BS': 'Find the blank pair at the left end',
+        'A': 'Scan back across a record or empty counter',
+        'Q': 'Restore flags on the return sweep',
+        'X': 'Find the right boundary during conversion',
+        'AG': 'Enter the writer or finish a rollback',
+        'flag': 'Select conversion or a quiet restart',
+        'y': 'Beep while finding the last delete',
+        'z': 'Cross a value in the failure sweep',
+        'RNv': 'Read a value in the new counter',
+        'NN': 'Write initial pairs and restore the boundary',
+    }
+    assert len(roles) == n and set(roles) == set(names.values())
+    assert names['A'] == 'BQ' and names[BEEP] == 'y'
+    assert all(t[2:] in names for row in T for t in row)
+    rows = []
+    for i, (zero, one) in enumerate(T):
+        state = letters(i)
+        raw = names[state]
+        classes = 'beep' if state == BEEP else ''
+        rows.append(
+            f"<tr class='{classes}'><td>{i}</td><td>{state}</td>"
+            f"<td>{raw}</td>{cell(zero)}{cell(one)}<td>{roles[raw]}</td></tr>"
+        )
+    wrapped = '_\n'.join('_'.join(rows_txt[i:i+10]) for i in range(0, n, 10))
+    intro = """<p>The writer sets the phase bit to zero and the unary counter C to four.
+The program P starts empty. Each tape pair holds a flag followed by a value.</p>
+<div class="tape"><span>phase</span><span>11</span><span>C</span><span>01</span><span>10</span>
+<span class="wide">P</span><span>00</span><span class="wide active">queue</span><span class="active">fuel</span></div>
+<p><b>Countdown.</b> P stores complemented digits, low bit first. A physical increment
+decreases P by one. Read the new physical digits from the high end, followed by a zero.
+Rotate this cyclic word to start after its first zero.</p>
+<p><b>Guests.</b> The commands act on a queue starting with one bit set to 1.
+A zero deletes the front. A one acts only if the front is 1. It flips the tail and
+appends the parity of the old tail length. An empty queue ends the run.</p>
+<p><b>Records.</b> A run with r appends leaves r + 2 pairs as extra high zeros of P.
+Overflow restores the budget and adds just one high zero. Neither changes P’s value.</p>
+<p><b>Two passes.</b> When P reaches zero, a pair from C lets it start again one bit wider,
+with all bits set. When C first runs out, P’s width gives the second pass its counter.
+The second pass ends quietly if the budget suffices.</p>"""
+    proof = """<p>Each restart increases the budget. Above the cost of the ideal search,
+which rolls back nonhalting guests, every round is quiet. Earlier, a long sequence of
+immediate deletions forces failure for a whole interval of budgets. Each timeout consumes
+a distinct countdown value. This limits budget growth enough to hit that interval.</p>
+<p>The final ideal width reaches BB<sup>[BB(N)]</sup>(N) for N ≤ 400. A beep occurs later
+than this width. For N &gt; 400 the proof uses the earlier family of machines.</p>
+"""
+    note = f"Each row in <code>tools/sub100/{RAWF}.py</code> has a distinct state here."
+    return document(intro, proof, note, rows, wrapped)
+
+
+def document(intro, proof, note, rows, wrapped):
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Beeping Busy Beaver · The {n}-state machine</title>
@@ -422,20 +536,7 @@ The Beeping Busy Beaver value exceeds the result.</p>
 <p>The machine starts in <b>A</b> on a blank tape and runs forever. Each visit to <b>{BEEP}</b> is a beep.
 If the last beep comes after <i>s</i> transitions, the machine scores <i>s</i>&nbsp;+&nbsp;1.</p>
 <h2>One round on the tape</h2>
-<p>Cells come in pairs. The first bit marks a region or a command’s read status.
-The second carries a value. A free pair is <code>01</code>.</p>
-<div class="tape"><span>W</span><span>C</span><span>LB1</span><span>P</span><span>Z</span><span>S</span>
-<span class="wide">records</span><span class="wide active">queue</span><span class="active">fuel</span></div>
-<p><b>Initialization.</b> The writer sets the pass flag W to zero, the unary counter C to {counter}
-and the binary counter P to {program}. LB1 and S delimit the program region. Z supplies
-a final zero command.</p>
-<p><b>Programs.</b> P counts down with its low bit first. {order} These commands repeat cyclically on a queue
-that starts with a single one.</p>
-<p><b>Queue operations.</b> A <code>{delete}</code> deletes the front bit. An empty queue ends the run.
-A <code>{append}</code> appends only if the front bit is one.{parity}
-<p><b>Space.</b> Each append costs one pair. A halted guest leaves a record. An overflow rolls back its run.
-When P runs out, one unit of C lets the machine fold the records into a larger P.
-{rename}</p>
+{intro}
 <h2>Why a last beep exists</h2>
 {proof}<p>The proof uses only <code>propext</code>, <code>Classical.choice</code> and <code>Quot.sound</code>.
 The separate check in <code>tools/sub100/isocheck.py</code> matches all {2 * n} transitions
@@ -448,7 +549,7 @@ and the beep state to the Lean machine.</p>
 <h1>Transition table</h1>
 <p><code>1L{BEEP}</code> means write 1, move left and enter {BEEP}. <span class="key">{BEEP} beeps.</span>
 <span class="incoming">Gold marks transitions into {BEEP}.</span><br>
-The generator <code>tools/sub100/{RAWF}.py</code> merges three of its {RAWN} symbolic states into {shared}.</p>
+{note}</p>
 <table>
 <colgroup><col style="width:5%"><col style="width:7%"><col style="width:17%">
 <col style="width:9%"><col style="width:9%"><col style="width:53%"></colgroup>
@@ -459,9 +560,9 @@ The generator <code>tools/sub100/{RAWF}.py</code> merges three of its {RAWN} sym
 </body></html>"""
 
 
-if N in (52, 53, 54, 55, 56, 57, 58, 60, 61, 62, 63, 64):
+if N in (50, 52, 53, 54, 55, 56, 57, 58, 60, 61, 62, 63, 64):
     with open(sys.argv[2], 'w', encoding='utf-8') as output:
-        output.write(render_guide())
+        output.write(render_shared() if N <= 50 else render_guide())
     print('rows', n)
     sys.exit(0)
 

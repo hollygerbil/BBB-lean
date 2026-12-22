@@ -34,85 +34,6 @@ theorem FPath.trans {s u t : St} {g g' f : ℕ}
 
 /-! ## Ideal widths -/
 
-/-- Each predecessor commits at least one pair. -/
-private theorem commits_ge : ∀ n (P : List Bool), ofBits P = n → n ≤ G P
-  | 0, _, _ => Nat.zero_le _
-  | n + 1, P, h => by
-    obtain ⟨P', w, hd⟩ := dec_some_of (show ofBits P ≠ 0 by omega)
-    have hv := (dec_val hd).1
-    have := commits_ge n P' (by omega)
-    rw [G_some hd]
-    unfold usage
-    split <;> omega
-
-/-- Even if every counter bit is false, the committed pairs cover the
-renaming that replaces a false bit by the program and three separators. -/
-private def Large (i : St) : Prop :=
-  i.P.length + i.C.length + 1 ≤ i.com.length + G i.P ∧
-  4 ≤ i.P.length ∧ i.C.length ≤ i.P.length + 1
-
-private theorem reserve (n : ℕ) (h : 4 ≤ n) : 2 * n + 2 ≤ 2 ^ n := by
-  induction n, h using Nat.le_induction with
-  | base => decide
-  | succ n _ ih => rw [pow_succ]; omega
-
-private theorem large_of_high {i : St} (h : High i.P) (hw : 4 ≤ i.P.length)
-    (hc : i.C.length ≤ i.P.length + 1) : Large i := by
-  have := G_grow h
-  have := reserve _ hw
-  exact ⟨by omega, hw, hc⟩
-
-private theorem large_start : Large s0 :=
-  large_of_high ⟨[false], 4, rfl, by decide, by decide⟩ (by decide) (by decide)
-
-private theorem large_end {i j : St} (h : Large i) (hd : dec i.P = none)
-    (hq : qend i = some j) :
-    High j.P ∧ i.P.length ≤ j.P.length ∧ j.C.length ≤ j.P.length + 1 := by
-  obtain ⟨hl, _, hc⟩ := h
-  rw [G_none hd] at hl
-  unfold qend at hq
-  rcases he : i.C with _ | ⟨x, C'⟩ <;> simp only [he] at hq
-  · split at hq
-    · contradiction
-    cases hq
-    refine ⟨⟨[], i.com.length, rfl, Nat.zero_le _, by omega⟩, ?_, ?_⟩ <;> simp <;> omega
-  · rw [he, List.length_cons] at hc hl
-    cases x <;> simp only [Bool.false_eq_true, ↓reduceIte] at hq <;> cases hq
-    · refine ⟨⟨[], i.com.length, rfl, Nat.zero_le _, by omega⟩, ?_, ?_⟩ <;> simp <;> omega
-    refine ⟨⟨List.replicate i.P.length false ++ [false, false], i.com.length + 1, ?_, ?_,
-      by omega⟩, ?_, ?_⟩
-    · simp [merged, normCom, List.replicate_succ]
-    · simp; omega
-    · simp [merged]
-    · simp [merged]; omega
-
-private theorem large_step {i j : St} {c : ℕ} (h : Large i) (ha : istep i = .next j c) :
-    Large j ∧ i.P.length ≤ j.P.length := by
-  unfold istep at ha
-  rcases hd : dec i.P with _ | ⟨P', w⟩ <;> simp only [hd] at ha
-  · split at ha
-    · rename_i k hq
-      cases ha
-      obtain ⟨hp, hl, hc⟩ := large_end h hd hq
-      exact ⟨large_of_high hp (h.2.1.trans hl) hc, hl⟩
-    · contradiction
-  obtain ⟨hl,hw,hc⟩ := h
-  have hv := (dec_val hd).2
-  rw [G_some hd] at hl
-  unfold usage at hl
-  rcases hh : hr (P'.reverse ++ [false]) with _ | r <;>
-    simp only [hh] at ha hl <;> cases ha <;>
-    simp [Large, commit, rollback, hv] <;> omega
-
-private theorem large_path {i j : St} (p : IPath i j) (h : Large i) :
-    Large j ∧ i.P.length ≤ j.P.length := by
-  induction p with
-  | refl => exact ⟨h, le_rfl⟩
-  | step ha _ ih =>
-    obtain ⟨hl,hw⟩ := large_step h ha
-    obtain ⟨hj,hw'⟩ := ih hl
-    exact ⟨hj, hw.trans hw'⟩
-
 private theorem comparable {i j k : St} (h : IPath i j) (h' : IPath i k) :
     IPath j k ∨ IPath k j := by
   induction h with
@@ -125,216 +46,269 @@ private theorem comparable {i j k : St} (h : IPath i j) (h' : IPath i k) :
       cases hb
       exact ih q
 
-private theorem last_width {i j : St} (p : IPath i j) (hf : i.flag = true) (hc : i.C = []) :
-    j.P.length = i.P.length := by
+private theorem not_full {s : St} (h : false ∈ s.P) : ¬ QS s := by
+  intro he
+  rw [show s.P = _ from he] at h
+  simp at h
+
+private theorem guest_step {s t : St} {c : ℕ} {P' w : List Bool}
+    (hd : dec s.P = some (P', w)) (ha : istep s = .next t c) :
+    ¬ QS t ∧ Φ s + 1 ≤ Φ t ∧ ofBits t.P + 1 = ofBits s.P ∧
+      t.flag = s.flag ∧ t.C = s.C := by
+  obtain ⟨hv, hl⟩ := dec_val hd
+  unfold istep at ha
+  simp only [hd] at ha
+  split at ha <;> cases ha
+  · exact ⟨not_full (by simp [commit]), by simp [Φ, commit, hl],
+      by rw [commit_val]; exact hv, rfl, rfl⟩
+  · exact ⟨not_full (by simp [rollback]), by simp [Φ, rollback, hl, Nat.add_assoc],
+      by rw [rollback_val]; exact hv, rfl, rfl⟩
+
+private theorem phi_step {s t : St} {c : ℕ} (ha : istep s = .next t c) : Φ s ≤ Φ t := by
+  rcases hd : dec s.P with _ | ⟨P', w⟩
+  · unfold istep at ha
+    simp only [hd, qend] at ha
+    cases hc : s.C with
+    | zero =>
+      cases hf : s.flag <;> simp only [hc, hf, Bool.false_eq_true, ↓reduceIte] at ha <;> cases ha
+      simp [Φ, hc]
+    | succ k =>
+      simp only [hc] at ha
+      cases ha
+      simp [Φ, hc, merged]; omega
+  exact (Nat.le_succ _).trans (guest_step hd ha).2.1
+
+private theorem phi_path {i j : St} (h : IPath i j) : Φ i ≤ Φ j := by
+  induction h with
+  | refl => exact le_rfl
+  | step ha _ ih => exact (phi_step ha).trans ih
+
+private theorem final_last {i j : St} (p : IPath i j) (hf : i.flag = true) (hc : i.C = 0)
+    (hq : QS j) : i = j := by
   induction p with
   | refl => rfl
   | @step i j k c ha _ ih =>
-    unfold istep at ha
-    rcases hd : dec i.P with _ | ⟨P',w⟩
-    · simp [hd, qend, hf, hc] at ha
-    simp only [hd] at ha
-    split at ha <;> cases ha <;> exact (ih hf hc).trans (dec_val hd).2
+    rcases hd : dec i.P with _ | ⟨P', w⟩
+    · simp [istep, hd, qend, hf, hc] at ha
+    obtain ⟨hn, -, -, hj, ht⟩ := guest_step hd ha
+    have he := ih (hj.trans hf) (ht.trans hc) hq
+    subst k; contradiction
 
-/-! ## Comparing the two rounds -/
+private theorem before_final {i z : St} (h : IPath s0 i) (q : QS i) (hz : Final z) :
+    Φ i ≤ z.P.length ∧ (i = z ∨ i.P.length + 2 ≤ z.P.length) := by
+  obtain ⟨p, qz, hf, hc⟩ := hz
+  have eq : Φ z = z.P.length := by simp [Φ, hc]
+  have hip : IPath i z := by
+    rcases comparable h p with hp | hp
+    · exact hp
+    · rw [final_last hp hf hc q]
+      exact .refl _
+  refine ⟨(phi_path hip).trans_eq eq, ?_⟩
+  have big := phi_path p
+  rw [eq, show Φ s0 = 4 from rfl] at big
+  by_cases hsmall : i.P.length < 2
+  · right; omega
+  have hval : 2 ≤ ofBits i.P := by
+    have := q.val
+    have : 2 ^ 2 ≤ 2 ^ i.P.length := Nat.pow_le_pow_right (by decide) (by omega)
+    omega
+  cases hip with
+  | refl => left; rfl
+  | @step i j z c ha rest =>
+    right
+    obtain ⟨P', w, hd⟩ := dec_some_of (show ofBits i.P ≠ 0 by omega)
+    obtain ⟨hn, hh, hv, -⟩ := guest_step hd ha
+    cases rest with
+    | refl => contradiction
+    | @step j k z d hb rest' =>
+      obtain ⟨P'', w', hd'⟩ := dec_some_of (show ofBits j.P ≠ 0 by omega)
+      have := (guest_step hd' hb).2.1
+      have := phi_path rest'
+      unfold Φ at *
+      omega
 
-/-- The extra renaming takes place only in the first query. Since both
-rounds start at the same width, it gives them equal unary counters. -/
-private def Aligned (c d : List Bool) (x y : ℕ) : Prop :=
-  (false ∉ c ∧ false ∉ d) ∨ c = [false] ∧ d = [false] ∧ x = y
+/-! ## Comparing the finite and ideal runs -/
 
-/-- The first pass has equal numbers of queries. The second pass may
-have fewer in the finite round. Within one query the two states either
-agree, or the ideal committed pairs cover all the finite commitments,
-remaining fuel and at most one rollback per remaining program. -/
-private structure Compared (s : St) (g : ℕ) (i : St) : Prop where
+/-- The programs agree until a halting program runs out of fuel. If
+the unary counters also agree, the finite run is still following the
+ideal path and we know exactly how much fuel it consumed.
+
+Otherwise the ideal countdown is long enough to pay for every remaining
+finite guest and all remaining fuel. At a query boundary the new ideal
+program is then wider by at least the remaining fuel. -/
+private structure Compared (f : ℕ) (s : St) (g : ℕ) (i : St) : Prop where
   flag : s.flag = i.flag
-  ctr : s.C.length ≤ i.C.length
-  first : s.flag = false → s.C.length = i.C.length
-  aligned : Aligned s.C i.C s.P.length i.P.length
-  width : s.P.length ≤ i.P.length
-  mode : (s.P = i.P ∧ s.com.length = i.com.length) ∨
-    s.com.length + g + ofBits s.P ≤ i.com.length + G i.P
+  ctr : s.C ≤ i.C
+  first : s.flag = false → s.C = i.C
+  mode : (s.P = i.P ∧ (s.C = i.C → ∃ c, f = c + g ∧ ICost s0 i c)) ∨
+    (s.P.length + g + ofBits s.P ≤ i.P.length + G i.P ∧
+      (QS s → QS i ∧ s.P.length + g ≤ i.P.length))
 
-private theorem compare_guest {s t i : St} {g f : ℕ} {P' w : List Bool}
-    (h : Compared s g i) (hd : dec s.P = some (P', w))
-    (ha : fstep g s = .next t f) : ∃ j, IPath i j ∧ Compared t f j := by
-  have h2 : 2 ≤ g := by
-    by_contra! h2
-    unfold fstep St.need at ha
-    rw [ite_eq_left h2] at ha
-    split at ha <;> contradiction
+private theorem cost_add {i j : St} {c f g g' : ℕ}
+    (hp : ∃ k, f = k + g ∧ ICost s0 i k) (ha : istep i = .next j c) (he : g = c + g') :
+    ∃ k, f = k + g' ∧ ICost s0 j k := by
+  obtain ⟨k, hk, h⟩ := hp
+  exact ⟨k + (c + 0), by omega, h.trans (.next ha (.refl _))⟩
+
+private theorem compare_guest {s t i : St} {f g g' : ℕ} {P' w : List Bool}
+    (h : Compared f s g i) (hd : dec s.P = some (P', w))
+    (ha : fstep g s = .next t g') : ∃ j, IPath i j ∧ Compared f t g' j := by
   unfold fstep St.need at ha
-  simp only [ite_eq_right (not_lt.mpr h2), hd] at ha
-  obtain ⟨hv,hl⟩ := dec_val hd
-  have h₁ : Aligned s.C i.C P'.length i.P.length := by rw [hl]; exact h.aligned
-  rcases h.mode with ⟨hp,hc⟩ | hb
-  · have hi : dec i.P = some (P',w) := hp ▸ hd
-    have h₂ : Aligned s.C i.C P'.length P'.length := by
-      rw [hl, hp] at h₁ ⊢
-      exact h₁
-    rcases hh : hr (P'.reverse ++ [false]) with _ | r
+  split at ha
+  · contradiction
+  simp only [hd] at ha
+  split at ha
+  · contradiction
+  obtain ⟨hv, hl⟩ := dec_val hd
+  rcases h.mode with ⟨hp, hc⟩ | ⟨hb, -⟩
+  · have hi : dec i.P = some (P', w) := by rw [← hp, hd]
+    rcases hh : hr (guest P') with _ | r
     · simp only [hh] at ha
       cases ha
       have hs : istep i = .next (rollback i P') 0 := by simp [istep, hi, hh]
-      exact ⟨_, .step hs (.refl _),
-        h.flag, h.ctr, h.first, h₂, le_rfl, .inl ⟨rfl, by simp [rollback, hc]⟩⟩
-    · have hs : istep i = .next (commit i P' r) (i.need + r) := by simp [istep, hi, hh]
+      exact ⟨_, .step hs (.refl _), h.flag, h.ctr, h.first,
+        .inl ⟨rfl, fun he => cost_add (hc he) hs (by omega)⟩⟩
+    · have hs : istep i = .next (commit i P' r) (2 + r) := by simp [istep, hi, hh]
       refine ⟨_, .step hs (.refl _), ?_⟩
       simp only [hh] at ha
-      split at ha <;> cases ha
-      · exact ⟨h.flag, h.ctr, h.first, h₂, le_rfl, .inl ⟨rfl, by simp [commit, hc]⟩⟩
-      · refine ⟨h.flag, h.ctr, h.first, h₂, le_rfl, .inr ?_⟩
-        have := commits_ge _ P' rfl
-        simp [rollback, commit, hc]
-        omega
+      split at ha
+      · cases ha
+        exact ⟨h.flag, h.ctr, h.first, .inl ⟨rfl, fun he => cost_add (hc he) hs (by omega)⟩⟩
+      · cases ha
+        refine ⟨h.flag, h.ctr, h.first, .inr ⟨?_, fun hq => False.elim (not_full ?_ hq)⟩⟩
+        · have hg := G_ge _ (commit i P' r).P rfl
+          rw [commit_val] at hg
+          rw [rollback_val]
+          simp only [rollback, commit, List.length_append, List.length_nil, List.length_cons,
+            List.length_replicate] at *
+          omega
+        · simp [rollback]
   · refine ⟨i, .refl i, ?_⟩
-    have hw := hl.le.trans h.width
     split at ha
-    · split at ha <;> cases ha <;>
-        refine ⟨h.flag, h.ctr, h.first, h₁, hw, .inr ?_⟩ <;>
-        simp [commit, rollback] <;> omega
+    · split at ha <;> cases ha
+      · refine ⟨h.flag, h.ctr, h.first, .inr ⟨?_, fun hq => False.elim (not_full ?_ hq)⟩⟩
+        · rw [commit_val]; simp [commit, hl]; omega
+        · simp [commit]
+      · refine ⟨h.flag, h.ctr, h.first, .inr ⟨?_, fun hq => False.elim (not_full ?_ hq)⟩⟩
+        · rw [rollback_val]; simp [rollback, hl]; omega
+        · simp [rollback]
     · cases ha
-      refine ⟨h.flag, h.ctr, h.first, h₁, hw, .inr ?_⟩
-      simp [rollback]
+      refine ⟨h.flag, h.ctr, h.first, .inr ⟨?_, fun hq => False.elim (not_full ?_ hq)⟩⟩
+      · rw [rollback_val]; simp [rollback, hl]; omega
+      · simp [rollback]
+
+private theorem compare_boundary {s t i : St} {f g : ℕ}
+    (hg : g ≠ 0) (hd : dec i.P = none) (hq : qend s = some t)
+    (hf : s.flag = i.flag) (hc : s.C ≤ i.C)
+    (he : s.flag = false → s.C = i.C)
+    (hm : (s.P = i.P ∧ (s.C = i.C → ∃ c, f = c + g ∧ ICost s0 i c)) ∨
+      s.P.length + g ≤ i.P.length) :
+    ∃ j, IPath i j ∧ Compared f t g j := by
+  unfold qend at hq
+  cases hs : s.C with
+  | zero =>
+    cases hb : s.flag <;> simp only [hs, hb, Bool.false_eq_true, ↓reduceIte] at hq
+    · cases hq
+      have hi : i.C = 0 := by rw [← he hb, hs]
+      let j : St := ⟨true, i.P.length, []⟩
+      have hn : istep i = .next j 0 := by simp [istep, hd, qend, hi, ← hf, hb, j]
+      refine ⟨_, .step hn (.refl _), rfl, ?_, by simp, .inl ⟨rfl, ?_⟩⟩
+      · change s.P.length ≤ i.P.length
+        rcases hm with ⟨hp, -⟩ | hw
+        · rw [hp]
+        · omega
+      · intro hEq
+        change s.P.length = i.P.length at hEq
+        rcases hm with ⟨-, hcost⟩ | hw
+        · exact cost_add (hcost (he hb)) hn (by omega)
+        · omega
+    · contradiction
+  | succ k =>
+    simp only [hs] at hq
+    cases hq
+    obtain ⟨l, hi⟩ := Nat.exists_eq_succ_of_ne_zero (show i.C ≠ 0 by omega)
+    let j : St := ⟨i.flag, l, merged i⟩
+    have hn : istep i = .next j 0 := by simp [istep, hd, qend, hi, j]
+    refine ⟨_, .step hn (.refl _), hf, show k ≤ l by omega, ?_, ?_⟩
+    · intro hb
+      change k = l
+      have := he hb
+      omega
+    rcases hm with ⟨hp, hcost⟩ | hw
+    · refine .inl ⟨by simp [j, merged, hp], ?_⟩
+      intro heq
+      change k = l at heq
+      exact cost_add (hcost (by omega)) hn (by omega)
+    · have hj : QS j := by simp [j, QS, merged]
+      have hl : (merged s).length + g ≤ j.P.length := by simp [j, merged]; omega
+      refine .inr ⟨?_, fun _ => ⟨hj, hl⟩⟩
+      have h1 : 2 ^ (merged s).length ≤ 2 ^ j.P.length :=
+        Nat.pow_le_pow_right (by decide) (by omega)
+      have h2 := ofBits_lt (merged s)
+      have h3 := G_grow hj
+      change (merged s).length + g + ofBits (merged s) ≤ _
       omega
 
-private theorem pow_fuel (p f : ℕ) : 2 ^ p + f ≤ 2 ^ (p + f) := by
-  induction f with
-  | zero => simp
-  | succ f ih =>
-    rw [← Nat.add_assoc p f 1, pow_succ]
-    have := Nat.one_le_two_pow (n := p + f)
-    omega
-
-private theorem compare_fresh {s i : St} {g : ℕ}
-    (hs : s.com = []) (hi : i.com = []) (hh : High i.P)
-    (hf : s.flag = i.flag) (hc : s.C.length ≤ i.C.length)
-    (he : s.flag = false → s.C.length = i.C.length)
-    (ha : false ∉ s.C ∧ false ∉ i.C)
-    (hp : s.P = i.P ∨ s.P.length + g ≤ i.P.length) : Compared s g i := by
-  rcases hp with hp | hp
-  · exact ⟨hf, hc, he, .inl ha, by rw [hp], .inl ⟨hp, by rw [hs, hi]⟩⟩
-  refine ⟨hf, hc, he, .inl ha, by omega, .inr ?_⟩
-  have := (pow_fuel _ _).trans ((Nat.pow_le_pow_right (by decide : 0 < 2) hp).trans (G_grow hh))
-  have := ofBits_lt s.P
-  rw [hs, hi, List.length_nil]
-  omega
-
-/-- At a query boundary the two rounds perform the same kind of
-transition. The finite counter can run out first only on the last pass,
-in which case it has no successor. -/
-private theorem compare_boundary {s t i : St} {g : ℕ}
-    (hl : Large i) (hd : dec i.P = none) (hq : qend s = some t)
-    (hf : s.flag = i.flag) (hc : s.C.length ≤ i.C.length)
-    (he : s.flag = false → s.C.length = i.C.length)
-    (hw : s.P.length ≤ i.P.length)
-    (ha : Aligned s.C i.C s.P.length i.P.length)
-    (hm : (s.P.length = i.P.length ∧ s.com.length = i.com.length) ∨
-      s.com.length + g ≤ i.com.length) :
-    ∃ j, IPath i j ∧ Compared t g j := by
-  unfold qend at hq
-  rcases hs : s.C with _ | ⟨x, C⟩ <;> simp only [hs] at hq
-  · cases hb : s.flag <;> simp only [hb, Bool.false_eq_true, ↓reduceIte] at hq
-    · cases hq
-      have hi : i.C = [] := List.length_eq_zero_iff.mp (by rw [← he hb, hs]; rfl)
-      let j : St := ⟨true, List.replicate (i.P.length + 2) true, normCom i, []⟩
-      have hj : qend i = some j := by simp [qend, hi, ← hf, hb, j]
-      have hn : istep i = .next j i.need := by simp [istep, hd, hj]
-      refine ⟨j, .step hn (.refl _),
-        compare_fresh rfl rfl (large_end hl hd hj).1 rfl ?_ (by simp) (by simp [j]) ?_⟩
-      · simpa [j] using hw
-      · rcases hm with ⟨_,hm⟩ | hm
-        · left; simp [j, normCom, hm]
-        · right; simpa [j] using hm
-    · contradiction
-  · rw [hs, List.length_cons] at hc
-    rcases hi : i.C with _ | ⟨y, D⟩
-    · simp [hi] at hc
-    rw [hi, List.length_cons] at hc
-    rcases ha with ⟨hsu, hiu⟩ | ⟨hsu, hiu, hp⟩
-    · simp only [hs, List.mem_cons, not_or] at hsu
-      simp only [hi, List.mem_cons, not_or] at hiu
-      have hx : x = true := Bool.eq_true_of_ne_false (Ne.symm hsu.1)
-      have hy : y = true := Bool.eq_true_of_ne_false (Ne.symm hiu.1)
-      simp only [hx, ↓reduceIte] at hq
-      cases hq
-      let j : St := ⟨i.flag, D, merged i, []⟩
-      have hj : qend i = some j := by simp [qend, hi, hy, j]
-      have hn : istep i = .next j i.need := by simp [istep, hd, hj]
-      refine ⟨j, .step hn (.refl _),
-        compare_fresh rfl rfl (large_end hl hd hj).1 hf (Nat.le_of_succ_le_succ hc)
-          ?_ ⟨hsu.2, hiu.2⟩ ?_⟩
-      · intro hv
-        have := he hv
-        rw [hs, hi, List.length_cons, List.length_cons] at this
-        exact Nat.succ.inj this
-      · rcases hm with ⟨hp,hm⟩ | hm
-        · left; simp [j, merged, normCom, hp, hm]
-        · right; simp [j, merged]; omega
-    · obtain ⟨rfl, rfl⟩ := List.cons.inj (hs.symm.trans hsu)
-      simp only [Bool.false_eq_true, ↓reduceIte, List.append_nil] at hq
-      cases hq
-      let j : St := ⟨i.flag, List.replicate (i.P.length + 3) true, normCom i, []⟩
-      have hj : qend i = some j := by simp [qend, hiu, j]
-      have hn : istep i = .next j i.need := by simp [istep, hd, hj]
-      refine ⟨j, .step hn (.refl _), compare_fresh rfl rfl (large_end hl hd hj).1 hf
-        (by simp [j, hp]) (by simp [j, hp]) (by simp [j]) ?_⟩
-      rcases hm with ⟨_,hm⟩ | hm
-      · left; simp [j, normCom, hm]
-      · right; simpa [j] using hm
-
-private theorem compare_step {s t i : St} {g f : ℕ}
-    (hl : Large i) (h : Compared s g i) (ha : fstep g s = .next t f) :
-    ∃ j, IPath i j ∧ Compared t f j := by
+private theorem compare_step {s t i : St} {f g g' : ℕ}
+    (h : Compared f s g i) (ha : fstep g s = .next t g') :
+    ∃ j, IPath i j ∧ Compared f t g' j := by
   rcases hd : dec s.P with _ | ⟨P', w⟩
   · unfold fstep at ha
     split at ha
-    · split at ha <;> contradiction
+    · contradiction
+    rename_i hg
     simp only [hd] at ha
     split at ha
-    · rename_i u hq
+    · rename_i t' hq
       cases ha
-      obtain ⟨k, p, hd', hf, hc, hw, hm⟩ := countdown _ i rfl
-      have hm' : (s.P.length = k.P.length ∧ s.com.length = k.com.length) ∨
-          s.com.length + (g - s.need) ≤ k.com.length := by
-        rcases h.mode with ⟨hp, hm'⟩ | hm'
-        · have hdi : dec i.P = none := by rwa [← hp]
-          left
-          rw [hw, hm, G_none hdi, hp, hm', Nat.add_zero]
-          exact ⟨rfl, rfl⟩
-        · right; omega
-      obtain ⟨j, p', hj⟩ := compare_boundary (large_path p hl).1 hd' hq
-        (h.flag.trans hf.symm) (by rw [hc]; exact h.ctr)
-        (by rw [hc]; exact h.first) (by rw [hw]; exact h.width)
-        (by rw [hc, hw]; exact h.aligned) hm'
-      exact ⟨j, p.trans p', hj⟩
+      rcases h.mode with hm | ⟨hm, -⟩
+      · have hi : dec i.P = none := by rw [← hm.1, hd]
+        exact compare_boundary hg hi hq h.flag h.ctr h.first (.inl hm)
+      · obtain ⟨k, p, hd', hf, hc, hw⟩ := countdown _ i rfl
+        obtain ⟨j, p', hj⟩ := compare_boundary (f := f) hg hd' hq
+          (h.flag.trans hf.symm) (by rw [hc]; exact h.ctr)
+          (by rw [hc]; exact h.first) (.inr (by omega))
+        exact ⟨j, p.trans p', hj⟩
     · contradiction
   exact compare_guest h hd ha
 
-private theorem compare_path {s t : St} {g f : ℕ} (p : FPath s g t f) :
-    ∀ {i : St}, Large i → Compared s g i → ∃ j, IPath i j ∧ Compared t f j := by
+private theorem compare_path {s t : St} {f g g' : ℕ} (p : FPath s g t g') :
+    ∀ {i : St}, Compared f s g i → ∃ j, IPath i j ∧ Compared f t g' j := by
   induction p with
-  | refl => exact fun _ h => ⟨_, .refl _, h⟩
+  | refl => exact fun h => ⟨_, .refl _, h⟩
   | next ha _ ih =>
-    intro i hl h
-    obtain ⟨k, p, hk⟩ := compare_step hl h ha
-    obtain ⟨j, p', hj⟩ := ih (large_path p hl).1 hk
+    intro i h
+    obtain ⟨k, p, hk⟩ := compare_step h ha
+    obtain ⟨j, p', hj⟩ := ih hk
     exact ⟨j, p.trans p', hj⟩
 
-/-- At every point of every finite round the program width is at most
-the width of the last ideal query. The counter is at most one pair longer. -/
-theorem width_bound {z : St} (hz : Final z) {s : St} {g f : ℕ} (hp : FPath s0 g s f) :
-    s.P.length ≤ z.P.length ∧ s.C.length ≤ z.P.length + 1 := by
-  have h0 : Compared s0 g s0 :=
-    ⟨rfl, le_rfl, fun _ => rfl, .inr ⟨rfl, rfl, rfl⟩, le_rfl, .inl ⟨rfl, rfl⟩⟩
-  obtain ⟨i, hi, h⟩ := compare_path hp large_start h0
-  have hw : i.P.length ≤ z.P.length := by
-    rcases comparable hi hz.1 with p | p
-    · exact (large_path p (large_path hi large_start).1).2
-    · exact (last_width p hz.2.2.1 hz.2.2.2).le
-  exact ⟨h.width.trans hw, (h.ctr.trans (large_path hi large_start).1.2.2).trans
-    (Nat.add_le_add_right hw 1)⟩
+/-- At a query boundary, the finite program is at least two bits shorter
+than the final ideal one whenever the finite run has fuel for a guest,
+unless it has reached the same final query along the ideal path. -/
+theorem query_width {z : St} (hz : Final z) {u : St} {f g : ℕ}
+    (hp : FPath s0 f u g) (hu : QS u) :
+    Φ u ≤ 2 * z.P.length + 4 ∧
+    ((2 ≤ g → u.P.length + 2 ≤ z.P.length) ∨
+      (u = z ∧ ∃ c, f = c + g ∧ ICost s0 z c)) := by
+  have h0 : Compared f s0 f s0 :=
+    ⟨rfl, le_rfl, fun _ => rfl, .inl ⟨rfl, fun _ => ⟨0, by omega, .refl _⟩⟩⟩
+  obtain ⟨i, pi, hi⟩ := compare_path hp h0
+  have hc := hi.ctr
+  rcases hi.mode with ⟨hp', hcost⟩ | ⟨-, hb⟩
+  · have hq : QS i := by unfold QS; rw [← hp']; exact hu
+    obtain ⟨hm, he | he⟩ := before_final pi hq hz
+    · subst i
+      have hf := hi.flag
+      have hz0 := hz.2.2.2
+      have he : u.C = z.C := by omega
+      have hu' : u = z := by cases u; cases z; simp_all
+      exact ⟨by rw [hu']; omega, .inr ⟨hu', hcost he⟩⟩
+    · have := congrArg List.length hp'
+      exact ⟨by unfold Φ at *; omega, .inl (by omega)⟩
+  · obtain ⟨hq, hw⟩ := hb hu
+    have := (before_final pi hq hz).1
+    unfold Φ at *
+    exact ⟨by omega, .inl (by omega)⟩
 
 end Sub
 end BBB

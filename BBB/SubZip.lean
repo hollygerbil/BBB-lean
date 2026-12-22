@@ -121,7 +121,7 @@ theorem upd_v (b : ℤ) (l : List Pr) (p : Pr) (r : List Pr) (w : Bool) :
 
 /-! ## Zipper configurations -/
 
-def zc (q : Q) (b : ℤ) (l r : List Pr) (side : Bool) : GCfg (Fin 52) :=
+def zc (q : Q) (b : ℤ) (l r : List Pr) (side : Bool) : GCfg (Fin 50) :=
   ⟨some (φ q), tapeOf b (l.reverse ++ r), b + 2 * l.length + (if side then 1 else 0)⟩
 
 theorem zc_blank (q : Q) (b : ℤ) (l : List Pr) (side : Bool) :
@@ -135,19 +135,19 @@ theorem zc_rebase (q : Q) (b : ℤ) (r : List Pr) (side : Bool) :
     List.length_cons, List.singleton_append]
   rw [tapeOf_rebase]; congr 1; push_cast; ring
 
-theorem init_zc : Mm.init = zc .Kq 0 [] [] false := by
+theorem init_zc : Mm.init = zc .BQ 0 [] [] false := by
   simp only [GTM.init, zc, Mm, List.reverse_nil, List.append_nil, tapeOf_nil]
   rfl
 
 /-! ## Runs -/
 
 /-- `n` steps from `c` to `c'`; `e` = the beep state was visited at a time `< n`. -/
-def RR (c c' : GCfg (Fin 52)) (n : ℕ) (e : Bool) : Prop :=
+def RR (c c' : GCfg (Fin 50)) (n : ℕ) (e : Bool) : Prop :=
   Mm.step^[n] c = c' ∧ (e = true ↔ ∃ k < n, (Mm.step^[k] c).state = some qb)
 
-theorem RR.refl (c : GCfg (Fin 52)) : RR c c 0 false := ⟨rfl, by simp⟩
+theorem RR.refl (c : GCfg (Fin 50)) : RR c c 0 false := ⟨rfl, by simp⟩
 
-theorem RR.trans {a b c : GCfg (Fin 52)} {n m : ℕ} {e e' : Bool} (h1 : RR a b n e)
+theorem RR.trans {a b c : GCfg (Fin 50)} {n m : ℕ} {e e' : Bool} (h1 : RR a b n e)
     (h2 : RR b c m e') : RR a c (n + m) (e || e') := by
   refine ⟨by rw [add_comm, Function.iterate_add_apply, h1.1, h2.1], ?_⟩
   rw [Bool.or_eq_true, h1.2, h2.2]
@@ -162,20 +162,20 @@ theorem RR.trans {a b c : GCfg (Fin 52)} {n m : ℕ} {e e' : Bool} (h1 : RR a b 
     · refine .inr ⟨k - n, by omega, ?_⟩
       rw [← h1.1, ← Function.iterate_add_apply, show k - n + n = k by omega, h]
 
-theorem RR.trans' {a b c : GCfg (Fin 52)} {n m : ℕ} (h1 : RR a b n false)
+theorem RR.trans' {a b c : GCfg (Fin 50)} {n m : ℕ} (h1 : RR a b n false)
     (h2 : RR b c m false) : RR a c (n + m) false := by
   simpa using h1.trans h2
 
 /-- One step from a raw state. -/
-theorem RR.one {q q' : Q} {c : GCfg (Fin 52)} {w d : Bool}
+theorem RR.one {q q' : Q} {c : GCfg (Fin 50)} {w d : Bool}
     (hs : c.state = some (φ q)) (h : δr q (c.tape c.head) = some (w, d, q')) :
     RR c ⟨some (φ q'), Function.update c.tape c.head w, if d then c.head + 1 else c.head - 1⟩ 1
-      (decide (q = .Ff1)) := by
+      (decide (q = .y)) := by
   refine ⟨?_, ?_⟩
   · simp only [Function.iterate_one, GTM.step, hs, compat h]
   · constructor
     · intro hq
-      have : q = .Ff1 := of_decide_eq_true hq
+      have : q = .y := of_decide_eq_true hq
       exact ⟨0, by omega, by simp [hs, this, qb]⟩
     · rintro ⟨k, hk, hk'⟩
       have : k = 0 := by omega
@@ -183,7 +183,7 @@ theorem RR.one {q q' : Q} {c : GCfg (Fin 52)} {w d : Bool}
       simp only [Function.iterate_zero, id, hs, Option.some.injEq] at hk'
       exact decide_eq_true (qb_only hk')
 
-theorem bf {q : Q} (h : q ≠ .Ff1) : decide (q = .Ff1) = false := by simp [h]
+theorem bf {q : Q} (h : q ≠ .y) : decide (q = .y) = false := by simp [h]
 
 /-! ## Single steps on zippers -/
 
@@ -197,7 +197,7 @@ theorem zc_t (q : Q) (b : ℤ) (l r : List Pr) :
 
 theorem sFR {q q' : Q} {b : ℤ} {l r : List Pr} {p : Pr} {w : Bool}
     (h : δr q p.1 = some (w, true, q')) :
-    RR (zc q b l (p :: r) false) (zc q' b l ((w, p.2) :: r) true) 1 (decide (q = .Ff1)) := by
+    RR (zc q b l (p :: r) false) (zc q' b l ((w, p.2) :: r) true) 1 (decide (q = .y)) := by
   have := RR.one (c := zc q b l (p :: r) false) (q' := q') (w := w) (d := true) rfl (by
     show δr q (tapeOf b (l.reverse ++ p :: r) (b + 2 * l.length + 0)) = _
     rw [add_zero, tapeOf_f]; exact h)
@@ -210,7 +210,7 @@ theorem sFR {q q' : Q} {b : ℤ} {l r : List Pr} {p : Pr} {w : Bool}
 theorem sFL {q q' : Q} {b : ℤ} {l r : List Pr} {p p' : Pr} {w : Bool}
     (h : δr q p.1 = some (w, false, q')) :
     RR (zc q b (p' :: l) (p :: r) false) (zc q' b l (p' :: (w, p.2) :: r) true) 1
-      (decide (q = .Ff1)) := by
+      (decide (q = .y)) := by
   have := RR.one (c := zc q b (p' :: l) (p :: r) false) (q' := q') (w := w) (d := false) rfl (by
     show δr q (tapeOf b ((p' :: l).reverse ++ p :: r) (b + 2 * (p' :: l).length + 0)) = _
     rw [add_zero, tapeOf_f]; exact h)
@@ -226,7 +226,7 @@ theorem sFL {q q' : Q} {b : ℤ} {l r : List Pr} {p p' : Pr} {w : Bool}
 
 theorem sVR {q q' : Q} {b : ℤ} {l r : List Pr} {p : Pr} {w d' : Bool}
     (h : δr q p.2 = some (w, true, q')) (hd : d' = false) :
-    RR (zc q b l (p :: r) true) (zc q' b ((p.1, w) :: l) r d') 1 (decide (q = .Ff1)) := by
+    RR (zc q b l (p :: r) true) (zc q' b ((p.1, w) :: l) r d') 1 (decide (q = .y)) := by
   subst hd
   have := RR.one (c := zc q b l (p :: r) true) (q' := q') (w := w) (d := true) rfl (by
     show δr q (tapeOf b (l.reverse ++ p :: r) (b + 2 * l.length + 1)) = _
@@ -243,7 +243,7 @@ theorem sVR {q q' : Q} {b : ℤ} {l r : List Pr} {p : Pr} {w d' : Bool}
 
 theorem sVL {q q' : Q} {b : ℤ} {l r : List Pr} {p : Pr} {w : Bool}
     (h : δr q p.2 = some (w, false, q')) :
-    RR (zc q b l (p :: r) true) (zc q' b l ((p.1, w) :: r) false) 1 (decide (q = .Ff1)) := by
+    RR (zc q b l (p :: r) true) (zc q' b l ((p.1, w) :: r) false) 1 (decide (q = .y)) := by
   have := RR.one (c := zc q b l (p :: r) true) (q' := q') (w := w) (d := false) rfl (by
     show δr q (tapeOf b (l.reverse ++ p :: r) (b + 2 * l.length + 1)) = _
     rw [tapeOf_v]; exact h)
@@ -256,7 +256,7 @@ theorem sVL {q q' : Q} {b : ℤ} {l r : List Pr} {p : Pr} {w : Bool}
 /-! ## Walks -/
 
 /-- Walk right over `xs` (two states, test on `f`). -/
-theorem walkR {X Xv : Q} {b : ℤ} (g : Pr → Pr) (hX : X ≠ .Ff1) (hXv : Xv ≠ .Ff1) :
+theorem walkR {X Xv : Q} {b : ℤ} (g : Pr → Pr) (hX : X ≠ .y) (hXv : Xv ≠ .y) :
     ∀ (xs l r : List Pr), (∀ p ∈ xs, δr X p.1 = some ((g p).1, true, Xv) ∧
       δr Xv p.2 = some ((g p).2, true, X)) →
     RR (zc X b l (xs ++ r) false) (zc X b ((xs.map g).reverse ++ l) r false) (2 * xs.length) false
@@ -274,7 +274,7 @@ theorem walkR {X Xv : Q} {b : ℤ} (g : Pr → Pr) (hX : X ≠ .Ff1) (hXv : Xv �
     all_goals first | omega | simp
 
 /-- Walk left over `xs` (two states, enter on `v`, test on `f`); ends on the `v` of `q`. -/
-theorem walkL {X Xv : Q} {b : ℤ} (g : Pr → Pr) (hX : X ≠ .Ff1) (hXv : Xv ≠ .Ff1) :
+theorem walkL {X Xv : Q} {b : ℤ} (g : Pr → Pr) (hX : X ≠ .y) (hXv : Xv ≠ .y) :
     ∀ (xs : List Pr) (p q : Pr) (l r : List Pr),
     (∀ x ∈ p :: xs, δr Xv x.2 = some ((g x).2, false, X) ∧ δr X x.1 = some ((g x).1, false, Xv)) →
     RR (zc Xv b (xs ++ q :: l) (p :: r) true)

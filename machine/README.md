@@ -1,11 +1,19 @@
 # The beeping machines
 
 Machines from Alon Yuval's construction. Claude (Anthropic) exported the earlier machines.
-The reductions from 74 to 52 were developed with Codex (OpenAI).
+The reductions from 74 to 50 were developed with Codex (OpenAI).
+
+## The 50-state machine (`bbb50.*`)
+
+[`bbb50.txt`](bbb50.txt) is the witness in `BBB.Sub.BBB_gt_iterBB_50` for
+`50 ≤ N ≤ 400`. It starts in `A` on blank tape and beeps in **`AU`** (index 46).
+States run from `A` to `AX`. The 100 transitions are listed in input order 0, 1.
+See the [annotated table](bbb50.pdf), [state names](bbb50.names)
+and [design and checks](../notes/proof-50.md).
 
 ## The 52-state machine (`bbb52.*`)
 
-[`bbb52.txt`](bbb52.txt) is the witness in `BBB.Sub.BBB_gt_iterBB_52` for
+[`bbb52.txt`](bbb52.txt) was the witness in `BBB.Sub.BBB_gt_iterBB_52` for
 `52 ≤ N ≤ 2^14`. It starts in `A` on blank tape and beeps in **`U`** (index 20).
 States run from `A` to `AZ`. The 104 transitions are listed in input order 0, 1.
 The [annotated table](bbb52.pdf) and [state names](bbb52.names) show how

@@ -1,105 +1,135 @@
 import BBB.SubWidth
 
 /-!
-# The change in budget during a finite round
+# Growth of the round budget
 
-A rollback creates one new tape pair. Within a query this can happen
-only in the upper half of the countdown. Each such step uses up one
-possible rollback. When a new query starts, all previous new pairs are
-already included in the width of its counters.
+Every timeout consumes one counter value and adds one pair. While a query
+is in progress, its remaining value bounds the additional growth. At
+query boundaries we use the comparison with the last ideal query. If we
+reach that query exactly, a small remaining budget will all be spent in
+its initial run of immediate deletions. These never grow the budget.
 -/
 
-namespace BBB
-namespace Sub
+namespace BBB.Sub
 
 open V2
 
-/-- An upper bound for the number of remaining rollbacks at this width. -/
-private def upper (P : List Bool) : ℕ := ofBits P - 2 ^ (P.length - 1)
-
-private theorem upper_le {P : List Bool} {w : ℕ} (h : P.length ≤ w) :
-    upper P ≤ 2 ^ (w - 1) := by
-  have he : 2 ^ P.length ≤ 2 ^ (P.length - 1) * 2 := by
-    rw [← pow_succ]
-    exact Nat.pow_le_pow_right (by decide) (by omega)
-  have hm : 2 ^ (P.length - 1) ≤ 2 ^ (w - 1) :=
-    Nat.pow_le_pow_right (by decide) (by omega)
-  have := ofBits_lt P
-  unfold upper
-  omega
-
-private theorem budget_step {s t : St} {f f' : ℕ} (h : fstep f s = .next t f') :
-    f' ≤ f ∧ Φ s + f ≤ Φ t + f' ∧
-    (t.com = [] ∨ Φ t + f' + upper t.P ≤ Φ s + f + upper s.P) := by
+private theorem budget_step {s t : St} {f g : ℕ} (h : fstep f s = .next t g) :
+    g ≤ f ∧ Φ s + f ≤ Φ t + g ∧
+    (QS t ∨ (2 ≤ f ∧ Φ t + g + ofBits t.P ≤ Φ s + f + ofBits s.P)) := by
   unfold fstep at h
-  split_ifs at h with hf
-  unfold St.need at hf
-  rcases hd : dec s.P with _ | ⟨P', w⟩ <;> simp only [hd] at h
-  · unfold qend at h
-    rcases hc : s.C with _ | ⟨x, C'⟩ <;> simp only [hc] at h
-    · split_ifs at h
-      cases h
-      simp [Φ, hc, St.need]
-      omega
-    · cases x <;> simp only [Bool.false_eq_true, ↓reduceIte] at h <;>
-        cases h <;> simp [Φ, hc, St.need, merged] <;> omega
+  split at h
+  · contradiction
+  rcases hd : dec s.P with _ | ⟨P, w⟩ <;> simp only [hd] at h
+  · rcases hq : qend s with _ | u <;> rw [hq] at h
+    · contradiction
+    cases h
+    unfold qend at hq
+    split at hq
+    · rename_i c hc
+      cases hq
+      exact ⟨le_rfl, by simp [Φ, hc, merged]; omega, .inl (by simp [QS, merged])⟩
+    · rename_i hc
+      split at hq
+      · contradiction
+      · cases hq
+        exact ⟨le_rfl, by simp [Φ, hc], .inl rfl⟩
   · obtain ⟨hv, hl⟩ := dec_val hd
-    have rb (hb : hr (P'.reverse ++ [false]) ≠ some 0) :
-        Φ s + f ≤ Φ (rollback s P') + f ∧
-        Φ (rollback s P') + f + upper P' ≤ Φ s + f + upper s.P := by
-      have hn : ¬ ofBits s.P ≤ 2 ^ (s.P.length - 1) := fun hx => hb (smallProgram hd hx)
-      simp only [Φ, rollback, List.length_append, normCom_length, List.length_cons,
-        List.length_nil, upper, hl]
+    unfold St.need at h
+    split at h
+    · contradiction
+    have rb : Φ s + f ≤ Φ (rollback s P) + f ∧
+        Φ (rollback s P) + f + ofBits (rollback s P).P ≤ Φ s + f + ofBits s.P := by
+      rw [rollback_val]
+      simp only [Φ, rollback, List.length_append, List.length_singleton, hl]
       omega
-    rcases hh : hr (P'.reverse ++ [false]) with _ | r <;> simp only [hh] at h
+    rcases hh : hr (guest P) with _ | r <;> simp only [hh] at h
     · cases h
-      obtain ⟨h1, h2⟩ := rb (by simp [hh])
-      exact ⟨le_rfl, h1, Or.inr h2⟩
+      exact ⟨le_rfl, rb.1, .inr ⟨by omega, rb.2⟩⟩
     · split at h
-      · rename_i hr'
-        cases h
-        unfold St.need at hr'
-        simp only [Φ, commit, St.need, List.length_append, normCom_length, List.length_cons,
-          List.length_replicate, upper, hl]
-        exact ⟨by omega, by omega, Or.inr (by omega)⟩
-      · rename_i hr'
-        cases h
-        obtain ⟨h1, h2⟩ := rb (by simp [hh]; omega)
-        exact ⟨le_rfl, h1, Or.inr h2⟩
+      · cases h
+        refine ⟨by omega, ?_, .inr ⟨by omega, ?_⟩⟩ <;>
+          simp only [Φ, commit, List.length_append, List.length_replicate, hl,
+            ofBits_zero_extend] <;> omega
+      · cases h
+        exact ⟨le_rfl, rb.1, .inr ⟨by omega, rb.2⟩⟩
 
-private def Bound (g w : ℕ) (s : St) (f : ℕ) : Prop :=
-  f ≤ g ∧ g + 6 ≤ Φ s + f ∧
-    Φ s + f + upper s.P ≤ g + 2 * w + 1 + 2 ^ (w - 1)
+theorem FPath.lower {s t : St} {f g : ℕ} (p : FPath s f t g) :
+    Φ s + f ≤ Φ t + g := by
+  induction p with
+  | refl => exact le_rfl
+  | next h _ ih => exact (budget_step h).2.1.trans ih
 
-private theorem reset_bound {g f : ℕ} {s z : St} (hz : Final z) (p : FPath s0 g s f)
-    (hf : f ≤ g) (hc : s.com = []) (hl : g + 6 ≤ Φ s + f) : Bound g z.P.length s f := by
-  obtain ⟨hw, hW⟩ := width_bound hz p
-  have := upper_le hw
-  refine ⟨hf, hl, ?_⟩
-  simp only [Φ, hc, List.length_nil]
-  omega
-
-private theorem preserve_bound {g f f' : ℕ} {s t z : St} (hz : Final z) (h : FPath s f t f') :
-    FPath s0 g s f → Bound g z.P.length s f → Bound g z.P.length t f' := by
-  induction h with
-  | refl => exact fun _ hb => hb
+private theorem initial_cost (m : ℕ) {s t : St} {f g : ℕ} (p : FPath s f t g) :
+    m + 2 ≤ s.P.length → ofBits s.P ≤ 4 * 2 ^ m →
+    f + 2 * (3 * 2 ^ m) ≤ 2 * ofBits s.P → Φ t + g = Φ s + f := by
+  induction p with
+  | refl => intros; rfl
   | @next a b c i j k e _ ih =>
-    intro p hb
-    have p' : FPath s0 g b j := p.trans (.next e (.refl _ _))
-    apply ih p'
-    obtain ⟨hf, hl, hu⟩ := hb
-    obtain ⟨h1, h2, h3⟩ := budget_step e
-    rcases h3 with h3 | h3
-    · exact reset_bound hz p' (h1.trans hf) h3 (hl.trans h2)
-    · exact ⟨h1.trans hf, hl.trans h2, h3.trans hu⟩
+    intro hl hhi h
+    obtain ⟨P, w, hd⟩ := dec_some_of (show ofBits a.P ≠ 0 by
+      have : 0 < 2 ^ m := by positivity
+      omega)
+    rcases i with _ | _ | i
+    · simp [fstep] at e
+    · simp [fstep, hd, St.need] at e
+    obtain ⟨hv, hn⟩ := dec_val hd
+    have hh := immediate (m := m) (P := P) (by omega) (by omega) (by omega)
+    have hs : fstep (i + 2) a = .next (commit a P 0) i := by
+      simp [fstep, St.need, hd, hh]
+    rw [hs, FR.next.injEq] at e
+    obtain ⟨rfl, rfl⟩ := e
+    rw [ih (by simp [commit, hn]; omega) (by rw [commit_val]; omega) (by rw [commit_val]; omega)]
+    simp [Φ, commit, hn]
+    omega
 
-theorem budget_bound {z : St} (hz : Final z) {s : St} {g f : ℕ} (p : FPath s0 g s f) :
-    g + 6 ≤ Φ s + f ∧ Φ s + f ≤ g + 2 * z.P.length + 1 + 2 ^ (z.P.length - 1) := by
-  have p0 : FPath s0 g s0 g := .refl _ _
-  have hs : Φ s0 = 6 := rfl
-  have hb := reset_bound hz p0 le_rfl rfl (by omega)
-  obtain ⟨_, hl, hu⟩ := preserve_bound hz p p0 hb
-  exact ⟨hl, by omega⟩
+theorem width_room (n : ℕ) (hn : 8 ≤ n) : 3*n + 11 ≤ 2^(n-2) := by
+  induction n, hn using Nat.le_induction with
+  | base => decide
+  | succ n hn ih =>
+    rw [show n+1-2 = n-2+1 by omega, pow_succ]
+    omega
 
-end Sub
-end BBB
+private theorem cost_limit {z : St} (hz : Final z) (hw : 8 ≤ z.P.length)
+    {c g : ℕ} (hc : ICost s0 z c) (hg : g ≤ c + z.P.length)
+    {s t : St} {i j : ℕ} (p : FPath s i t j) :
+    FPath s0 g s i → i ≤ g →
+    (QS s ∨ Φ s + i + ofBits s.P ≤ g + 2*z.P.length + 4 + 2^(z.P.length-2)) →
+    Φ t + j ≤ g + 2*z.P.length + 4 + 2^(z.P.length-2) := by
+  induction p with
+  | refl =>
+    intro q hi h
+    rcases h with h | h
+    · have := (query_width hz q h).1
+      apply le_trans _ (Nat.le_add_right _ _)
+      omega
+    · omega
+  | @next a b d i j k e r ih =>
+    intro q hi h
+    obtain ⟨h1, -, h2⟩ := budget_step e
+    have q' : FPath s0 g b j := q.trans (.next e (.refl _ _))
+    rcases h2 with h2 | ⟨h3, h4⟩
+    · exact ih q' (by omega) (.inl h2)
+    rcases h with h | h
+    · obtain ⟨ha, hw' | ⟨rfl, c', he, hc'⟩⟩ := query_width hz q h
+      · have hpow : 2^a.P.length ≤ 2^(z.P.length-2) :=
+          Nat.pow_le_pow_right (by decide) (by have := hw' h3; omega)
+        have := h.val
+        exact ih q' (by omega) (.inr (by omega))
+      · have := hc.unique hc'
+        have hev := h.val
+        have hl := width_room _ hw
+        have hp : 2 ^ a.P.length = 4 * 2 ^ (a.P.length - 2) := by
+          conv_lhs => rw [show a.P.length = 2 + (a.P.length - 2) by omega, pow_add]
+          rfl
+        rw [initial_cost (a.P.length-2) (.next e r) (by omega) (by omega) (by omega)]
+        omega
+    · exact ih q' (by omega) (.inr (by omega))
+
+theorem budget_bound {z : St} (hz : Final z) (hw : 8 ≤ z.P.length)
+    {c g : ℕ} (hc : ICost s0 z c) (hg : g ≤ c + z.P.length)
+    {s : St} {f : ℕ} (p : FPath s0 g s f) :
+    Φ s + f ≤ g + 2*z.P.length + 4 + 2^(z.P.length-2) :=
+  cost_limit hz hw hc hg p (.refl _ _) le_rfl (.inl rfl)
+
+end BBB.Sub
