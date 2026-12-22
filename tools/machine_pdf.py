@@ -26,6 +26,7 @@ MACHINES = {
     52: ('U', 54, 'm43'),
     50: ('AU', 50, 'm44'),
     49: ('AU', 49, 'm45'),
+    46: ('AP', 46, 'm_46'),
     47: ('AR', 47, 'm47'),
     48: ('AU', 48, 'm46'),
 }
@@ -443,7 +444,7 @@ def render_shared():
     if n <= 48:
         del roles['z']
         roles['y'] = 'Beep and reuse the last spent pair'
-    if n == 47:
+    if n <= 47:
         for q in ('Z2', 'Z3', 'flag'):
             del roles[q]
         roles.update(
@@ -456,8 +457,23 @@ def render_shared():
             HG='Restore the boundary or a record',
             M='Find the left program delimiter',
             Z1='Start a carry or enter the writer')
+    if n == 46:
+        del roles['AG']
+        roles.update(
+            D='Start on blank tape, place a seed or signal failure',
+            E='Restore the seed on overflow',
+            P='Skip a zero or finish borrowing',
+            L='Complement the remaining program values',
+            AW='Scan flags during decrement or append',
+            AX='Complement a program or queue bit',
+            H='Test for a boundary on the way left',
+            HD='Restore a record or enter the marker',
+            Q='Cross the delimiter during conversion',
+            A='Find a boundary or start a merge',
+            BN='Enter placement or start a new round',
+            WW='Write the initial prefix or convert a pass')
     assert len(roles) == n and set(roles) == set(names.values())
-    assert names['A'] == ('AW' if n == 47 else 'BQ') and names[BEEP] == 'y'
+    assert names['A'] == ('D' if n == 46 else 'AW' if n == 47 else 'BQ') and names[BEEP] == 'y'
     assert all(t[2:] in names for row in T for t in row)
     rows = []
     for i, (zero, one) in enumerate(T):
@@ -522,6 +538,24 @@ The final width sets the counter for the next pass.</p>"""
         proof = """<p>After exhaustion the seed is zero and every remaining decrement beeps.
 Three nonhalting programs in the final countdown guarantee enough extra space for the
 next round’s budget to increase.</p>
+<p>A finite interval of budgets forces a late beep. Once the ideal search fits, all
+rounds are quiet. This machine covers N ≤ 400. Larger N use the earlier family.</p>"""
+    if n == 46:
+        intro = """<p>State D starts on blank tape. The first round begins after 92 steps.
+Pairs hold a flag followed by a value. The marker selects one of three passes.</p>
+<div class="tape"><span>marker</span><span>C</span><span>01</span><span class="wide">P</span>
+<span>00</span><span class="wide active">queue</span><span class="active">fuel</span></div>
+<p><b>Countdown.</b> P stores its low bit first. A decrement leaves the complement of
+the new value. The guest reads from the high end, starting just after the first zero.
+An all-ones word executes a delete.</p>
+<p><b>Records.</b> Halting with r appends extends P by r + 2 high zeros.
+A timeout adds one high zero and restores the fuel. On exhaustion a beep marks the
+transition to a zero seed.</p>
+<p><b>Passes.</b> When P reaches zero a pair from C starts a wider countdown.
+At unary underflow the width sets C for the next pass.</p>"""
+        proof = """<p>The final pass restarts one cell farther left. A round beginning
+with g fuel pairs ends with width plus fuel at least g + 3. The restart loses one,
+so the next round has at least g + 2.</p>
 <p>A finite interval of budgets forces a late beep. Once the ideal search fits, all
 rounds are quiet. This machine covers N ≤ 400. Larger N use the earlier family.</p>"""
     note = f"Each row in <code>tools/sub100/{RAWF}.py</code> has a distinct state here."
@@ -614,7 +648,7 @@ and the beep state to the Lean machine.</p>
 </body></html>"""
 
 
-if N in (47, 48, 49, 50, 52, 53, 54, 55, 56, 57, 58, 60, 61, 62, 63, 64):
+if N in (46, 47, 48, 49, 50, 52, 53, 54, 55, 56, 57, 58, 60, 61, 62, 63, 64):
     with open(sys.argv[2], 'w', encoding='utf-8') as output:
         output.write(render_shared() if N <= 50 else render_guide())
     print('rows', n)

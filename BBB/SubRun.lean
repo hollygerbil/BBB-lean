@@ -30,12 +30,12 @@ private theorem cycle_step {p : List Bool} {pc : ℕ} {x : Bool} {xs : List Bool
   · have he : pc + 1 = p.length := by omega
     simp [he]
 
-private def AtCommand (A : List Pr) (P : List Bool) (b : ℤ) (start : GCfg (Fin 47))
+private def AtCommand (A : List Pr) (P : List Bool) (b : ℤ) (start : GCfg (Fin 46))
     (w : List Bool) (Rt : List Pr) : Prop :=
   ∃ rd x ur, P.reverse.map Bool.not = rd ++ x :: ur ∧
     w = x :: (ur ++ rd) ∧ Rq start (CurC A rd (x :: ur) Rt b)
 
-private theorem atNext {A : List Pr} {P : List Bool} {b : ℤ} {start : GCfg (Fin 47)}
+private theorem atNext {A : List Pr} {P : List Bool} {b : ℤ} {start : GCfg (Fin 46)}
     {w rd ur : List Bool} {Rt : List Pr}
     (hr : rd ≠ []) (hp : P.reverse.map Bool.not = rd ++ ur) (hw : w = ur ++ rd)
     (h : Rq start (Nx A rd ur Rt b)) : AtCommand A P b start w Rt := by
@@ -75,12 +75,12 @@ private theorem firstCommand (A : List Pr) (P : List Bool) (x : Bool) (F : ℕ) 
   · exact startCycle A (P.map Bool.not) j v x _ b (by simpa using hp)
 
 /-- The exceptional program without a physical zero performs one synthetic
-delete. X restores the low flag, so the low bit is the placement cursor. -/
+delete. NN restores the low flag, so the low bit is the placement cursor. -/
 private theorem run_zero (A : List Pr) (P : List Bool) (x : Bool) (F : ℕ) (b : ℤ)
     (hn : ofBits P = 0) (hP : P ≠ []) :
     ∃ rd v ur, P.reverse.map Bool.not = rd ++ v :: ur ∧
       Rq (Tstart A (P.map Bool.not) (uP x :: List.replicate F fuelP) b)
-        (zc .D b (fuelP :: blank :: cmdTape A rd v ur) (List.replicate F fuelP) true) := by
+        (zc .D b (fuelP :: blank :: cmdTape A rd v ur) (Dtail F) true) := by
   obtain ⟨n, hl⟩ := Nat.exists_eq_succ_of_ne_zero (List.length_pos_of_ne_nil hP).ne'
   have hp : P = List.replicate (n+1) false := ofBits_inj (by simp [hl])
     (hn.trans ((ofBits_eq_zero_iff _).mpr (fun _ h => List.eq_of_mem_replicate h)).symm)
@@ -153,7 +153,7 @@ theorem run_halt (A : List Pr) (P : List Bool) (F : ℕ) (b : ℤ) {r : ℕ}
     ∃ rd v ur, P.reverse.map Bool.not = rd ++ v :: ur ∧
       Rq (Tstart A (P.map Bool.not) (Sp :: List.replicate F fuelP) b)
         (zc .D b (List.replicate (r+1) fuelP ++ blank :: cmdTape A rd v ur)
-          (List.replicate (F-r) fuelP) true) := by
+          (Dtail (F-r)) true) := by
   by_cases hz : ofBits P = 0
   · rw [guest, ite_eq_left hz] at hh
     obtain rfl := halts_unique hh (halts_del [])
@@ -176,14 +176,13 @@ theorem run_halt (A : List Pr) (P : List Bool) (F : ℕ) (b : ℤ) {r : ℕ}
     | cons _ _ => simp at hst
   · cases y <;> simp at hst
 
-/-- An attempted append with no fuel rolls back the queue. A high
-physical one makes AG return to placement with the separator intact. -/
+/-- An attempted append with no fuel rolls back the queue and
+returns to placement with the separator intact. -/
 theorem run_exh (A : List Pr) (P : List Bool) (F : ℕ) (b : ℤ)
-    (hn : ∀ r, r ≤ F → ¬ HaltsWith (guest P) r)
-    (hh : (P.reverse.map Bool.not).head? = some true) :
+    (hn : ∀ r, r ≤ F → ¬ HaltsWith (guest P) r) :
     ∃ rd ur, P.reverse.map Bool.not = rd ++ true :: ur ∧
       Rq (Tstart A (P.map Bool.not) (Sp :: List.replicate F fuelP) b)
-        (zc .D b (blank :: cmdTape A rd true ur) (List.replicate (F+2) fuelP) true) := by
+        (zc .D b (blank :: cmdTape A rd true ur) (Dtail (F+2)) true) := by
   have hz : ofBits P ≠ 0 := by
     intro h
     apply hn 0 (Nat.zero_le _)
@@ -204,17 +203,15 @@ theorem run_exh (A : List Pr) (P : List Bool) (F : ℕ) (b : ℤ)
   simp only [List.head?_cons, Option.some.injEq] at hD
   subst y
   simp only [List.length_cons] at i3
-  have hhigh : (rd ++ true :: ur).head? = some true := by
-    rw [← hp, hh]
-  have h := mExh A rd ur (1 + F - (D.length + 1)) D b hhigh
+  have h := mExh A rd ur (1 + F - (D.length + 1)) D b
   rw [show 1 + F - (D.length + 1) + 2 + D.length = F + 2 by omega] at h
   simpa [rightTape] using h
 
-private theorem skipOnes (A : List Pr) (P : List Bool) (b : ℤ) (c : GCfg (Fin 47)) :
+private theorem skipOnes (A : List Pr) (P : List Bool) (b : ℤ) (c : GCfg (Fin 46)) :
     ∀ n (w : List Bool),
       AtCommand A P b c (List.replicate n true ++ false :: w) (Rr 0 [false] 0) →
       ∃ rd v ur, P.reverse.map Bool.not = rd ++ v :: ur ∧
-        Rq c (zc .D b (fuelP :: blank :: cmdTape A rd v ur) [] true)
+        Rq c (zc .D b (fuelP :: blank :: cmdTape A rd v ur) (Dtail 0) true)
   | 0, _, ⟨rd, x, ur, hp, hw, ht⟩ => by
     have : x = false := (List.cons.inj hw.symm).1
     subst x
@@ -232,7 +229,7 @@ The first delete therefore ends the guest, with no intervening append. -/
 theorem run_short (A : List Pr) (P : List Bool) (b : ℤ) (hP : P ≠ []) :
     ∃ rd v ur, P.reverse.map Bool.not = rd ++ v :: ur ∧
       Rq (Tstart A (P.map Bool.not) [uP false] b)
-        (zc .D b (fuelP :: blank :: cmdTape A rd v ur) [] true) := by
+        (zc .D b (fuelP :: blank :: cmdTape A rd v ur) (Dtail 0) true) := by
   by_cases hz : ofBits P = 0
   · exact run_zero A P false 0 b hz hP
   have h := firstCommand A P false 0 b hz

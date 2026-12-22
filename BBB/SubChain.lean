@@ -4,7 +4,7 @@ import BBB.SubRound
 # Growth of the ideal countdown
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 47-state construction by Codex (OpenAI).
+Adapted for the 46-state construction by Codex (OpenAI).
 
 Each guest appends logical zeros to the counter. The next guest therefore
 sees a longer block of padding ones at the end of its cyclic program.
@@ -30,7 +30,7 @@ theorem IPath.trans {a b c : St} (h1 : IPath a b) (h2 : IPath b c) : IPath a c :
 
 def QS (s : St) : Prop := s.P = List.replicate s.P.length true
 
-def Final (s : St) : Prop := IPath s0 s ∧ QS s ∧ s.flag = true ∧ s.C = 0
+def Final (s : St) : Prop := IPath s0 s ∧ QS s ∧ s.flag = .last ∧ s.C = 0
 
 theorem full_val (n : ℕ) : ofBits (List.replicate n true) + 1 = 2 ^ n := by
   induction n with
@@ -119,11 +119,11 @@ theorem query {s : St} (_hq : QS s) (hC : s.C ≠ 0) :
   · simp [QS, u, merged]
   · simp [u, merged, hw]; omega
 
-theorem query_rn {s : St} (_hq : QS s) (hC : s.C = 0) (hf : s.flag = false) :
-    ∃ s', IPath s s' ∧ QS s' ∧ s'.flag = true ∧ s'.P = [true, true] ∧
-      s'.C = s.P.length + G s.P - 1 := by
+theorem query_rn {s : St} (_hq : QS s) (hC : s.C = 0) (hf : s.flag ≠ .last) :
+    ∃ s', IPath s s' ∧ QS s' ∧ s'.flag = s.flag.next ∧ s'.P = [true, true] ∧
+      s'.C = s.P.length + G s.P := by
   obtain ⟨t, hp, hd, ht, hc, hw⟩ := countdown _ s rfl
-  let u : St := ⟨true, t.P.length - 1, [true, true]⟩
+  let u : St := ⟨s.flag.next, t.P.length, [true, true]⟩
   have h : istep t = .next u 2 := by simp [istep, hd, qend, qcost, hc, hC, ht, hf, u]
   exact ⟨u, hp.trans (.step h (.refl _)), rfl, rfl, rfl, by simp [u, hw]⟩
 
@@ -185,151 +185,6 @@ theorem G_BB {s : St} (hs : QS s) {m : ℕ} (hm : Lb69 m < s.P.length) :
   unfold Parity.ones at hh'
   rw [guest_code, hr_eq hh']
   change 2 * BB m + 2 ≤ r + 2; rw [← hrt]; omega
-
-/-! ## Programs that always time out -/
-
-/-- In the cycle for counter value `37 * 2 ^ k`, the queue is `01` as
-the guest reads the padding. The following deletion restores the seed. -/
-private theorem idle_run {p : List Bool} {a : ℕ} : ∀ t pc,
-    p.drop pc = Parity.ones t ++ [false] →
-      bRun p t ⟨pc, [false, true], a⟩ = some ⟨pc + t, [false, true], a⟩
-  | 0, _, _ => rfl
-  | t + 1, pc, hd => by
-    rw [show Parity.ones (t + 1) = true :: Parity.ones t from List.replicate_succ,
-        List.cons_append] at hd
-    obtain ⟨h1, h2, -⟩ := drop_cons hd
-    have hx : nx p (pc + 1) = pc + 1 := Parity.nx_add (by rw [h2]; simp)
-    rw [bRun]
-    simp only [bstep, h1, hx, Bool.false_eq_true, ite_false, Option.bind_some]
-    rw [idle_run t _ h2, Nat.add_right_comm, Nat.add_assoc]
-
-private def loopWord (t : ℕ) : List Bool :=
-  [true, true, false, true, false] ++ Parity.ones t ++ [false]
-
-private theorem loop_cycle (t a : ℕ) :
-    bRun (loopWord t) (5 + t + 1) ⟨0, [true], a⟩ = some ⟨0, [true], a + 3⟩ := by
-  let p := loopWord t
-  have run5 : bRun p 5 ⟨0, [true], a⟩ = some ⟨5, [false, true], a + 3⟩ := by
-    have nx1 : nx p 1 = 1 := Parity.nx_add (by simp [p, loopWord])
-    have nx2 : nx p 2 = 2 := Parity.nx_add (by simp [p, loopWord])
-    have nx3 : nx p 3 = 3 := Parity.nx_add (by simp [p, loopWord])
-    have nx4 : nx p 4 = 4 := Parity.nx_add (by simp [p, loopWord])
-    have nx5 : nx p 5 = 5 := Parity.nx_add (by simp [p, loopWord])
-    have h0 : p.getD 0 false = true := rfl
-    have h1 : p.getD 1 false = true := rfl
-    have h2 : p.getD 2 false = false := rfl
-    have h3 : p.getD 3 false = true := rfl
-    have h4 : p.getD 4 false = false := rfl
-    simp only [bRun, bstep, Option.bind_some, List.map_nil, List.map_cons, List.nil_append,
-      List.cons_append, ite_true, Nat.reduceAdd, show (!!decBit [].length) = true by rfl,
-      nx1, nx2, nx3, nx4, nx5, h0, h1, h2, h3, h4]
-    rfl
-  have hd : p.drop 5 = Parity.ones t ++ [false] := rfl
-  have hlast : p.drop (5 + t) = [false] := by
-    rw [← List.drop_drop, hd]
-    simp [Parity.ones]
-  have hget := (drop_cons hlast).1
-  have hx : nx p (5 + t + 1) = 0 := by simp [nx, p, loopWord, Parity.ones]; omega
-  rw [bRun_add, bRun_add, run5, Option.bind_some, idle_run t _ hd, Option.bind_some, bRun_one]
-  change bstep p ⟨5 + t, [false, true], a + 3⟩ = _
-  simp only [bstep, hget, hx]
-
-private theorem loop_never (t : ℕ) : hr (loopWord t) = none := by
-  by_contra h
-  obtain ⟨r, hr'⟩ := Option.ne_none_iff_exists'.mp h
-  obtain ⟨n, s, hn, hb, -⟩ := hr_some hr'
-  have many : ∀ k, bN (loopWord t) (k * (5 + t + 1)) = some ⟨0, [true], k * 3⟩ := by
-    intro k
-    induction k with
-    | zero => simp [bN, bRun, bs0]
-    | succ k ih =>
-      rw [Nat.succ_mul, bN, bRun_add, ← bN, ih, Option.bind_some, loop_cycle, Nat.succ_mul]
-  have hnone := bN_none hn hb ((n + 1) * (5 + t))
-  rw [Nat.add_comm (n + 1), ← Nat.mul_succ, many] at hnone
-  contradiction
-
-private theorem zero_prefix (P : List Bool) (k : ℕ) :
-    ofBits (List.replicate k false ++ P) = ofBits P * 2 ^ k := by
-  induction k with
-  | zero => simp
-  | succ k ih =>
-    simp only [List.replicate_succ, List.cons_append, ofBits_cons, Bool.false_eq_true,
-      ite_false, Nat.zero_add, ih, pow_succ]
-    ring
-
-/-- These counter values all yield the same non-halting program, up to
-extra ones read while the queue has a zero in front. -/
-theorem never37 (P : List Bool) (k : ℕ) (h : ofBits P = 37 * 2 ^ k) : hr (guest P) = none := by
-  have hl : 6 + k ≤ P.length := by
-    by_contra h'
-    have h1 := ofBits_lt P
-    have h2 : 2 ^ P.length ≤ 2 ^ (5 + k) := Nat.pow_le_pow_right (by decide) (by omega)
-    rw [pow_add] at h2
-    omega
-  let t := P.length - (6 + k)
-  let v := [true, true, false, true, false] ++ List.replicate k true
-  have he : P = (v.map Bool.not).reverse ++ [true] ++ List.replicate t false := by
-    apply ofBits_inj
-    · simp [v, t]; omega
-    · rw [ofBits_zero_extend, h]
-      simp only [v, List.map_append, List.map_replicate, List.reverse_append,
-        List.reverse_replicate, List.append_assoc, Bool.not_true, zero_prefix]
-      rfl
-  rw [he, guest_code]
-  have h1 : v ++ List.replicate t true ++ [false] = loopWord (k + t) := by
-    simp only [v, loopWord, Parity.ones, List.replicate_add, List.append_assoc]
-  rw [h1, loop_never]
-
-private def w5 : List Bool := [true, true, true, true, false]
-private def blk : List Bool := [false, false, false, false, true, true, true, true]
-private def blocks (k : ℕ) : List Bool := (List.replicate k blk).flatten
-
-private theorem slide5 (b d : Bool) (Q : List Bool) (a : ℕ) :
-    bRun w5 5 ⟨0, b :: d :: Q, a⟩ =
-      some ⟨0, d :: (Q ++ if b then List.replicate 4 (!decBit Q.length) else []),
-        a + if b then 4 else 0⟩ := by
-  have h := Parity.scans w5 4 0 [false] (d :: Q) b a (by decide) (by decide) rfl
-  rw [show (5 : ℕ) = 4 + 1 from rfl, bRun_add, h, Option.bind_some, bRun_one]
-  simp only [List.length_cons, Parity.decBit_succ, List.cons_append]
-  rfl
-
-private theorem expand5 (Q : List Bool) (h : Q.length % 2 = 0) (a : ℕ) :
-    bRun w5 40 ⟨0, blk ++ blk ++ Q, a⟩ =
-      some ⟨0, blk ++ Q ++ blk ++ blk, a + 16⟩ := by
-  have hx : decBit Q.length = true := by simp [decBit, h]
-  rw [show (40 : ℕ) = 5 + 5 + 5 + 5 + 5 + 5 + 5 + 5 by rfl]
-  simp only [bRun_add, blk, List.cons_append, List.nil_append, slide5, Option.bind_some,
-    Bool.false_eq_true, ite_false, List.append_nil, Nat.add_zero, ite_true, List.length_append,
-    List.length_replicate, List.length_cons, Parity.decBit_succ, hx, Bool.not_not]
-  simp only [List.append_assoc]
-  rfl
-
-/-- Four active commands and a deletion expand the queue indefinitely.
-After five full cycles it consists of two blocks of four zeros and four
-ones. Each further eight cycles adds one block. -/
-theorem timeout5 : hr (guest [true, false, false, false, false]) = none := by
-  change hr w5 = none
-  by_contra h
-  obtain ⟨r, hr'⟩ := Option.ne_none_iff_exists'.mp h
-  obtain ⟨n, s, hn, hb, -⟩ := hr_some hr'
-  have many : ∀ k, bN w5 (25 + k * 40) = some ⟨0, blk ++ blk ++ blocks k, 20 + k * 16⟩ := by
-    intro k
-    induction k with
-    | zero => rfl
-    | succ k ih =>
-      have h : (blocks k).length % 2 = 0 := by
-        simp [blocks, List.length_flatten, blk]
-        omega
-      have hh : blocks (k + 1) = blk ++ blocks k := by simp [blocks, List.replicate_succ]
-      have ha : blocks k ++ blk = blk ++ blocks k := by
-        rw [← hh]
-        simp [blocks, List.replicate_add]
-      rw [Nat.succ_mul, ← Nat.add_assoc, bN, bRun_add, ← bN, ih, Option.bind_some, expand5 _ h]
-      rw [List.append_assoc blk (blocks k), ha, List.append_assoc blk, List.append_assoc blk, ha,
-        hh, Nat.succ_mul, Nat.add_assoc, List.append_assoc]
-  have hnone := bN_none hn hb (24 + n * 39)
-  rw [show n + 1 + (24 + n * 39) = 25 + n * 40 by omega, many] at hnone
-  contradiction
 
 /-- `n`-bit binary representation, LSB first. -/
 def bitsN : ℕ → ℕ → List Bool
@@ -429,13 +284,8 @@ theorem beep_initial (m : ℕ) : ∀ f (s : St), m + 2 ≤ s.P.length →
     obtain ⟨P', w, hd⟩ := dec_some_of (show ofBits s.P ≠ 0 by omega)
     obtain ⟨hv, hn⟩ := dec_val hd
     have hh := immediate (m := m) (P := P') (by omega) (by omega) (by omega)
-    have h2 : s.P ≠ [true, true] := by
-      intro he
-      rw [he, show ofBits [true, true] = 3 from rfl] at h
-      have := Nat.one_le_two_pow (n := m)
-      omega
     have hs : fstep (f + 2) s = .next (commit s P' 0) f := by
-      simp [fstep, St.need, hd, hh, h2]
+      simp [fstep, St.need, hd, hh]
     refine .next hs (beep_initial m f _ ?_ ?_ ?_)
     · simp [commit, hn]; omega
     · rw [commit_val]; omega

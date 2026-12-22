@@ -1,14 +1,15 @@
 import BBB.SubChain
 
 /-!
-# The first pass and the number of Busy Beaver iterations
+# The three passes and the number of Busy Beaver iterations
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
 Adapted for the unary counter by Codex (OpenAI).
 
-Three merges from the two-bit counter give lengths at least 6,
-70 and `2 ^ 70`. The first pass ends with enough unary
-pairs for two merges per iteration of `BB` in the second pass.
+The initial merge gives at least six unary pairs for the middle pass.
+Its first three merges give lengths at least 6, 70 and `2 ^ 70`.
+The middle pass ends with enough unary pairs for two merges per
+iteration of `BB` in the last pass.
 -/
 
 namespace BBB
@@ -84,22 +85,29 @@ theorem finish_counter : ∀ n (s : St), QS s → s.C = n →
 
 theorem Tstar_bounds {N : ℕ} (hN : N ≤ 400) :
     ∃ s, Final s ∧ BB^[BB N] N ≤ s.P.length ∧ 2 ^ 14 ≤ s.P.length := by
-  obtain ⟨s3, a3, x3⟩ := three (s := s0) rfl (by decide)
+  obtain ⟨a₀, h₀, l₀, -⟩ := one (s := s0) rfl (by decide)
+  have c₀ : a₀.C = 0 := by have : a₀.C + 1 = 1 := h₀.2.2.2; omega
+  have f₀ : a₀.flag = .init := h₀.2.2.1
+  obtain ⟨u₀, p₀, _, g₀, hu₀, e₀⟩ := query_rn h₀.2.1 c₀ (by simp [f₀])
+  have l₀ : 6 ≤ a₀.P.length := l₀
+  have b₀ : u₀.flag = .mid := by rw [g₀, f₀]; rfl
+  obtain ⟨s3, a3, x3⟩ := three hu₀ (by omega)
   obtain ⟨s, a, x⟩ := finish_counter _ s3 a3.2.1 rfl
   have hc : s.C = 0 := by have := a.2.2.2; omega
-  have hf : s.flag = false := a.2.2.1.trans a3.2.2.1
-  obtain ⟨u, pu, _, fu, heu, hu⟩ := query_rn a.2.1 hc hf
+  have hf : s.flag = .mid := a.2.2.1.trans (a3.2.2.1.trans b₀)
+  obtain ⟨u, pu, _, fu, heu, hu⟩ := query_rn a.2.1 hc (by simp [hf])
   have lb : Lb69 400 < 2 ^ 70 := by norm_num [Lb69, nS]
   have hG := G_BB a.2.1 ((Lb69_mono hN).trans_lt (lb.trans_le (x3.trans x)))
   have v : 2 * BB N + 3 ≤ u.C := by omega
   obtain ⟨t, at', xt⟩ := three heu (by omega)
   obtain ⟨s', a', b', hx⟩ :=
     iter N (BB N) t at'.2.1 (by have := at'.2.2.2; omega) (by omega) (by omega)
-  have path : IPath s0 s' := (((a3.1.trans a.1).trans pu).trans at'.1).trans a'.1
+  have path : IPath s0 s' :=
+    (h₀.1.trans p₀).trans ((((a3.1.trans a.1).trans pu).trans at'.1).trans a'.1)
   obtain ⟨z, az, hz⟩ := finish_counter _ s' a'.2.1 rfl
-  have hf : z.flag = true := by rw [az.2.2.1, a'.2.2.1, at'.2.2.1, fu]
+  have hzflag : z.flag = .last := by rw [az.2.2.1, a'.2.2.1, at'.2.2.1, fu, hf]; rfl
   have hc : z.C = 0 := by have := az.2.2.2; omega
-  exact ⟨z, ⟨path.trans az.1, az.2.1, hf, hc⟩, b'.trans hz, hx.trans hz⟩
+  exact ⟨z, ⟨path.trans az.1, az.2.1, hzflag, hc⟩, b'.trans hz, hx.trans hz⟩
 
 end Sub
 end BBB

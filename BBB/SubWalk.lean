@@ -1,7 +1,7 @@
 import BBB.SubPh2
 
 /-!
-# The two command sweeps of the 47-state machine
+# The two command sweeps of the 46-state machine
 
 Both sweeps use a single walk over the executed commands, the separator
 and the spent queue. Every such pair has flag zero. On the return walk

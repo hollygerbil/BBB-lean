@@ -70,13 +70,8 @@ private theorem initial_cost (m : ℕ) {s t : St} {f g : ℕ} (p : FPath s f t g
     · simp [fstep, hd, St.need] at e
     obtain ⟨hv, hn⟩ := dec_val hd
     have hh := immediate (m := m) (P := P) (by omega) (by omega) (by omega)
-    have h2 : a.P ≠ [true, true] := by
-      intro he
-      rw [he, show ofBits [true, true] = 3 from rfl] at h
-      have := Nat.one_le_two_pow (n := m)
-      omega
     have hs : fstep (i + 2) a = .next (commit a P 0) i := by
-      simp [fstep, St.need, hd, hh, h2]
+      simp [fstep, St.need, hd, hh]
     rw [hs, FR.next.injEq] at e
     obtain ⟨rfl, rfl⟩ := e
     rw [ih (by simp [commit, hn]; omega) (by rw [commit_val]; omega) (by rw [commit_val]; omega)]

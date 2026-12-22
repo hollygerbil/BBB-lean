@@ -4,13 +4,13 @@ import BBB.SubGuest
 # sub100: round semantics and the threshold theorem
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 47-state construction by Codex (OpenAI).
+Adapted for the 46-state construction by Codex (OpenAI).
 
 A round uses a unary counter and a binary program counter. Each successful
 guest extends the program counter by the number of pairs it consumes. A
 timeout extends it by one pair and recovers the whole budget. In either case
 the appended bits are logical zeros, so the counter still decreases by one.
-The physical simulation uses the complement of each logical bit.
+The table complements each logical bit during decrement and restores it after the guest.
 -/
 
 namespace BBB
@@ -137,8 +137,21 @@ theorem guestWord_split (t : ℕ) (v : List Bool) :
     | succ t ih => simp [List.replicate_succ, ih.1, ih.2]
   simp [guestWord, hh.1, hh.2]
 
+inductive Phase
+  | init | mid | last
+deriving DecidableEq
+
+def Phase.next : Phase → Phase
+  | .init => .mid
+  | _ => .last
+
+def Phase.rank : Phase → ℕ
+  | .init => 2
+  | .mid => 1
+  | .last => 0
+
 structure St where
-  flag : Bool
+  flag : Phase
   C : ℕ
   P : List Bool
 
@@ -151,7 +164,7 @@ At the first unary underflow, all program pairs become unary pairs. -/
 def qend (s : St) : Option St :=
   match s.C with
   | k + 1 => some ⟨s.flag, k, merged s⟩
-  | 0 => if s.flag then none else some ⟨true, s.P.length - 1, [true, true]⟩
+  | 0 => if s.flag = .last then none else some ⟨s.flag.next, s.P.length, [true, true]⟩
 
 def qcost (s : St) : ℕ := if s.C = 0 then 2 else 0
 
@@ -193,7 +206,7 @@ noncomputable def fstep (f : ℕ) (s : St) : FR :=
   if f = 0 then .beep else
   match dec s.P with
   | some (P', _) =>
-    if f < s.need ∨ s.P = [true, true] ∧ f = 2 then .beep else
+    if f < s.need then .beep else
     match hr (guest P') with
     | some r => if r ≤ f - s.need then .next (commit s P' r) (f - s.need - r)
                 else .next (rollback s P') f
@@ -217,15 +230,7 @@ theorem follow {s s' : St} {c f : ℕ} (h : istep s = .next s' c) (hf : c ≤ f)
     · simp only [hq] at h; cases h
     · simp only [hq, IR.next.injEq] at h; obtain ⟨rfl, rfl⟩ := h; simp [not_lt.mpr hf]
   · simp only [hd] at h
-    have hh2 : ¬(f < s.need ∨ s.P = [true, true] ∧ f = 2) := by
-      rintro (hl | ⟨hp, rfl⟩)
-      · omega
-      rw [hp] at hd
-      cases hd
-      rw [hr_two] at h
-      cases h
-      unfold St.need at hf
-      omega
+    have hh2 : ¬ f < s.need := not_lt.mpr hn
     simp only [hh2, ↓reduceIte]
     rcases hh : hr (guest P') with _ | r
     · simp only [hh, IR.next.injEq] at h; obtain ⟨rfl, rfl⟩ := h; simp
@@ -285,7 +290,7 @@ theorem quiet_of {s : St} {T : ℕ} (h : IReach s T) : ∀ f, T ≤ f → FEnd f
 /-! ## Termination -/
 
 def μ (s : St) : ℕ ×ₗ (ℕ ×ₗ ℕ) :=
-  toLex (cond s.flag 0 1, toLex (s.C, ofBits s.P))
+  toLex (s.flag.rank, toLex (s.C, ofBits s.P))
 
 theorem μ_commit {s : St} {P' w : List Bool} (hd : dec s.P = some (P', w)) (r : ℕ) :
     μ (commit s P' r) < μ s := by
@@ -310,7 +315,7 @@ theorem μ_qend {s s' : St} (hq : qend s = some s') : μ s' < μ s := by
     · rename_i hf
       cases hq
       simp only [μ, Prod.Lex.toLex_lt_toLex]
-      left; simp [hf]
+      left; cases h : s.flag <;> simp [h, Phase.next, Phase.rank] at hf ⊢
 
 theorem μ_istep {s s' : St} {c : ℕ} (h : istep s = .next s' c) : μ s' < μ s := by
   unfold istep at h
@@ -363,7 +368,7 @@ theorem fterm : ∀ (s : St) (f : ℕ), ∃ b, FEnd f s b := by
       exact ⟨b, .next hs hb⟩
 
 /-- The start of every round. -/
-def s0 : St := ⟨false, 7, [true, true]⟩
+def s0 : St := ⟨.init, 1, [true, true]⟩
 
 end Sub
 end BBB
