@@ -26,6 +26,7 @@ MACHINES = {
     52: ('U', 54, 'm43'),
     50: ('AU', 50, 'm44'),
     49: ('AU', 49, 'm45'),
+    47: ('AR', 47, 'm47'),
     48: ('AU', 48, 'm46'),
 }
 N = int(sys.argv[1])
@@ -442,8 +443,21 @@ def render_shared():
     if n <= 48:
         del roles['z']
         roles['y'] = 'Beep and reuse the last spent pair'
+    if n == 47:
+        for q in ('Z2', 'Z3', 'flag'):
+            del roles[q]
+        roles.update(
+            BQ='Recover pairs to the left',
+            AW='Start on blank tape or scan before an append',
+            y='Beep and replace a missing pair',
+            WW='Write a prefix or return from an overflow',
+            NN='Restore the seed or read the phase marker',
+            U='Skip a one or detect an all-ones word',
+            HG='Restore the boundary or a record',
+            M='Find the left program delimiter',
+            Z1='Start a carry or enter the writer')
     assert len(roles) == n and set(roles) == set(names.values())
-    assert names['A'] == 'BQ' and names[BEEP] == 'y'
+    assert names['A'] == ('AW' if n == 47 else 'BQ') and names[BEEP] == 'y'
     assert all(t[2:] in names for row in T for t in row)
     rows = []
     for i, (zero, one) in enumerate(T):
@@ -489,6 +503,27 @@ The tape at the last such beep is at least as wide as the next round’s budget.
 These facts force a beep after BB<sup>[BB(N)]</sup>(N) steps for N ≤ 400.
 Once the ideal search fits, all rounds are quiet. For N &gt; 400 the proof uses the earlier family.</p>
 """
+    if n == 47:
+        intro = """<p>A short initial countdown prepares the main search. Each pair on
+the tape holds a flag followed by a value. The marker selects a phase.</p>
+<div class="tape"><span>marker</span><span>C</span><span>01</span><span class="wide">P</span>
+<span>00</span><span class="wide active">queue</span><span class="active">fuel</span></div>
+<p><b>Countdown.</b> P stores complemented digits, low bit first. A physical increment
+decreases P by one. Read the new physical digits from the high end and start after the
+first zero. An all-ones program executes one delete.</p>
+<p><b>Queue.</b> A zero deletes the front. On a front one, a one complements the tail
+and appends its old length modulo two. Repeat the program until the queue empties
+or the next append overflows.</p>
+<p><b>Records.</b> Halting with r appends extends P by r + 2 high zeros.
+Overflow usually adds one high zero. At P = 3 with two bits and two pairs left,
+the machine beeps and continues with P = 24 and a zero seed.</p>
+<p><b>Passes.</b> When P reaches zero, a pair from C starts a wider countdown.
+The final width sets the counter for the next pass.</p>"""
+        proof = """<p>After exhaustion the seed is zero and every remaining decrement beeps.
+Three nonhalting programs in the final countdown guarantee enough extra space for the
+next round’s budget to increase.</p>
+<p>A finite interval of budgets forces a late beep. Once the ideal search fits, all
+rounds are quiet. This machine covers N ≤ 400. Larger N use the earlier family.</p>"""
     note = f"Each row in <code>tools/sub100/{RAWF}.py</code> has a distinct state here."
     return document(intro, proof, note, rows, wrapped)
 
@@ -579,7 +614,7 @@ and the beep state to the Lean machine.</p>
 </body></html>"""
 
 
-if N in (48, 49, 50, 52, 53, 54, 55, 56, 57, 58, 60, 61, 62, 63, 64):
+if N in (47, 48, 49, 50, 52, 53, 54, 55, 56, 57, 58, 60, 61, 62, 63, 64):
     with open(sys.argv[2], 'w', encoding='utf-8') as output:
         output.write(render_shared() if N <= 50 else render_guide())
     print('rows', n)

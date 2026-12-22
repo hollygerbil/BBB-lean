@@ -1,26 +1,37 @@
 import BBB.SubLay
 
 /-!
-# Canonical configurations of the 48-state machine
+# Canonical configurations of the 47-state machine
 
-Two reserved pairs precede the phase bit, fixed marker and unary counter.
-After the delimiter 01 there is a permanent zero, the complemented
-program (least significant bit first), a 00 pair and the initial queue.
-The queue's first value is false if the last pair was unavailable.
+The three phase markers follow a blank pair. Old markers to the left
+remain untouched. The complemented program starts immediately after 01.
 -/
 
 namespace BBB.Sub
 
-def K (m : ℕ) (b : ℤ) : GCfg (Fin 48) :=
-  zc .AG b [] (blank :: Sp :: List.replicate (m - 1) fuelP) true
+inductive Phase
+  | init | mid | last
+deriving DecidableEq
 
-/-- Left prefix, nearest pair first. -/
-def leftPart (flag : Bool) (c : ℕ) : List Pr :=
-  List.replicate c (uP false) ++ [Sp, uP flag, Sp, fuelP]
+def Phase.next : Phase → Phase
+  | .init => .mid
+  | _ => .last
 
-def ready (flag : Bool) (c : ℕ) (P : List Bool) (x : Bool) (F : ℕ) (b : ℤ) :
-    GCfg (Fin 48) :=
-  zc .O b (uP false :: fuelP :: leftPart flag c)
+def K (m : ℕ) (G : List Pr) (b : ℤ) : GCfg (Fin 47) :=
+  zc .AG b (blank :: G) (blank :: List.replicate m fuelP) true
+
+/-- Marker, nearest pair first. -/
+def marker : Phase → List Pr
+  | .init => [blank, Sp, Sp, blank]
+  | .mid => [blank, blank, Sp, Sp, blank]
+  | .last => [blank, uP false, blank, Sp, Sp, blank]
+
+def leftPart (p : Phase) (c : ℕ) (G : List Pr) : List Pr :=
+  List.replicate c (uP false) ++ marker p ++ G
+
+def ready (p : Phase) (c : ℕ) (P : List Bool) (x : Bool)
+    (F : ℕ) (G : List Pr) (b : ℤ) : GCfg (Fin 47) :=
+  zc .O b (fuelP :: leftPart p c G)
     ((P.map Bool.not).map uP ++ blank :: uP x :: List.replicate F fuelP) false
 
 end BBB.Sub

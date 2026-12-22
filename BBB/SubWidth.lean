@@ -71,7 +71,7 @@ private theorem phi_step {s t : St} {c : ℕ} (ha : istep s = .next t c) : Φ s 
     cases hc : s.C with
     | zero =>
       cases hf : s.flag <;> simp only [hc, hf, Bool.false_eq_true, ↓reduceIte] at ha <;> cases ha
-      simp [Φ, hc]
+      simp [Φ, hc]; omega
     | succ k =>
       simp only [hc] at ha
       cases ha
@@ -105,7 +105,7 @@ private theorem before_final {i z : St} (h : IPath s0 i) (q : QS i) (hz : Final 
       exact .refl _
   refine ⟨(phi_path hip).trans_eq eq, ?_⟩
   have big := phi_path p
-  rw [eq, show Φ s0 = 4 from rfl] at big
+  rw [eq, show Φ s0 = 9 from rfl] at big
   by_cases hsmall : i.P.length < 2
   · right; omega
   have hval : 2 ≤ ofBits i.P := by
@@ -198,37 +198,39 @@ private theorem compare_guest {s t i : St} {f g g' : ℕ} {P' w : List Bool}
       · simp [rollback]
 
 private theorem compare_boundary {s t i : St} {f g : ℕ}
-    (hg : g ≠ 0) (hd : dec i.P = none) (hq : qend s = some t)
+    (hg : qcost s ≤ g) (hd : dec i.P = none) (hq : qend s = some t)
     (hf : s.flag = i.flag) (hc : s.C ≤ i.C)
     (he : s.flag = false → s.C = i.C)
     (hm : (s.P = i.P ∧ (s.C = i.C → ∃ c, f = c + g ∧ ICost s0 i c)) ∨
       s.P.length + g ≤ i.P.length) :
-    ∃ j, IPath i j ∧ Compared f t g j := by
+    ∃ j, IPath i j ∧ Compared f t (g - qcost s) j := by
   unfold qend at hq
   cases hs : s.C with
   | zero =>
+    simp only [qcost, hs, ↓reduceIte] at hg ⊢
     cases hb : s.flag <;> simp only [hs, hb, Bool.false_eq_true, ↓reduceIte] at hq
     · cases hq
       have hi : i.C = 0 := by rw [← he hb, hs]
-      let j : St := ⟨true, i.P.length, []⟩
-      have hn : istep i = .next j 0 := by simp [istep, hd, qend, hi, ← hf, hb, j]
+      let j : St := ⟨true, i.P.length - 1, [true, true]⟩
+      have hn : istep i = .next j 2 := by simp [istep, hd, qend, qcost, hi, ← hf, hb, j]
       refine ⟨_, .step hn (.refl _), rfl, ?_, by simp, .inl ⟨rfl, ?_⟩⟩
-      · change s.P.length ≤ i.P.length
+      · change s.P.length - 1 ≤ i.P.length - 1
         rcases hm with ⟨hp, -⟩ | hw
         · rw [hp]
         · omega
       · intro hEq
-        change s.P.length = i.P.length at hEq
+        change s.P.length - 1 = i.P.length - 1 at hEq
         rcases hm with ⟨-, hcost⟩ | hw
         · exact cost_add (hcost (he hb)) hn (by omega)
         · omega
     · contradiction
   | succ k =>
+    simp only [qcost, hs, Nat.succ_ne_zero, ↓reduceIte, Nat.sub_zero]
     simp only [hs] at hq
     cases hq
     obtain ⟨l, hi⟩ := Nat.exists_eq_succ_of_ne_zero (show i.C ≠ 0 by omega)
     let j : St := ⟨i.flag, l, merged i⟩
-    have hn : istep i = .next j 0 := by simp [istep, hd, qend, hi, j]
+    have hn : istep i = .next j 0 := by simp [istep, hd, qend, qcost, hi, j]
     refine ⟨_, .step hn (.refl _), hf, show k ≤ l by omega, ?_, ?_⟩
     · intro hb
       change k = l
@@ -256,10 +258,13 @@ private theorem compare_step {s t i : St} {f g g' : ℕ}
   · unfold fstep at ha
     split at ha
     · contradiction
-    rename_i hg
     simp only [hd] at ha
     split at ha
     · rename_i t' hq
+      split at ha
+      · contradiction
+      rename_i hng
+      have hg := le_of_not_gt hng
       cases ha
       rcases h.mode with hm | ⟨hm, -⟩
       · have hi : dec i.P = none := by rw [← hm.1, hd]

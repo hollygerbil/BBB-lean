@@ -1,6 +1,6 @@
 import BBB.SubExit
 import BBB.SubPh2
-import BBB.SubChain
+import BBB.SubRound
 
 /-!
 # Placement, decrement, and safe recovery
@@ -8,7 +8,7 @@ import BBB.SubChain
 Rollback reads the value on the highest program pair. Its presence
 is automatic after one record has been committed. At the beginning
 of a query with at least three digits, the first guest immediately
-deletes, so rollback is impossible. Full two-digit queries never arise.
+deletes, so rollback is impossible. The two-digit exception is treated separately.
 -/
 
 namespace BBB.Sub
@@ -38,31 +38,20 @@ theorem dec_none_rep : ∀ {l : List Bool}, dec l = none → l = List.replicate 
     simp only [dec, Option.map_eq_none_iff] at h
     simp [List.replicate_succ, ← dec_none_rep h]
 
-/-- A full program, or at least one zero above a nonempty program. -/
+/-- A full program, or a program with a high zero. -/
 def Good (P : List Bool) : Prop :=
-  (∃ n, P = List.replicate n true ∧ n ≠ 2) ∨
-  (∃ t, P = t ++ [false] ∧ t ≠ [])
+  (∃ n, P = List.replicate n true) ∨ (∃ t, P = t ++ [false])
 
-theorem good_initial : Good s0.P := .inl ⟨0, rfl, by decide⟩
+theorem good_initial : Good s0.P := .inl ⟨2, rfl⟩
 
 theorem positive_of_dec {P P' w : List Bool} (h : dec P = some (P', w)) : P' ≠ [] := by
   obtain ⟨j,_,e⟩ := dec_inv h
   simp [e]
 
-theorem good_qend {s t : St} (hg : Good s.P) (hd : dec s.P = none)
-    (hq : qend s = some t) : Good t.P := by
-  have h1 : s.P.length ≠ 1 := by
-    intro e
-    rcases hg with ⟨n,en,-⟩ | ⟨a,ea,ha⟩
-    · rw [en, List.length_replicate] at e
-      subst n
-      rw [en] at hd
-      contradiction
-    · rw [ea, List.length_append, List.length_singleton] at e
-      exact ha (List.length_eq_zero_iff.mp (by omega))
+theorem good_qend {s t : St} (hq : qend s = some t) : Good t.P := by
   unfold qend at hq
   split at hq
-  · cases hq; exact Or.inl ⟨_,rfl,by omega⟩
+  · cases hq; exact .inl ⟨_, rfl⟩
   · split at hq
     · contradiction
     · cases hq; exact good_initial
@@ -82,84 +71,89 @@ private theorem extend_zero {P P' w : List Bool} (hd : dec (P ++ [false]) = some
     have : a = false := (List.cons.inj hr).1.symm
     simp [h', hw, this]
 
-theorem high_on_timeout {P P' w : List Bool} (hg : Good P) (hd : dec P = some (P', w))
-    (hn : hr (guest P') ≠ some 0) : (P'.reverse.map Bool.not).head? = some true := by
-  rcases hg with ⟨n, rfl, he⟩ | ⟨t,rfl,-⟩
+theorem high_on_timeout {P P' w : List Bool} {F : ℕ} (hg : Good P)
+    (hd : dec P = some (P', w)) (h2 : P = [true, true] → F ≠ 0)
+    (hn : ∀ r, r ≤ F → ¬ HaltsWith (guest P') r) :
+    (P'.reverse.map Bool.not).head? = some true := by
+  rcases hg with ⟨n, rfl⟩ | ⟨t,rfl⟩
   · rcases n with _ | _ | _ | n
     · contradiction
-    · change some ([false], ([] : List Bool)) = some (P', w) at hd
-      cases hd
-      rfl
-    · contradiction
+    · cases hd; rfl
+    · cases hd
+      exact (hn 1 (Nat.pos_of_ne_zero (h2 rfl)) (hr_some hr_two)).elim
     · rw [List.replicate_succ, dec, Option.some.injEq, Prod.mk.injEq] at hd
       rw [← hd.1] at hn
-      exfalso
-      apply hn
-      rw [guest, List.reverse_cons, List.reverse_replicate,
-        List.map_append, List.map_replicate, List.replicate_succ, List.replicate_succ]
-      exact hr_eq (halts_del _)
+      apply False.elim
+      apply hn 0 (Nat.zero_le _)
+      rw [guest]
+      split
+      · exact halts_del []
+      rw [List.reverse_cons, List.reverse_replicate, List.map_append, List.map_replicate,
+        List.replicate_succ, List.replicate_succ]
+      exact halts_del _
   · exact extend_zero hd
 
-def layout (s : St) (f : ℕ) (b : ℤ) :=
-  ready s.flag s.C s.P (decide (2 ≤ f)) (f - 2) b
+def St.phase (s : St) : Phase := if s.flag then .last else .mid
 
-/-- At exact exhaustion the final spent pair is reused as a separator.
-The physical round continues with a zero seed and one nominal pair. -/
-def Located (s : St) (f : ℕ) (b : ℤ) (a : GCfg (Fin 48)) : Prop :=
-  if f = 0 then ∃ t, Φ t + 1 = Φ s ∧ Ring (Φ t + 1) a (layout t 1 b)
-  else a = layout s f b
+def prelay (p : Phase) (c : ℕ) (P : List Bool) (f : ℕ) (G : List Pr) (b : ℤ) :=
+  ready p c P (decide (2 ≤ f)) (f - 2) G b
 
-theorem decrement (s : St) (x : Bool) (F : ℕ) (b : ℤ) {P' w : List Bool}
-    (hd : dec s.P = some (P', w)) :
-    Rq (ready s.flag s.C s.P x F b)
-      (Tstart (leftPart s.flag s.C) (P'.map Bool.not) (uP x :: List.replicate F fuelP) b) := by
+abbrev layout (s : St) := prelay s.phase s.C s.P
+
+/-- On exact exhaustion the beep is made at placement, after which
+the next guest runs with one nominal pair and a zero seed. -/
+def Arrived (p : Phase) (c : ℕ) (P : List Bool) (f : ℕ) (G : List Pr)
+    (b : ℤ) (a : GCfg (Fin 47)) : Prop :=
+  if f = 0 then Ring (c + P.length - 1) a (prelay p c P 1 G b)
+  else a = prelay p c P f G b
+
+abbrev Located (s : St) := Arrived s.phase s.C s.P
+
+theorem decrement (p : Phase) (c : ℕ) (x : Bool) (F : ℕ) (G : List Pr) (b : ℤ)
+    {P P' w : List Bool} (hd : dec P = some (P', w)) :
+    Rq (ready p c P x F G b)
+      (Tstart (leftPart p c G) (P'.map Bool.not) (uP x :: List.replicate F fuelP) b) := by
   obtain ⟨j, h, h'⟩ := dec_inv hd
   rw [ready, h, h']
-  simpa using decF (leftPart s.flag s.C) j (w.map Bool.not) (uP x :: List.replicate F fuelP) b
+  simpa using decF (leftPart p c G) j (w.map Bool.not) (uP x :: List.replicate F fuelP) b
 
-
-def afterGuest (s : St) (P : List Bool) (n : ℕ) : St :=
-  ⟨s.flag, s.C, P ++ List.replicate (n+1) false⟩
-
-theorem failed (s : St) (P rd ur : List Bool)
-    (n : ℕ) (b : ℤ) (hp : P.reverse.map Bool.not ++ [false] = rd ++ false :: ur) :
-    Ring (Φ (afterGuest s P n) + 1)
-      (zc .D b (List.replicate (n+1) fuelP ++ blank ::
-        cmdTape (leftPart s.flag s.C) rd false ur) [] true)
-      (layout (afterGuest s P n) 1 b) := by
+theorem failed (p : Phase) (c : ℕ) (P rd ur : List Bool) (v : Bool)
+    (n : ℕ) (G : List Pr) (b : ℤ) (hp : P.reverse.map Bool.not = rd ++ v :: ur) :
+    Ring (c + (P ++ List.replicate (n+1) false).length - 1)
+      (zc .D b (List.replicate n fuelP ++ blank :: cmdTape (leftPart p c G) rd v ur) [] true)
+      (prelay p c (P ++ List.replicate (n+1) false) 1 G b) := by
   have hl := congrArg List.length hp
-  simp only [List.length_append, List.length_cons, List.length_nil, List.length_reverse,
-    List.length_map] at hl
-  rw [List.replicate_succ, List.cons_append]
-  refine (failD _ _ _ ?_ ?_).after (placed s.flag s.C P rd ur false n false 0 b hp).ra
-  · simp [afterGuest, cmdTape, leftPart, Φ]
+  simp only [List.length_append, List.length_cons, List.length_reverse, List.length_map] at hl
+  have h := placed p c P rd ur v n false 0 G b hp
+  rw [List.replicate_zero] at h
+  refine (failD _ _ _ ?_).after (by rw [← zc_blank2]; exact h.ra)
+  let l := List.replicate n fuelP ++ blank :: (rd.map rP ++ uP v ::
+      (ur.map uP ++ fuelP :: List.replicate c (uP false)))
+  obtain ⟨xs, ys, eq⟩ : ∃ xs ys, marker p = xs ++ Sp :: ys := by
+    cases p
+    · exact ⟨[blank], _, rfl⟩
+    · exact ⟨[blank, blank], _, rfl⟩
+    · exact ⟨[blank, uP false, blank], _, rfl⟩
+  refine ⟨l ++ xs, Sp, ys ++ G, ?_, rfl, ?_⟩
+  · simp [l, leftPart, eq, cmdTape, List.append_assoc]
+  · simp [l]
     omega
-  · refine ⟨List.replicate n fuelP ++ blank :: (rd.map rP ++ uP false ::
-      (ur.map uP ++ fuelP :: (List.replicate s.C (uP false) ++ [Sp, uP s.flag, Sp]))), ?_⟩
-    simp [cmdTape, leftPart]
 
-theorem nextRecord (s : St) (P rd ur : List Bool) (v : Bool)
-    (n f : ℕ) (b : ℤ)
-    (hp : P.reverse.map Bool.not ++ [false] = rd ++ v :: ur)
-    (hn : f = 0 → v = false ∧ n ≠ 0) :
+theorem nextRecord (p : Phase) (c : ℕ) (P rd ur : List Bool) (v : Bool)
+    (n f : ℕ) (G : List Pr) (b : ℤ)
+    (hp : P.reverse.map Bool.not = rd ++ v :: ur) :
     ∃ a, Rq (zc .D b (List.replicate n fuelP ++ blank ::
-        cmdTape (leftPart s.flag s.C) rd v ur) (List.replicate f fuelP) true) a ∧
-      Located (afterGuest s P n) f b a := by
+        cmdTape (leftPart p c G) rd v ur) (List.replicate f fuelP) true) a ∧
+      Arrived p c (P ++ List.replicate (n+1) false) f G b a := by
   rcases f with _ | _ | f
-  · obtain ⟨rfl, hn'⟩ := hn rfl
-    rcases n with _ | n
-    · contradiction
-    refine ⟨_, Rq.refl _, ?_⟩
-    rw [Located, ite_eq_left rfl]
-    refine ⟨afterGuest s P n, ?_, failed s P rd ur n b hp⟩
-    simp [Φ, afterGuest, Nat.add_assoc]
-  · refine ⟨layout (afterGuest s P n) 1 b, ?_, by simp [Located]⟩
+  · exact ⟨_, Rq.refl _, failed p c P rd ur v n G b hp⟩
+  · refine ⟨prelay p c (P ++ List.replicate (n+1) false) 1 G b, ?_, by simp [Arrived]⟩
     rw [List.replicate_one, ← zc_blank2]
-    exact placed s.flag s.C P rd ur v n false 0 b hp
-  · refine ⟨layout (afterGuest s P n) (f+2) b, ?_, by simp [Located]⟩
+    exact placed p c P rd ur v n false 0 G b hp
+  · refine ⟨prelay p c (P ++ List.replicate (n+1) false) (f+2) G b, ?_, by simp [Arrived]⟩
     rw [List.replicate_succ, List.replicate_succ]
-    unfold layout afterGuest
+    unfold prelay
     rw [decide_eq_true (by omega : 2 ≤ f + 2), Nat.add_sub_cancel]
-    exact placed s.flag s.C P rd ur v n true f b hp
+    exact placed p c P rd ur v n true f G b hp
 
 end BBB.Sub

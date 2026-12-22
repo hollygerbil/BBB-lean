@@ -4,7 +4,7 @@ import BBB.SubGuest
 # sub100: round semantics and the threshold theorem
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 48-state construction by Codex (OpenAI).
+Adapted for the 47-state construction by Codex (OpenAI).
 
 A round uses a unary counter and a binary program counter. Each successful
 guest extends the program counter by the number of pairs it consumes. A
@@ -126,7 +126,7 @@ def guestWord (w : List Bool) : List Bool :=
   (w.dropWhile id).tail ++ w.takeWhile id ++ [false]
 
 def guest (P : List Bool) : List Bool :=
-  guestWord (P.reverse.map Bool.not ++ [false])
+  if ofBits P = 0 then [false] else guestWord (P.reverse.map Bool.not)
 
 theorem guestWord_split (t : ℕ) (v : List Bool) :
     guestWord (List.replicate t true ++ false :: v) = v ++ List.replicate t true ++ [false] := by
@@ -151,7 +151,9 @@ At the first unary underflow, all program pairs become unary pairs. -/
 def qend (s : St) : Option St :=
   match s.C with
   | k + 1 => some ⟨s.flag, k, merged s⟩
-  | 0 => if s.flag then none else some ⟨true, s.P.length, []⟩
+  | 0 => if s.flag then none else some ⟨true, s.P.length - 1, [true, true]⟩
+
+def qcost (s : St) : ℕ := if s.C = 0 then 2 else 0
 
 def commit (s : St) (P' : List Bool) (r : ℕ) : St :=
   ⟨s.flag, s.C, P' ++ List.replicate (r + 2) false⟩
@@ -177,7 +179,7 @@ noncomputable def istep (s : St) : IR :=
     | none => .next (rollback s P') 0
   | none =>
     match qend s with
-    | some s' => .next s' 0
+    | some s' => .next s' (qcost s)
     | none => .quiet s.need
 
 inductive FR
@@ -191,15 +193,18 @@ noncomputable def fstep (f : ℕ) (s : St) : FR :=
   if f = 0 then .beep else
   match dec s.P with
   | some (P', _) =>
-    if f < s.need then .beep else
+    if f < s.need ∨ s.P = [true, true] ∧ f = 2 then .beep else
     match hr (guest P') with
     | some r => if r ≤ f - s.need then .next (commit s P' r) (f - s.need - r)
                 else .next (rollback s P') f
     | none => .next (rollback s P') f
   | none =>
     match qend s with
-    | some s' => .next s' f
+    | some s' => if f < qcost s then .beep else .next s' (f - qcost s)
     | none => .quiet
+
+theorem hr_two : hr (guest [false, true]) = some 1 := by
+  exact hr_eq ⟨3, ⟨1, [false], 1⟩, by decide, by decide, rfl⟩
 
 theorem follow {s s' : St} {c f : ℕ} (h : istep s = .next s' c) (hf : c ≤ f)
     (hn : s.need ≤ f) : fstep f s = .next s' (f - c) := by
@@ -210,9 +215,18 @@ theorem follow {s s' : St} {c f : ℕ} (h : istep s = .next s' c) (hf : c ≤ f)
   · simp only [hd] at h
     rcases hq : qend s with _ | s''
     · simp only [hq] at h; cases h
-    · simp only [hq, IR.next.injEq] at h; obtain ⟨rfl, rfl⟩ := h; simp
+    · simp only [hq, IR.next.injEq] at h; obtain ⟨rfl, rfl⟩ := h; simp [not_lt.mpr hf]
   · simp only [hd] at h
-    simp only [not_lt.mpr hn, ↓reduceIte]
+    have hh2 : ¬(f < s.need ∨ s.P = [true, true] ∧ f = 2) := by
+      rintro (hl | ⟨hp, rfl⟩)
+      · omega
+      rw [hp] at hd
+      cases hd
+      rw [hr_two] at h
+      cases h
+      unfold St.need at hf
+      omega
+    simp only [hh2, ↓reduceIte]
     rcases hh : hr (guest P') with _ | r
     · simp only [hh, IR.next.injEq] at h; obtain ⟨rfl, rfl⟩ := h; simp
     · simp only [hh, IR.next.injEq] at h; obtain ⟨rfl, rfl⟩ := h
@@ -323,7 +337,7 @@ theorem μ_fstep {s s' : St} {f f' : ℕ} (h : fstep f s = .next s' f') : μ s' 
       · cases h; exact μ_rollback hd
     · cases h; exact μ_rollback hd
   · split at h
-    · rename_i s'' hq; cases h; exact μ_qend hq
+    · rename_i s'' hq; split at h <;> cases h; exact μ_qend hq
     · cases h
 
 theorem iterm : ∀ s : St, ∃ T, IReach s T := by
@@ -349,7 +363,7 @@ theorem fterm : ∀ (s : St) (f : ℕ), ∃ b, FEnd f s b := by
       exact ⟨b, .next hs hb⟩
 
 /-- The start of every round. -/
-def s0 : St := ⟨false, 4, []⟩
+def s0 : St := ⟨false, 7, [true, true]⟩
 
 end Sub
 end BBB

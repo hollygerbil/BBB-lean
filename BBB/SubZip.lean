@@ -121,7 +121,7 @@ theorem upd_v (b : ℤ) (l : List Pr) (p : Pr) (r : List Pr) (w : Bool) :
 
 /-! ## Zipper configurations -/
 
-def zc (q : Q) (b : ℤ) (l r : List Pr) (side : Bool) : GCfg (Fin 48) :=
+def zc (q : Q) (b : ℤ) (l r : List Pr) (side : Bool) : GCfg (Fin 47) :=
   ⟨some (φ q), tapeOf b (l.reverse ++ r), b + 2 * l.length + (if side then 1 else 0)⟩
 
 theorem zc_blank (q : Q) (b : ℤ) (l : List Pr) (side : Bool) :
@@ -135,19 +135,19 @@ theorem zc_rebase (q : Q) (b : ℤ) (r : List Pr) (side : Bool) :
     List.length_cons, List.singleton_append]
   rw [tapeOf_rebase]; congr 1; push_cast; ring
 
-theorem init_zc : Mm.init = zc .BQ 0 [] [] false := by
+theorem init_zc : Mm.init = zc .AW 0 [] [] false := by
   simp only [GTM.init, zc, Mm, List.reverse_nil, List.append_nil, tapeOf_nil]
   rfl
 
 /-! ## Runs -/
 
 /-- `n` steps from `c` to `c'`; `e` = the beep state was visited at a time `< n`. -/
-def RR (c c' : GCfg (Fin 48)) (n : ℕ) (e : Bool) : Prop :=
+def RR (c c' : GCfg (Fin 47)) (n : ℕ) (e : Bool) : Prop :=
   Mm.step^[n] c = c' ∧ (e = true ↔ ∃ k < n, (Mm.step^[k] c).state = some qb)
 
-theorem RR.refl (c : GCfg (Fin 48)) : RR c c 0 false := ⟨rfl, by simp⟩
+theorem RR.refl (c : GCfg (Fin 47)) : RR c c 0 false := ⟨rfl, by simp⟩
 
-theorem RR.trans {a b c : GCfg (Fin 48)} {n m : ℕ} {e e' : Bool} (h1 : RR a b n e)
+theorem RR.trans {a b c : GCfg (Fin 47)} {n m : ℕ} {e e' : Bool} (h1 : RR a b n e)
     (h2 : RR b c m e') : RR a c (n + m) (e || e') := by
   refine ⟨by rw [add_comm, Function.iterate_add_apply, h1.1, h2.1], ?_⟩
   rw [Bool.or_eq_true, h1.2, h2.2]
@@ -162,12 +162,12 @@ theorem RR.trans {a b c : GCfg (Fin 48)} {n m : ℕ} {e e' : Bool} (h1 : RR a b 
     · refine .inr ⟨k - n, by omega, ?_⟩
       rw [← h1.1, ← Function.iterate_add_apply, show k - n + n = k by omega, h]
 
-theorem RR.trans' {a b c : GCfg (Fin 48)} {n m : ℕ} (h1 : RR a b n false)
+theorem RR.trans' {a b c : GCfg (Fin 47)} {n m : ℕ} (h1 : RR a b n false)
     (h2 : RR b c m false) : RR a c (n + m) false := by
   simpa using h1.trans h2
 
 /-- One step from a raw state. -/
-theorem RR.one {q q' : Q} {c : GCfg (Fin 48)} {w d : Bool}
+theorem RR.one {q q' : Q} {c : GCfg (Fin 47)} {w d : Bool}
     (hs : c.state = some (φ q)) (h : δr q (c.tape c.head) = some (w, d, q')) :
     RR c ⟨some (φ q'), Function.update c.tape c.head w, if d then c.head + 1 else c.head - 1⟩ 1
       (decide (q = .y)) := by

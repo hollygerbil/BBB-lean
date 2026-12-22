@@ -1,7 +1,7 @@
 import BBB.SubPh1
 
 /-!
-# The reversed command word of the 48-state machine
+# The reversed command word of the 47-state machine
 
 A command has flag one until it is executed. All the pairs between
 the current command and the live queue have flag zero. A full wrap
@@ -18,23 +18,23 @@ def cmdTape (A : List Pr) (rd : List Bool) (x : Bool) (ur : List Bool) :=
 
 /-- At the value of the next command. The empty suffix denotes the
 left delimiter, whose zero flag directs the machine to wrap. -/
-def CurC (A : List Pr) (rd ur : List Bool) (Rt : List Pr) (b : ℤ) : GCfg (Fin 48) :=
+def CurC (A : List Pr) (rd ur : List Bool) (Rt : List Pr) (b : ℤ) : GCfg (Fin 47) :=
   match ur with
   | [] => zc .BH b A (fuelP :: ((rd.map rP).reverse ++ Rt)) true
   | x :: xs => zc .BH b (xs.map uP ++ fuelP :: A)
       (uP x :: ((rd.map rP).reverse ++ Rt)) true
 
-def Nx (A : List Pr) (rd ur : List Bool) (Rt : List Pr) (b : ℤ) : GCfg (Fin 48) :=
+def Nx (A : List Pr) (rd ur : List Bool) (Rt : List Pr) (b : ℤ) : GCfg (Fin 47) :=
   if ur = [] then CurC A [] rd Rt b else CurC A rd ur Rt b
 
 /-- The complemented program has just been incremented. -/
-def Tstart (A : List Pr) (P : List Bool) (R : List Pr) (b : ℤ) : GCfg (Fin 48) :=
-  zc .BO b ((P.reverse ++ [false]).map uP ++ fuelP :: A) (blank :: R) false
+def Tstart (A : List Pr) (P : List Bool) (R : List Pr) (b : ℤ) : GCfg (Fin 47) :=
+  zc .BO b (P.reverse.map uP ++ fuelP :: A) (blank :: R) false
 
 /-- The machine increments the physical word, thus decrementing the
 logical counter. The first zero ends the carry. -/
 theorem decF (A : List Pr) (j : ℕ) (w : List Bool) (R : List Pr) (b : ℤ) :
-    Rq (zc .O b (uP false :: fuelP :: A)
+    Rq (zc .O b (fuelP :: A)
       ((List.replicate j true ++ false :: w).map uP ++ blank :: R) false)
       (Tstart A (List.replicate j false ++ true :: w) R b) := by
   refine Rq.of_r (r' := List.replicate j Sp ++ uP false :: (w.map uP ++ blank :: R))
@@ -82,7 +82,7 @@ theorem normalizeCur (A : List Pr) (rd ur : List Bool) (d : ℕ) (x : Bool)
 /-- The initial walk rotates the physical command word past its first zero. -/
 theorem startCycle (A : List Pr) (P : List Bool) (j : ℕ) (ur : List Bool)
     (x : Bool) (r : List Pr) (b : ℤ)
-    (hp : P.reverse ++ [false] = List.replicate j true ++ false :: ur) :
+    (hp : P.reverse = List.replicate j true ++ false :: ur) :
     Rq (Tstart A P (uP x :: r) b)
       (Nx A (List.replicate j true ++ [false]) ur (blank :: uP x :: r) b) := by
   refine Rq.trans ?_ (normalizeCur A _ ur 0 x r b (by simp))
@@ -96,6 +96,26 @@ theorem startCycle (A : List Pr) (P : List Bool) (j : ℕ) (ur : List Bool)
   | cons v ur =>
     refine (rewind (Y := .BO) (z := blank) (by rfl) (by decide) j (uP v) _ _ b).trans ?_
     exact Rq.fin rfl (by simp [blank])
+
+/-- With no zero in the physical word, the walk meets the delimiter
+instead. State X restores the first flag and starts a single delete.
+This leaves the first command unmarked for the placement sweep. -/
+theorem startAll (A : List Pr) (n : ℕ) (x : Bool) (f : ℕ) (b : ℤ) :
+    Rq (Tstart A (List.replicate (n+1) true) (uP x :: List.replicate f fuelP) b)
+      (zc .D b (fuelP :: blank :: cmdTape A (List.replicate n true) true [])
+        (List.replicate f fuelP) true) := by
+  unfold Tstart
+  rw [List.reverse_replicate, List.map_replicate]
+  refine kL (Xv := .T) (X := fun _ => .U) (fun _ => fuelP) (by decide)
+    (fun _ => by decide) (by rfl) (by decide) (by fa) ?_
+  rw [List.map_replicate, List.reverse_replicate, List.replicate_succ, List.cons_append]
+  iterate 5 stp
+  refine Rq.of_r (r' := (List.replicate n fuelP ++ [blank]) ++
+    uP x :: List.replicate f fuelP) ?_ (by simp [blank])
+  refine kR (Xv := .AN) id (by decide) (by decide) (by fa) ?_
+  stp; stp
+  cases f <;> simp only [List.replicate_zero, List.replicate_succ, zc_blank] <;> stp
+  all_goals exact Rq.fin (by simp [cmdTape]) rfl
 
 /-- The return walk clears exactly the flag of the executed command. -/
 theorem nextCommand (A : List Pr) (rd : List Bool) (op : Bool) (ur : List Bool)
@@ -133,7 +153,7 @@ theorem safeRB_data {ys : List Pr} (h : SafeRB ys) :
 /-- Both rollback and cleanup turn the scanned pairs into fuel. -/
 theorem kRB {b : ℤ} (rys : List Pr) {Y : Q} {z : Pr} {w : Bool} (q : Pr) (l r : List Pr)
     (hY : δr Y z.1 = some (w, false, .BQ)) (hYq : Y ≠ .y) (hx : SafeRB rys)
-    {c : GCfg (Fin 48)}
+    {c : GCfg (Fin 47)}
     (k : Rq (zc .BQ b l (q :: (rys.map (fun _ => fuelP)).reverse ++ (w, z.2) :: r) true) c) :
     Rq (zc Y b (rys ++ q :: l) (z :: r) false) c := by
   induction hx generalizing Y z w r with

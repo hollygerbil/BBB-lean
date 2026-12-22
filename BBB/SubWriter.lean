@@ -3,10 +3,9 @@ import BBB.SubPh1
 /-!
 # Startup and the initial program
 
-On blank tape the machine writes a four-pair counter and an empty program.
-The initial round begins with the zero seed. On subsequent starts the
-machine uses the marker, the next eight fuel pairs and two pairs to the
-left to write the initial configuration. The remaining fuel is untouched.
+The first 430 steps reach the middle phase directly from blank tape.
+The writer for subsequent rounds reuses the preceding blank pair and
+uses seven fuel pairs to enter the first phase.
 -/
 
 namespace BBB.Sub
@@ -19,8 +18,8 @@ local macro "bootStep" : tactic => `(tactic| first
   | refine Ra.trans ⟨1, _, sVL (by rfl)⟩ ?_)
 
 private theorem blankStart : Mm.init =
-    zc .BQ (-16) (List.replicate 8 blank) (List.replicate 4 blank) false := by
-  have h (n : ℕ) : tapeOf (-16) (List.replicate n blank) = fun _ => false := by
+    zc .AW (-6) (List.replicate 3 blank) (List.replicate 14 blank) false := by
+  have h (n : ℕ) : tapeOf (-6) (List.replicate n blank) = fun _ => false := by
     induction n with
     | zero => exact tapeOf_nil _
     | succ n ih => rw [List.replicate_succ', tapeOf_blank, ih]
@@ -28,21 +27,20 @@ private theorem blankStart : Mm.init =
   rfl
 
 set_option maxRecDepth 4096 in
-/-- The first 438 steps on blank tape start a round with budget one. -/
-theorem preRound : Ra Mm.init (ready false 4 [] false 0 (-16)) := by
+/-- The first 430 steps reach the middle phase with budget one. -/
+theorem preRound : Ra Mm.init (ready .mid 7 [true, true] false 0 [] (-6)) := by
   rw [blankStart]
   simp only [List.replicate_succ, List.replicate_zero]
-  iterate 438 bootStep
+  iterate 430 bootStep
   exact (Rq.refl _).ra
 
-/-- Write the phase bit and a counter of four. The program is empty. -/
-theorem writer (g : ℕ) (b : ℤ) : Rq (K (g + 9) b) (ready false 4 [] true g (b - 4)) := by
+/-- Seven pairs of fuel suffice to restart with a true seed. -/
+theorem writer (g : ℕ) (G : List Pr) (b : ℤ) :
+    Rq (K (g + 7) G b) (ready .init 0 [true, true] true g G b) := by
   unfold K ready leftPart
-  rw [zc_rebase, zc_rebase2,
-    show b - 4 = b - 2 - 2 by omega,
-    show g + 9 - 1 = 8 + g by omega, List.replicate_add]
+  rw [show g + 7 = 7 + g by omega, List.replicate_add]
   simp only [List.cons_append, List.replicate_succ, List.replicate_zero, List.nil_append]
-  iterate 235 stp
+  iterate 83 stp
   exact Rq.fin rfl rfl
 
 end BBB.Sub
