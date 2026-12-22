@@ -1,7 +1,7 @@
 import BBB.SubPh1
 
 /-!
-# The two command sweeps of the 53-state machine
+# The two command sweeps of the 52-state machine
 
 The command value selects a forward walk. Both walks skip marked
 instructions through the separator, then cross committed pairs and

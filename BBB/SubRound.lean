@@ -4,7 +4,7 @@ import BBB.SubGuest
 # sub100: round semantics and the threshold theorem
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 53-state construction by Codex (OpenAI).
+Adapted for the 52-state construction by Codex (OpenAI).
 
 The functions `fstep` and `istep` describe one code in a round with fuel `f` and the
 ideal round without fuel. The state records the rename flag, unary counter `C`,
@@ -148,13 +148,15 @@ def normCom (s : St) := List.replicate s.com.length true
 def merged (s : St) : List Bool :=
   List.replicate s.P.length false ++ [false, false, true] ++ normCom s
 
-/-- Each merge moves one unary counter pair into the next program.
+/-- A true counter bit merges one pair into the next program.
+A false bit turns the current program and three separators into counter pairs.
 At the first underflow, the old program and two separators form a new unary
 counter. All committed pairs become the new program. The second underflow
 ends the round quietly. -/
 def qend (s : St) : Option St :=
   match s.C with
-  | _ :: C' => some ⟨s.flag, C', merged s, []⟩
+  | x :: C' => if x then some ⟨s.flag, C', merged s, []⟩ else
+      some ⟨s.flag, List.replicate (s.P.length + 3) true ++ C', normCom s, []⟩
   | [] => if s.flag then none else
       some ⟨true, List.replicate (s.P.length + 2) true, normCom s, []⟩
 
@@ -346,9 +348,10 @@ theorem beep_short {s : St} {T k : ℕ} (h : IReach s T)
 
 /-! ## Termination -/
 
-/-- Lexicographic measure: rename flag, counter, program counter. -/
-def μ (s : St) : ℕ ×ₗ (ℕ ×ₗ ℕ) :=
-  toLex (cond s.flag 0 1, toLex (s.C.length, ofBits s.P))
+/-- A renaming changes the flag or removes one false bit. Merges shorten
+the counter and guest steps decrement the program. -/
+def μ (s : St) : ℕ ×ₗ (ℕ ×ₗ (ℕ ×ₗ ℕ)) :=
+  toLex (cond s.flag 0 1, toLex (s.C.count false, toLex (s.C.length, ofBits s.P)))
 
 theorem μ_commit {s : St} {P' w : List Bool} (hd : dec s.P = some (P', w)) (r : ℕ) :
     μ (commit s P' r) < μ s := by
@@ -366,8 +369,8 @@ theorem μ_qend {s s' : St} (hq : qend s = some s') : μ s' < μ s := by
   unfold qend at hq
   split at hq
   · rename_i x C' hC
-    cases hq
-    simp [μ, Prod.Lex.toLex_lt_toLex, hC]
+    cases x <;> simp only [Bool.false_eq_true, ↓reduceIte] at hq <;> cases hq <;>
+      simp [μ, Prod.Lex.toLex_lt_toLex, hC, List.count_replicate]
   · split at hq
     · cases hq
     · rename_i hf
@@ -424,7 +427,7 @@ theorem fterm : ∀ (s : St) (f : ℕ), ∃ b, FEnd f s b := by
       exact ⟨b, .next hs hb⟩
 
 /-- The start of every round. -/
-def s0 : St := ⟨false, List.replicate 7 true, List.replicate 16 true, []⟩
+def s0 : St := ⟨false, [false], [false, true, true, true, true], []⟩
 
 end Sub
 end BBB

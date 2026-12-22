@@ -4,7 +4,7 @@ import BBB.SubRound
 # sub100: size of the ideal consumption `T*`
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 53-state construction by Codex (OpenAI).
+Adapted for the 52-state construction by Codex (OpenAI).
 
 We count the total number of committed pairs. This can exceed the fuel
 consumed, since a timeout commits a pair while returning all its fuel.
@@ -170,7 +170,8 @@ from the most significant end. -/
 def High (P : List Bool) : Prop :=
   ∃ lo n, P = lo ++ List.replicate n true ∧ lo.length ≤ n ∧ 0 < n
 
-def QS (s : St) : Prop := s.com = [] ∧ High s.P
+/-- After the initial renaming the counter is purely unary. -/
+def QS (s : St) : Prop := (s.com = [] ∧ false ∉ s.C) ∧ High s.P
 
 theorem High.last {P : List Bool} (h : High P) : P.getLast? = some true := by
   obtain ⟨a, _ | n, rfl, _, hp⟩ := h
@@ -252,6 +253,21 @@ theorem G_BB {P : List Bool} (h : High P) {m : ℕ} (hm : 2 * Lb69 m ≤ P.lengt
   have h2 : usage w = r + 2 := by unfold usage; rw [hr_eq hH]
   rw [← hrt]; omega
 
+/-- The sole false counter bit gives eight unary counter pairs. -/
+theorem query_init :
+    ∃ s, IPath s0 s ∧ QS s ∧ s.flag = false ∧ s.C.length = 8 := by
+  obtain ⟨t, hp, hd, hf, hc, hw, hg⟩ := countdown _ s0 rfl
+  let next : St := ⟨t.flag, List.replicate (t.P.length + 3) true, normCom t, []⟩
+  have hq : qend t = some next := by simp [qend, hc, s0, next]
+  have hs : istep t = .next next t.need := by simp [istep, hd, hq]
+  refine ⟨next, hp.trans (.step hs (.refl _)), ⟨⟨rfl, by simp [next]⟩, ?_⟩, hf, ?_⟩
+  · refine ⟨[], t.com.length, rfl, Nat.zero_le _, ?_⟩
+    have hh : High s0.P := ⟨[false], 4, rfl, by decide, by decide⟩
+    have := G_grow hh
+    have := Nat.one_le_two_pow (n := s0.P.length)
+    omega
+  · simp [next, hw, s0]
+
 /-- **A query ending in a merge.** -/
 theorem query {s : St} (hq : QS s) (hC : s.C.length ≠ 0) :
     ∃ s'', IPath s s'' ∧ QS s'' ∧ s''.flag = s.flag ∧
@@ -259,11 +275,14 @@ theorem query {s : St} (hq : QS s) (hC : s.C.length ≠ 0) :
   obtain ⟨s', h1, h2, h3, h4, h5, h6⟩ := countdown _ s rfl
   rcases hc : s.C with _ | ⟨x, C'⟩
   · simp [hc] at hC
+  have hc' := hq.1.2
+  simp only [hc, List.mem_cons, not_or] at hc'
+  have hx : x = true := Bool.eq_true_of_ne_false (Ne.symm hc'.1)
   have hq' : qend s' = some ⟨s'.flag, C', merged s', []⟩ := by
-    unfold qend; rw [h4, hc]
+    simp [qend, h4, hc, hx]
   have hs : istep s' = .next ⟨s'.flag, C', merged s', []⟩ s'.need := by
     unfold istep; simp [h2, hq']
-  refine ⟨_, h1.trans (.step hs (.refl _)), ⟨rfl, ?_⟩, h3, ?_, ?_⟩
+  refine ⟨_, h1.trans (.step hs (.refl _)), ⟨⟨rfl, hc'.2⟩, ?_⟩, h3, ?_, ?_⟩
   · refine ⟨List.replicate s'.P.length false ++ [false, false], s'.com.length + 1, ?_, ?_, by omega⟩
     · simp [merged, normCom, List.replicate_succ]
     · have := G_grow hq.2
@@ -273,7 +292,7 @@ theorem query {s : St} (hq : QS s) (hC : s.C.length ≠ 0) :
   · change (merged s').length = s.P.length + 3 + G s.P
     simp only [merged, normCom, List.length_append, List.length_replicate, List.length_cons,
       List.length_nil]
-    rw [h5, h6, hq.1]; simp
+    rw [h5, h6, hq.1.1]; simp
 
 /-- At the first underflow of `C`, renaming retains at least the length of the
 old `P` in new counter bits. The committed pairs form a valid new `P`. -/
@@ -287,7 +306,7 @@ theorem query_rn {s : St} (hq : QS s) (hC : s.C.length = 0) (hf : s.flag = false
     unfold qend; rw [hc]; simp [h3, hf, next]
   have hs : istep s' = .next next s'.need := by
     unfold istep; simp [h2, hq']
-  refine ⟨_, h1.trans (.step hs (.refl _)), ⟨rfl, ?_⟩, rfl, ?_, ?_⟩
+  refine ⟨_, h1.trans (.step hs (.refl _)), ⟨⟨rfl, by simp [next]⟩, ?_⟩, rfl, ?_, ?_⟩
   · refine ⟨[], s'.com.length, by simp [next, normCom], Nat.zero_le _, ?_⟩
     have := G_grow hq.2
     have : 0 < 2 ^ s.P.length := by positivity

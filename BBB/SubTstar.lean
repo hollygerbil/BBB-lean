@@ -1,14 +1,14 @@
 import BBB.SubChain
 
 /-!
-# The 53-state machine satisfies `T* > BB^[BB N] N` for `N ≤ 2 ^ 14`
+# The 52-state machine satisfies `T* > BB^[BB N] N` for `N ≤ 2 ^ 14`
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
 Adapted for the unary counter by Codex (OpenAI).
 
-The first pass starts with seven unary counter pairs and sixteen program bits set to one.
+The five-bit initial program and three separators become eight unary counter pairs.
 Four merges suffice to reach length `2 ^ 73`. The fifth adds at least
-`2 * BB N + 5` pairs. After the two remaining merges, renaming turns the
+`2 * BB N + 5` pairs. After the three remaining merges, renaming turns the
 program into the counter for the second pass, with enough pairs for two
 merges per iteration of `BB`.
 -/
@@ -92,8 +92,7 @@ theorem finish_counter : ∀ n (s : St), QS s → s.C.length = n →
 /-- The final query has more than enough bits to force a late beep. -/
 theorem Tstar_bounds {N : ℕ} (hN : N ≤ 2 ^ 14) :
     ∃ s, Final s ∧ BB^[BB N] N ≤ s.P.length ∧ 2 ^ 14 ≤ s.P.length := by
-  have v0 : s0.C.length = 7 := rfl
-  have q0 : QS s0 := ⟨rfl, [], 16, rfl, by decide, by decide⟩
+  obtain ⟨s, path0, q0, f0, v0⟩ := query_init
   -- The first pass makes a counter long enough for every iteration.
   obtain ⟨s4, a4, x4⟩ := four q0 (by omega)
   have := a4.2.2.2
@@ -101,7 +100,7 @@ theorem Tstar_bounds {N : ℕ} (hN : N ≤ 2 ^ 14) :
   have := a5.2.2.2
   have lb : 2 * Lb69 (2 ^ 14) ≤ 2 ^ 73 := by norm_num [Lb69, nS]
   have x5 := d5 N (by have := Lb69_mono hN; omega)
-  have f5 : s5.flag = false := by rw [a5.2.2.1, a4.2.2.1]; rfl
+  have f5 : s5.flag = false := by rw [a5.2.2.1, a4.2.2.1, f0]
   obtain ⟨s7, a7, x7⟩ := finish_counter _ s5 a5.2.1 rfl
   have hc7 : s7.C.length = 0 := by have := a7.2.2.2; omega
   have hf7 : s7.flag = false := a7.2.2.1.trans f5
@@ -111,7 +110,7 @@ theorem Tstar_bounds {N : ℕ} (hN : N ≤ 2 ^ 14) :
   have := a12.2.2.2
   obtain ⟨s', a', b', hx⟩ := iter N (BB N) s12 a12.2.1 (by omega) (by omega) (by omega)
   have path : IPath s0 s' :=
-    (((a4.1.trans a5.1).trans a7.1).trans p8).trans (a12.1.trans a'.1)
+    (path0.trans (((a4.1.trans a5.1).trans a7.1).trans p8)).trans (a12.1.trans a'.1)
   obtain ⟨z, az, hz⟩ := finish_counter _ s' a'.2.1 rfl
   have hf : z.flag = true := by rw [az.2.2.1, a'.2.2.1, a12.2.2.1, f8]
   have hc : z.C = [] := List.length_eq_zero_iff.mp (by have := az.2.2.2; omega)

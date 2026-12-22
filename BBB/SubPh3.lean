@@ -75,7 +75,7 @@ theorem fromFront (l : List Pr) (m d : ℕ) (D : List Bool)
 
 /-- Both sweeps complement each live value they cross. The mode only
 changes the behavior at the end of the queue. -/
-theorem flipScan {b : ℤ} : ∀ (D : List Bool) (t : Bool) (l r : List Pr) {c : GCfg (Fin 53)},
+theorem flipScan {b : ℤ} : ∀ (D : List Bool) (t : Bool) (l r : List Pr) {c : GCfg (Fin 52)},
     Rq (zc (if t then .Ga1 else .Ga0) b
         (((D.map Bool.not).map uP).reverse ++ l) r false) c →
     Rq (zc (if t then .Ga1 else .Ga0) b l (D.map uP ++ r) false) c
@@ -139,7 +139,7 @@ theorem map_const_rev (L : List Pr) (a : Pr) :
 /-- An attempted append on a blank pair makes a fresh fuel pair before
 rolling back. -/
 theorem noSpace {b : ℤ} (ys : List Pr) (q : Pr) (l : List Pr)
-    (h : SafeRB ys) {c : GCfg (Fin 53)}
+    (h : SafeRB ys) {c : GCfg (Fin 52)}
     (k : Rq (zc .RbV b l (q :: (ys.map (fun _ => fuelP)).reverse ++ [fuelP]) true) c) :
     Rq (zc .Ga0 b (ys ++ q :: l) [] false) c := by
   rw [zc_blank]
@@ -178,7 +178,7 @@ theorem mApp (A : List Pr) (rd ur : List Bool) (hp : (rd ++ true :: ur).getLast?
 
 /-- Convert the separator into a committed pair. Its left neighbor always
 has value one. The machine reaches the first of the recovered queue pairs. -/
-theorem rbEnd (m : ℕ) (l r : List Pr) {b : ℤ} {c : GCfg (Fin 53)}
+theorem rbEnd (m : ℕ) (l r : List Pr) {b : ℤ} {c : GCfg (Fin 52)}
     (hr : ∃ t, r = fuelP :: t)
     (k : Rq (zc .PlRv b (fuelP :: (List.replicate m fuelP ++ Sp :: l)) r true) c) :
     Rq (zc .RbV b (List.replicate m fuelP ++ Sp :: l) (blank :: r) true) c := by

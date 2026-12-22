@@ -6,7 +6,7 @@ import BBB.SubChain
 # sub100: one abstract step (`fstep`) on the machine
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 53-state construction by Codex (OpenAI).
+Adapted for the 52-state construction by Codex (OpenAI).
 
 A code starts in `CS s k f b` with `k` marked pairs. On rollback a new pair
 of tape replaces the single pair retained in the record. A single free pair
@@ -92,7 +92,7 @@ theorem run_exh (A : List Pr) {p : List Bool} (hp : p ≠ []) (hl : p.getLast? =
   exact h
 
 /-- `Df` configuration after the placement, `F` free pairs left. -/
-def Dstart (s : St) (x : Bool) (F : ℕ) (b : ℤ) : GCfg (Fin 53) :=
+def Dstart (s : St) (x : Bool) (F : ℕ) (b : ℤ) : GCfg (Fin 52) :=
   zc .Df b (Sp :: (s.C.map uP).reverse ++ [(false, s.flag)])
     ((s.P ++ [false]).map rP ++ Sp :: (normCom s).map rP ++ rP false ::
       uP x :: List.replicate F fuelP) false
@@ -217,8 +217,15 @@ theorem code_cm {s : St} {F : ℕ} {b : ℤ} {j : ℕ} {w P' : List Bool} {r : �
 
 theorem marks_zero (L : List Bool) : marks L 0 = L.map rP := by simp [marks]
 
-/-- The counter is a sequence of `11` pairs. -/
-def Unary (s : St) : Prop := ∀ v ∈ s.C, v = true
+/-- The writer supplies one temporary `10`. All subsequent counters
+consist of `11` pairs. -/
+def Unary (s : St) : Prop := (∀ v ∈ s.C, v = true) ∨ s.C = [false]
+
+private theorem unary_true {s : St} {C' : List Bool} (h : Unary s) (hc : s.C = true :: C') :
+    ∀ v ∈ s.C, v = true := h.resolve_right (by simp [hc])
+
+private theorem unary_false {s : St} {C' : List Bool} (h : Unary s) (hc : s.C = false :: C') :
+    C' = [] := by simpa [Unary, hc] using h
 
 theorem unary_next {s s' : St} {f f' : ℕ} (h : fstep f s = .next s' f') (hu : Unary s) :
     Unary s' := by
@@ -228,9 +235,16 @@ theorem unary_next {s s' : St} {f f' : ℕ} (h : fstep f s = .next s' f') (hu : 
   · unfold qend at h
     rcases hC : s.C with _ | ⟨x, xs⟩ <;> simp only [hC] at h
     · split_ifs at h; cases h
-      exact fun _ hv => List.eq_of_mem_replicate hv
-    · cases h
-      exact fun v hv => hu v (by rw [hC]; exact List.mem_cons_of_mem _ hv)
+      exact .inl fun _ hv => List.eq_of_mem_replicate hv
+    · cases x
+      · have := unary_false hu hC
+        subst xs
+        simp only [Bool.false_eq_true, ↓reduceIte, List.append_nil] at h
+        cases h
+        exact .inl fun _ hv => List.eq_of_mem_replicate hv
+      · simp only [↓reduceIte] at h
+        cases h
+        exact .inl fun v hv => unary_true hu hC v (by rw [hC]; exact List.mem_cons_of_mem _ hv)
   · rcases hh : hr (P'.reverse ++ [false]) with _ | r <;> simp only [hh] at h
     · cases h; exact hu
     · split_ifs at h <;> cases h <;> exact hu
@@ -242,7 +256,7 @@ theorem code_qM (x : Bool) {s : St} {F : ℕ} {b : ℤ} {C' : List Bool}
   have hrev : s.C.reverse = true :: C'.reverse := by
     have ht : C' = List.replicate C'.length true := by
       apply List.eq_replicate_of_mem
-      exact fun v hv => hu v (by rw [hcC]; exact List.mem_cons_of_mem _ hv)
+      exact fun v hv => unary_true hu hcC v (by rw [hcC]; exact List.mem_cons_of_mem _ hv)
     rw [hcC, ht, List.reverse_cons, List.reverse_replicate,
       ← List.replicate_succ', List.replicate_succ]
   have e : Dstart s x F b = zc .Df b (Sp :: Sp :: C'.reverse.map uP ++ [(false, s.flag)])
@@ -267,9 +281,25 @@ theorem code_qR (x : Bool) {s : St} {F : ℕ} {b : ℤ}
     unfold Dstart; rw [hcC, hfl]; conv_lhs => rw [hP]
     rfl
   rw [e]
-  refine (qeR s.P.length (normCom s) F b x).trans ?_
+  refine (qeR false [] s.P.length (normCom s) F b x).trans ?_
   unfold CS
   exact Rq.fin (by simp [pre, marks_zero]) rfl
+
+/-- The temporary zero follows the same sweep as an underflow of the
+first counter. Its flag is already set, giving one extra counter pair. -/
+theorem code_qZ (x : Bool) {s : St} {F : ℕ} {b : ℤ}
+    (hP : s.P = List.replicate s.P.length false) (hcC : s.C = [false]) :
+    Rq (Dstart s x F b) (CS ⟨s.flag, List.replicate (s.P.length + 3) true,
+      normCom s, []⟩ 0 F b) := by
+  have e : Dstart s x F b = zc .Df b [Sp, (true, false), (false, s.flag)]
+      ((List.replicate s.P.length false ++ [false]).map rP ++ Sp :: (normCom s).map rP ++
+        rP false :: uP x :: List.replicate F fuelP) false := by
+    unfold Dstart; rw [hcC]; conv_lhs => rw [hP]
+    rfl
+  rw [e]
+  refine (qeR true [(false, s.flag)] s.P.length (normCom s) F b x).trans ?_
+  unfold CS
+  exact Rq.fin (by simp [pre, marks_zero, List.replicate_succ, rep_cons]) rfl
 
 /-- **One abstract step that continues the round.** -/
 theorem code_next {s s' : St} {f f' k : ℕ} {b : ℤ} (hk : k ≤ s.P.length)
@@ -291,11 +321,15 @@ theorem code_next {s s' : St} {f f' k : ℕ} {b : ℤ} (hk : k ≤ s.P.length)
       obtain ⟨rfl, rfl⟩ := h
       have hf0 : s.flag = false := by simpa using hfl
       exact ⟨0, b, Nat.zero_le _, fun _ => zeroMark_start _, hpl.trans (code_qR true hP hcC hf0)⟩
-    · simp only [hcC, FR.next.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
-      have : x = true := hu x (by simp [hcC])
-      subst x
-      exact ⟨0, b, Nat.zero_le _, fun _ => zeroMark_start _, hpl.trans (code_qM true hP hcC hu)⟩
+    · cases x
+      · have := unary_false hu hcC
+        subst C'
+        simp only [hcC, Bool.false_eq_true, ↓reduceIte, List.append_nil, FR.next.injEq] at h
+        obtain ⟨rfl, rfl⟩ := h
+        exact ⟨0, b, Nat.zero_le _, fun _ => zeroMark_start _, hpl.trans (code_qZ true hP hcC)⟩
+      · simp only [hcC, ↓reduceIte, FR.next.injEq] at h
+        obtain ⟨rfl, rfl⟩ := h
+        exact ⟨0, b, Nat.zero_le _, fun _ => zeroMark_start _, hpl.trans (code_qM true hP hcC hu)⟩
   · simp only [hd] at h
     obtain ⟨j, hP, hP'⟩ := dec_inv hd
     rcases hh : hr (P'.reverse ++ [false]) with _ | r
@@ -331,13 +365,17 @@ theorem short_next {s : St} {b : ℤ} (hu : Unary s)
         · rfl
         · exact absurd ⟨hd, by simp [qend, hc, he]⟩ h
       refine ⟨_, 0, Nat.zero_le _, zeroMark_start _, ?_, ?_, code_qR false hP hc hfl⟩
-      · exact fun _ hv => List.eq_of_mem_replicate hv
+      · exact .inl fun _ hv => List.eq_of_mem_replicate hv
       · simp [Φ, hc]; omega
-    · have hx := hu x (by simp [hc])
-      subst x
-      refine ⟨_, 0, Nat.zero_le _, zeroMark_start _, ?_, ?_, code_qM false hP hc hu⟩
-      · exact fun v hv => hu v (by rw [hc]; exact List.mem_cons_of_mem _ hv)
-      · simp [Φ, hc, merged]; omega
+    · cases x
+      · have := unary_false hu hc
+        subst C'
+        refine ⟨_, 0, Nat.zero_le _, zeroMark_start _, ?_, ?_, code_qZ false hP hc⟩
+        · exact .inl fun _ hv => List.eq_of_mem_replicate hv
+        · simp [Φ, hc]; omega
+      · refine ⟨_, 0, Nat.zero_le _, zeroMark_start _, ?_, ?_, code_qM false hP hc hu⟩
+        · exact .inl fun v hv => unary_true hu hc v (by rw [hc]; exact List.mem_cons_of_mem _ hv)
+        · simp [Φ, hc, merged]; omega
   · obtain ⟨k, hk, hm, hh⟩ := short_commit (b := b) hd
     refine ⟨_, k, hk, hm, hu, ?_, hh⟩
     simp [Φ, commit, (dec_val hd).2]
@@ -358,13 +396,13 @@ theorem code_beep {s : St} {f k : ℕ} {b : ℤ} (hk : k ≤ s.P.length) (h : fs
       · contradiction
     · split at h <;> contradiction
   interval_cases f
-  · have hh := failCS (b := b) hk (hm rfl) hu
+  · have hh := failCS (b := b) hk (hm rfl)
     rw [pre_length, show s.C.length + s.P.length + s.com.length + 4 + 2 =
       Φ s + 6 + 0 by unfold Φ; omega] at hh
     exact ⟨_, _, by split <;> decide, hh⟩
-  · obtain ⟨s', k', hk', hm', hu', hΦ, hh⟩ := short_next (b := b) hu (by
+  · obtain ⟨s', k', hk', hm', _, hΦ, hh⟩ := short_next (b := b) hu (by
       simpa [fstep, St.need] using h)
-    have hh' := failCS (b := b) hk' hm' hu'
+    have hh' := failCS (b := b) hk' hm'
     rw [pre_length, show s'.C.length + s'.P.length + s'.com.length + 4 + 2 +
       (if s'.flag then 1 else 0) = Φ s + 6 + 1 + (1 + if s'.flag then 1 else 0) by
       unfold Φ at *; omega] at hh'
@@ -391,7 +429,7 @@ theorem code_quiet {s : St} {f k : ℕ} {b : ℤ} (hk : k ≤ s.P.length) (h : f
   have hc : s.C = [] := by
     cases he : s.C
     · rfl
-    · simp [qend, he] at hq
+    · simp [qend, he] at hq; split at hq <;> contradiction
   have hfl : s.flag = true := by simpa [qend, hc] using hq
   have e (x : Bool) (F : ℕ) : Dstart s x F b = zc .Df b [Sp, (false, true)]
       ((List.replicate s.P.length false ++ [false]).map rP ++ Sp ::
