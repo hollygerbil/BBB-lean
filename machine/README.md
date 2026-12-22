@@ -1,19 +1,29 @@
 # The beeping machines
 
 Machines from Alon Yuval's construction. Claude (Anthropic) exported the earlier machines.
-The reductions from 74 to 68 were developed with Codex (OpenAI).
+The reductions from 74 to 67 were developed with Codex (OpenAI).
+
+## The 67-state machine (`bbb67.*`)
+
+[`bbb67.txt`](bbb67.txt) is the machine used by `BBB.Sub.BBB_gt_iterBB_67` for
+`67 ≤ N ≤ 2^14`. It starts in `A` on a blank tape and beeps in **`AC`** (index 28).
+The states run from `A` to `BO`. Each row gives the actions for reading 0 and 1,
+in that order. All 134 transitions are defined.
+
+The [annotated table](bbb67.pdf) and [state names](bbb67.names) show how 69 raw states
+merge into 67. The [design note](../notes/proof-67.md) explains how to regenerate
+the table, simulate the machine and compare it with the Lean definition `BBB.Sub.Mm`.
+The older tables below correspond to previous versions of that definition.
 
 ## The 68-state machine (`bbb68.*`)
 
-[`bbb68.txt`](bbb68.txt) is the machine used by `BBB.Sub.BBB_gt_iterBB_68` for
+[`bbb68.txt`](bbb68.txt) was the machine used by `BBB.Sub.BBB_gt_iterBB_68` for
 `68 ≤ N ≤ 2^14`. It starts in `A` on a blank tape and beeps in **`AC`** (index 28).
 The states run from `A` to `BP`. Each row gives the actions for reading 0 and 1,
 in that order. All 136 transitions are defined.
 
 The [annotated table](bbb68.pdf) and [state names](bbb68.names) show how 70 raw states
-merge into 68. The [design note](../notes/proof-68.md) explains how to regenerate
-the table, simulate the machine and compare it with the Lean definition `BBB.Sub.Mm`.
-The older tables below correspond to previous versions of that definition.
+merge into 68. See the [historical design note](../notes/proof-68.md).
 
 ## The 71-state machine (`bbb71.*`)
 

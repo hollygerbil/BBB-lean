@@ -5,7 +5,7 @@ import BBB.SubRound
 # sub100: configurations of a round; writer, placement, normalisation, decrement
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 68-state construction by Codex (OpenAI).
+Adapted for the 67-state construction by Codex (OpenAI).
 
 `K m b`: the round start (state `Ff4` on the second cell of `00`, then `m` fuel pairs `01`).
 `CS s k fu b`: a code start (state `PlRv` on the `v` of the first fuel pair): the layout
@@ -21,22 +21,22 @@ def marks (L : List Bool) (k : ℕ) : List Pr :=
 def pre (s : St) (k : ℕ) : List Pr :=
   (false, s.flag) :: s.C.map uP ++ Sp :: marks (s.P ++ [false]) k ++ Sp :: s.com.map rP
 
-def K (m : ℕ) (b : ℤ) : GCfg (Fin 68) := zc .Ff4 b [] (blank :: List.replicate m fuelP) true
+def K (m : ℕ) (b : ℤ) : GCfg (Fin 67) := zc .Ff4 b [] (blank :: List.replicate m fuelP) true
 
-def CS (s : St) (k fu : ℕ) (b : ℤ) : GCfg (Fin 68) :=
+def CS (s : St) (k fu : ℕ) (b : ℤ) : GCfg (Fin 67) :=
   zc .PlRv b (pre s k).reverse (List.replicate fu fuelP) true
 
-theorem pre_s0 : pre s0 0 = [blank, uP true, uP true, uP false, Sp, rP false, Sp] := rfl
+theorem pre_s0 : pre s0 0 = [blank, Sp, Sp, Sp, Sp, Sp, Sp, rP true, rP false, Sp] := rfl
 
 /-! ## Writer -/
 
 /-- Start on a blank pair. Reuse the rollback, placement and
-decrement routines to write `110`. The blank pair to the left is the initial flag. -/
-theorem writer (g : ℕ) (b : ℤ) : Rq (K (g + 5) b) (CS s0 0 g (b - 2)) := by
+decrement routines to write five unary counter bits and one program bit. The blank pair to the left is the initial flag. -/
+theorem writer (g : ℕ) (b : ℤ) : Rq (K (g + 7) b) (CS s0 0 g (b - 4)) := by
   unfold K CS
-  rw [pre_s0, zc_rebase]
+  rw [pre_s0, zc_rebase, zc_rebase2, show b - 2 - 2 = b - 4 by omega]
   simp only [List.replicate_succ]
-  iterate 51 stp
+  iterate 81 stp
   rcases g with _ | g
   · simp only [List.replicate_zero]
     rw [zc_blank]; stp; rw [zc_blank]

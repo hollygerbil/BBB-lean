@@ -4,7 +4,7 @@ import BBB.SubPh3
 # sub100: query end (merge, rename, quiet end) and the failure walk
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 68-state construction by Codex (OpenAI).
+Adapted for the 67-state construction by Codex (OpenAI).
 
 All start from the decrement configuration after the placement (`place`), with `P` all zeros
 (the countdown of `P` is over). `qeM`: `C` decremented, `P := merged`. `qeR`: first underflow,
@@ -41,46 +41,6 @@ theorem dec_none_rep : ∀ {l : List Bool}, dec l = none → l = List.replicate 
 theorem eq_rep {L : List Pr} {n : ℕ} (h1 : L.length = n) (h2 : ∀ y ∈ L, y = fuelP) :
     L = List.replicate n fuelP := List.eq_replicate_iff.2 ⟨h1, h2⟩
 
-/-- `P` empty, `C` decremented without underflow: `P := merged`, next code start. -/
-theorem qeM (W : Pr) (C : List Bool) (n : ℕ) (Ct : List Bool) (i : ℕ)
-    (hC : C.reverse = List.replicate i false ++ true :: Ct) (com : List Bool) (F : ℕ) (b : ℤ) :
-    Rq (zc .Df b (Sp :: (C.map uP).reverse ++ [W])
-        ((List.replicate n false ++ [false]).map rP ++ Sp :: com.map rP ++ rP false :: Sp ::
-          List.replicate F fuelP) false)
-      (zc .PlRv b (Sp :: rP false :: ((List.replicate n true ++ [true, true] ++ com).map rP).reverse
-        ++ Sp :: ((List.replicate i true ++ false :: Ct).map uP) ++ [W])
-        (List.replicate F fuelP) true) := by
-  have hCm : (C.map uP).reverse = List.replicate i (uP false) ++ uP true :: (Ct.map uP) := by
-    rw [← List.map_reverse, hC]; simp
-  rw [hCm]
-  refine Rq.of_r (r' := List.replicate (n + 1) (rP false) ++ (Sp :: (com.map rP ++ rP false :: Sp ::
-    List.replicate F fuelP))) ?_ (by simp [List.replicate_succ'])
-  refine kR' (fun x => (x.1, true)) (by fa) (by decide) (by decide) ?_
-  refine Rq.of_l (l' := List.replicate (n + 1) (rP true) ++ Sp :: (List.replicate i (uP false) ++
-    uP true :: (Ct.map uP) ++ [W])) ?_ (by simp)
-  refine kL (Xv := .Q1v) (X := fun _ => .Q1f) id (by decide) (fun _ => by decide) (by rfl)
-    (by decide) (by fa) ?_
-  stp
-  refine Rq.of_l (l' := List.replicate i (uP false) ++ uP true :: (Ct.map uP ++ [W])) ?_ (by simp)
-  refine kC _ _ _ _ (by rfl) (by decide) (fun x hx => List.eq_of_mem_replicate hx) ?_
-  stp; stp; stp
-  -- After Xf clears the stop bit, the Bk states scan across the ones
-  -- remaining in C, the boundary, and finally the read pairs.
-  refine Rq.of_r (r' := Sp :: (List.replicate i Sp ++ (((List.replicate (n + 1) (rP true) ++
-    rP true :: com.map rP) ++ [rP false]) ++ (Sp :: List.replicate F fuelP)))) ?_
-    (by simp [rep_cons])
-  stp; stp
-  refine kR' id (by fa) (by decide) (by decide) ?_
-  refine crossB _ .Bk1f _ _ (.inl rfl) (by fa) ?_
-  stp; stp
-  rcases F with _ | F
-  · simp only [List.replicate_zero]
-    rw [zc_blank]; stp; rw [zc_blank]
-    exact Rq.fin (by simp [Function.comp_def, List.replicate_succ', rep_cons]) rfl
-  · simp only [List.replicate_succ]
-    stp
-    exact Rq.fin (by simp [Function.comp_def, rep_cons]) rfl
-
 /-- `Dn` on the first fuel pair (or on the END): the next code start. -/
 theorem dnF (l : List Pr) (F : ℕ) (b : ℤ) :
     Rq (zc .Dn b l (List.replicate F fuelP) false) (zc .PlRv b l (List.replicate F fuelP) true) := by
@@ -90,49 +50,59 @@ theorem dnF (l : List Pr) (F : ℕ) (b : ℤ) :
   · simp only [List.replicate_succ]
     stp; exact Rq.refl _
 
-theorem rep_x (x : Pr) (a b : ℕ) (L : List Pr) :
-    x :: (List.replicate a x ++ (List.replicate b x ++ L)) = List.replicate (a + b + 1) x ++ L := by
-  rw [← List.append_assoc, List.replicate_append_replicate, ← List.cons_append,
-    ← List.replicate_succ, show a + b + 1 = (a + b).succ from rfl]
-
-/-- `P` empty, `C` underflows, rename not yet done: rename, next code start. -/
-theorem qeR (c n : ℕ) (com : List Bool) (F : ℕ) (b : ℤ) :
-    Rq (zc .Df b (Sp :: List.replicate c (uP false) ++ [(false, false)])
-        ((List.replicate n false ++ [false]).map rP ++ Sp :: rP false :: com.map rP ++ rP false :: Sp ::
-          List.replicate F fuelP) false)
-      (zc .PlRv (b - 2) (Sp :: rP false :: (com.map rP).reverse
-        ++ Sp :: List.replicate (c + n + 4) Sp ++ [rP true]) (List.replicate F fuelP) true) := by
-  refine Rq.of_r (r' := List.replicate (n + 1) (rP false) ++ (Sp :: rP false :: (com.map rP ++ rP false :: Sp ::
-    List.replicate F fuelP))) ?_ (by simp [List.replicate_succ'])
+/-- Underflow of the program counter fills its cells and turns the old
+counter separator into a read one. The head reaches the last unary
+counter bit, or the flag if the counter is empty. -/
+theorem qeL (z : Pr) (l : List Pr) (n : ℕ) (r : List Pr) (b : ℤ) :
+    Rq (zc .Df b (Sp :: z :: l)
+        ((List.replicate n false ++ [false]).map rP ++ Sp :: r) false)
+      (zc .Cv b l (z :: (List.replicate (n + 3) (rP true) ++ r)) true) := by
+  refine Rq.of_r (r' := List.replicate (n + 1) (rP false) ++ Sp :: r) ?_
+    (by simp [List.replicate_succ'])
   refine kR' (fun x => (x.1, true)) (by fa) (by decide) (by decide) ?_
-  refine Rq.of_l (l' := List.replicate (n + 1) (rP true) ++ Sp :: (List.replicate c (uP false) ++
-    [(false, false)])) ?_ (by simp)
+  refine Rq.of_l (l' := List.replicate (n + 1) (rP true) ++ Sp :: z :: l) ?_ (by simp)
   refine kL (Xv := .Q1v) (X := fun _ => .Q1f) id (by decide) (fun _ => by decide) (by rfl)
     (by decide) (by fa) ?_
+  stp; stp
+  exact Rq.fin rfl (by simp [List.replicate_succ (n := n + 2), List.replicate_succ' (n := n + 1)])
+
+/-- Consuming one unary counter bit promotes it to the new separator.
+The old separator, program, terminal zero and delimiter become read
+ones followed by the committed records. -/
+theorem qeM (W : Pr) (Ct : List Bool) (n : ℕ) (com : List Bool) (F : ℕ) (b : ℤ) :
+    Rq (zc .Df b (Sp :: Sp :: Ct.map uP ++ [W])
+        ((List.replicate n false ++ [false]).map rP ++ Sp :: com.map rP ++ rP false :: Sp ::
+          List.replicate F fuelP) false)
+      (zc .PlRv b (Sp :: rP false :: ((List.replicate n true ++ [true, true, true] ++ com).map rP).reverse
+        ++ Sp :: Ct.map uP ++ [W]) (List.replicate F fuelP) true) := by
+  simp only [List.append_assoc, List.cons_append, List.nil_append]
+  refine (qeL Sp (Ct.map uP ++ [W]) n _ b).trans ?_
+  stp; stp; stp
+  refine Rq.of_r (r' := ((List.replicate (n + 3) (rP true) ++ com.map rP) ++ [rP false]) ++
+    (Sp :: List.replicate F fuelP)) ?_ (by simp)
+  refine crossB _ .Bk1f _ _ (.inl rfl) (by fa) ?_
+  stp; stp
+  refine Rq.of_l (by exact dnF _ F b) ?_
+  simp [Function.comp_def, List.replicate_succ, rep_cons]
+
+/-- The first underflow sets the flag. The entire block of ones becomes
+the next unary counter and the first committed separator bounds it. -/
+theorem qeR (n : ℕ) (com : List Bool) (F : ℕ) (b : ℤ) :
+    Rq (zc .Df b [Sp, (false, false)]
+        ((List.replicate n false ++ [false]).map rP ++ Sp :: rP false :: com.map rP ++ rP false :: Sp ::
+          List.replicate F fuelP) false)
+      (zc .PlRv b (Sp :: rP false :: (com.map rP).reverse
+        ++ Sp :: List.replicate (n + 3) Sp ++ [rP true]) (List.replicate F fuelP) true) := by
+  simp only [List.append_assoc, List.cons_append]
+  refine (qeL (false, false) [] n _ b).trans ?_
   stp
-  refine Rq.of_l (l' := List.replicate c (uP false) ++ [(false, false)]) ?_ (by simp)
-  refine kC _ _ _ _ (by rfl) (by decide) (fun x hx => List.eq_of_mem_replicate hx) ?_
-  -- Put the new flag in a fresh pair to the left.
-  stp; rw [zc_rebase]; stp; stp; stp; stp
-  -- The old flag, C, boundary and program, then the first committed separator,
-  -- all become 11. The separator itself serves as the new boundary.
-  refine Rq.of_r (r' := List.replicate (c + 1) Sp ++ (List.replicate (n + 2) (rP true) ++
-    (rP false :: ((com.map rP ++ [rP false]) ++ (Sp :: List.replicate F fuelP))))) ?_
-    (by simp [List.replicate_succ' (n := c), List.replicate_succ' (n := n + 1)])
-  refine kR' id (by fa) (by decide) (by decide) ?_
   refine kR' (fun _ => Sp) (by fa) (by decide) (by decide) ?_
   stp; stp
+  refine Rq.of_r (r' := (com.map rP ++ [rP false]) ++ (Sp :: List.replicate F fuelP)) ?_ (by simp)
   refine crossB _ .Bk2f _ _ (.inr rfl) (by fa) ?_
   stp; stp
-  refine Rq.of_l (by exact dnF _ F (b - 2)) ?_
+  refine Rq.of_l (by exact dnF _ F b) ?_
   simp [Function.comp_def]
-  rw [← List.append_assoc, List.replicate_append_replicate,
-    show n + 2 + (c + 1) = c + n + 3 by omega,
-    List.replicate_succ' (n := c + n + 3), List.append_assoc]
-  rfl
-
-theorem rep_snoc (a : Pr) (c : ℕ) : List.replicate c a ++ [a] = a :: List.replicate c a := by
-  rw [← List.replicate_succ', List.replicate_succ]
 
 /-- A `00` pair with a blank to its left ends cleanup. The writer starts on
 that blank pair. If the old flag was `01`, it first becomes fuel. -/
@@ -153,55 +123,35 @@ theorem freshK (x : Bool) (r : List Pr) (b : ℤ) (n : ℕ) (h : r = List.replic
     simp only [ite_true, List.replicate_succ]
     exact Rq.refl _
 
-/-- `P` empty, `C` underflows, rename done: quiet round end. -/
-theorem qeQ (c n : ℕ) (com : List Bool) (F : ℕ) (b : ℤ) :
-    Rq (zc .Df b (Sp :: List.replicate c (uP false) ++ [(false, true)])
+/-- The second underflow changes the flag into a temporary marker,
+then cleans up the old layout and starts another round. -/
+theorem qeQ (n : ℕ) (com : List Bool) (F : ℕ) (b : ℤ) :
+    Rq (zc .Df b [Sp, (false, true)]
         ((List.replicate n false ++ [false]).map rP ++ Sp :: com.map rP ++ rP false :: Sp ::
           List.replicate F fuelP) false)
-      (K (c + n + com.length + F + 7) (b - 4)) := by
-  refine Rq.of_r (r' := List.replicate (n + 1) (rP false) ++ (Sp :: (com.map rP ++ rP false :: Sp ::
-    List.replicate F fuelP))) ?_ (by simp [List.replicate_succ'])
-  refine kR' (fun x => (x.1, true)) (by fa) (by decide) (by decide) ?_
-  refine Rq.of_l (l' := List.replicate (n + 1) (rP true) ++ Sp :: (List.replicate c (uP false) ++
-    [(false, true)])) ?_ (by simp)
-  refine kL (Xv := .Q1v) (X := fun _ => .Q1f) id (by decide) (fun _ => by decide) (by rfl)
-    (by decide) (by fa) ?_
-  stp
-  refine Rq.of_l (l' := List.replicate c (uP false) ++ [(false, true)]) ?_ (by simp)
-  refine kC _ _ _ _ (by rfl) (by decide) (fun x hx => List.eq_of_mem_replicate hx) ?_
-  -- `Cf0` on the empty `C` bounces (`kBn`) over the `c + 1` pairs `11`, ending `11..11 10`
-  stp
-  refine Rq.of_r (r' := (false, true) :: (List.replicate (c + 1) Sp ++ (false, true) ::
-    (List.replicate n (rP true) ++ rP true :: com.map rP ++ [rP false] ++
-      (Sp :: List.replicate F fuelP)))) ?_ (by simp [List.replicate_succ'])
-  refine kBn (c + 1) true [] _ ?_
-  refine Rq.of_r (r' := (List.replicate (n + 1) (rP true) ++ rP true :: com.map rP ++ [rP false]) ++
-    (Sp :: List.replicate F fuelP)) ?_ (by simp [List.replicate_succ])
-  -- v19: `K2v` writes 1 (so the new `Z.v` = 1 for `Fv3`); the F-walk phase 3 detours via `K2v`/`K2f`
+      (K (n + com.length + F + 7) (b - 4)) := by
+  simp only [List.append_assoc, List.cons_append]
+  refine (qeL (false, true) [] n _ b).trans ?_
+  iterate 5 stp
+  refine Rq.of_r (r' := (List.replicate (n + 3) (rP true) ++ com.map rP ++ [rP false]) ++
+    (Sp :: List.replicate F fuelP)) ?_ (by simp)
   refine cross1 (X2 := .K2f) (X2v := .K2v) (by rfl) (fun c => by cases c <;> rfl) (by decide)
     (by decide) _ _ _ _ (by rfl) (by decide) (by fa) (by simp) ?_
-  refine Rq.of_l (l' := fuelP :: fuelP :: (List.replicate (com.length + (n + 1)) fuelP ++
-      (true, false) :: List.replicate (c + 1) Sp)) ?_
-    (by simp [Function.comp_def, List.map_const', rep_snoc])
-  -- v23: `K2f` on 1 -> `Wc2f` -> `Kq` -> `Fv2` -> `Ff2` (was `Fv3` -> `Ff3`)
+  refine Rq.of_l (l' := fuelP :: (List.replicate (com.length + (n + 3)) fuelP ++
+      [(true, false)])) ?_ (by simp [Function.comp_def, List.map_const'])
   stp; stp; stp; stp
-  refine kF3 (fuelP :: List.replicate (com.length + (n + 1)) fuelP) true (true, false) _ _ (by fa) ?_
-  rw [zc_rebase2]
-  refine Rq.of_l (l' := (Sp :: List.replicate c Sp) ++ blank :: []) ?_
-    (by simp [List.replicate_succ])
-  refine kRB _ _ _ _ (by rfl) (by decide) (fun p hp => .inl (by
-    simp only [List.mem_cons] at hp
-    rcases hp with rfl | hp
-    · rfl
-    · rw [List.eq_of_mem_replicate hp])) ?_
+  refine kF3 (List.replicate (com.length + (n + 3)) fuelP) true (true, false) _ _ (by fa) ?_
+  iterate 4 stp
+  rw [zc_rebase]
+  stp
   rw [show b - 4 = b - 2 - 2 - 0 by omega]
-  refine freshK false _ (b - 2) (c + n + com.length + F + 6) ?_
+  refine freshK false _ (b - 2) (n + com.length + F + 6) ?_
   exact eq_rep (by simp; omega) (by simp)
 
 /-! ## The failure walk (beep) -/
 
 /-- The beep state is visited on the way from `a` to `c`. -/
-def Bp (a c : GCfg (Fin 68)) : Prop := ∃ x, Rq a x ∧ x.state = some qb ∧ Ra x c
+def Bp (a c : GCfg (Fin 67)) : Prop := ∃ x, Rq a x ∧ x.state = some qb ∧ Ra x c
 
 theorem zc_state (q : Q) (b : ℤ) (l r : List Pr) (s : Bool) :
     (zc q b l r s).state = some (φ q) := by
@@ -209,11 +159,11 @@ theorem zc_state (q : Q) (b : ℤ) (l r : List Pr) (s : Bool) :
   · rw [zc_f]
   · rw [zc_t]
 
-theorem Rq.bp {a x c : GCfg (Fin 68)} (h : Rq a x) (h' : Bp x c) : Bp a c := by
+theorem Rq.bp {a x c : GCfg (Fin 67)} (h : Rq a x) (h' : Bp x c) : Bp a c := by
   obtain ⟨y, h1, h2, h3⟩ := h'
   exact ⟨y, h.trans h1, h2, h3⟩
 
-theorem aVL {q q' : Q} {b : ℤ} {l r : List Pr} {p : Pr} {w : Bool} {c : GCfg (Fin 68)}
+theorem aVL {q q' : Q} {b : ℤ} {l r : List Pr} {p : Pr} {w : Bool} {c : GCfg (Fin 67)}
     (h : δr q p.2 = some (w, false, q'))
     (k : Ra (zc q' b l ((p.1, w) :: r) false) c) : Ra (zc q b l (p :: r) true) c :=
   Ra.trans ⟨1, _, sVL h⟩ k
@@ -242,6 +192,7 @@ theorem failB (x y : Bool) (C T : List Bool) (t : Bool) (j : ℕ) (b : ℤ) :
     (by simp)
   refine kF3 _ true _ _ _ (fst_rP T) ?_
   refine Rq.of_l (l' := (C.map uP).reverse ++ (false, x) :: []) ?_ (by simp)
+  iterate 4 stp
   refine kRB _ _ _ _ (by rfl) (by decide) (fun p hp => .inl (fst_uP C p hp)) ?_
   exact freshK x _ b _ (eq_rep (by simp; omega) (by simp))
 

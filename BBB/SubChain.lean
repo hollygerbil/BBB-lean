@@ -4,13 +4,13 @@ import BBB.SubRound
 # sub100: size of the ideal consumption `T*`
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 68-state construction by Codex (OpenAI).
+Adapted for the 67-state construction by Codex (OpenAI).
 
-The potential `Φ` counts C, P, committed pairs, reusable placement and the blank pair reserved
-for the first underflow. It grows by the consumption of each ideal step, so `T* ≥ |P| - 4`
+The potential `Φ` counts C, P, committed pairs and reusable placement pairs.
+It grows by the consumption of each ideal step, so `T* ≥ |P| - 6`
 for every state of the ideal run. A query from
-`P` (last bit `1`) produces `|P| + 2 + G P` bits, `G P` = total usage of the programs of the
-countdown of `P`; `G P ≥ 2 ^ (|P| - 2)` (programs starting with a delete) and `G P ≥ BB m + 2`
+`P` (last bit `1`) produces `|P| + 3 + G P` bits, `G P` = total usage of the programs of the
+countdown of `P`; `G P ≥ 2 ^ (|P| - 2)` (programs starting with a delete) and `G P ≥ 2 * BB m + 2`
 when `Lb69 m ≤ |P|` (`Sub.dom`). Two passes of the counter `C` then give
 `T* > BB^[BB N] N` for every `N ≤ 2 ^ 14` (`Tstar_gt`).
 -/
@@ -23,7 +23,7 @@ open V2 Classical
 /-! ## Potential and ideal paths -/
 
 def Φ (s : St) : ℕ :=
-  s.C.length + s.P.length + s.com.length + (if s.rb then 2 else 0) + (if s.flag then 0 else 1)
+  s.C.length + s.P.length + s.com.length + (if s.rb then 2 else 0)
 
 theorem Φ_istep {s s' : St} {c : ℕ} (h : istep s = .next s' c) : Φ s' = Φ s + c := by
   unfold istep at h
@@ -33,27 +33,23 @@ theorem Φ_istep {s s' : St} {c : ℕ} (h : istep s = .next s' c) : Φ s' = Φ s
     · simp only [hq] at h; cases h
     · simp only [hq, IR.next.injEq] at h; obtain ⟨rfl, rfl⟩ := h
       unfold qend at hq
-      rcases hc : dec s.C.reverse with _ | ⟨C', u⟩
-      · simp only [hc] at hq
-        split_ifs at hq
+      rcases hc : s.C with _ | ⟨x, C'⟩ <;> simp only [hc] at hq
+      · split_ifs at hq
         cases hq
-        simp only [Φ, St.need, List.length_replicate, List.length_drop, List.length_nil,
+        simp only [Φ, St.need, hc, List.length_replicate, List.length_drop, List.length_nil,
           Bool.false_eq_true, ↓reduceIte]
         split_ifs <;> omega
-      · simp only [hc, Option.some.injEq] at hq
-        subst hq
-        have := (dec_val hc).2
-        simp only [Φ, merged, St.need, List.length_reverse, List.length_append,
-          List.length_replicate, List.length_cons, List.length_nil, Bool.false_eq_true,
-          ↓reduceIte] at this ⊢
+      · cases hq
+        simp only [Φ, merged, St.need, hc, List.length_append, List.length_replicate,
+          List.length_cons, List.length_nil, Bool.false_eq_true, ↓reduceIte]
         split_ifs <;> omega
   · simp only [hd] at h
     have hl := (dec_val hd).2
     rcases hh : hr (w ++ [false]) with _ | r
     · simp only [hh, IR.next.injEq] at h; obtain ⟨rfl, rfl⟩ := h
-      cases hf : s.flag <;> cases hrb : s.rb <;> simp [Φ, rollback, St.need, hf, hrb] <;> omega
+      cases hrb : s.rb <;> simp [Φ, rollback, St.need, hrb] <;> omega
     · simp only [hh, IR.next.injEq] at h; obtain ⟨rfl, rfl⟩ := h
-      cases hf : s.flag <;> cases hrb : s.rb <;> simp [Φ, commit, St.need, hf, hrb] <;> omega
+      cases hrb : s.rb <;> simp [Φ, commit, St.need, hrb] <;> omega
 
 /-- Ideal steps from `s` to `s'`. -/
 inductive IPath : St → St → Prop
@@ -155,36 +151,32 @@ theorem merged_last {s : St} (hc : CL s.com) : (merged s).getLast? = some true :
 def QS (s : St) : Prop := s.com = [] ∧ (s.P = [] ∨ s.P.getLast? = some true)
 
 /-- **A query ending in a merge.** -/
-theorem query {s : St} (hq : QS s) (hC : ofBits s.C.reverse ≠ 0) :
+theorem query {s : St} (hq : QS s) (hC : s.C.length ≠ 0) :
     ∃ s'', IPath s s'' ∧ QS s'' ∧ s''.flag = s.flag ∧
-      ofBits s''.C.reverse + 1 = ofBits s.C.reverse ∧ s''.C.length = s.C.length ∧
-      s''.P.length = s.P.length + 2 + G s.P := by
+      s''.C.length + 1 = s.C.length ∧ s''.P.length = s.P.length + 3 + G s.P := by
   obtain ⟨s', h1, h2, h3, h4, h5, h6, h7⟩ := countdown _ s rfl (by rw [hq.1]; left; rfl)
-  obtain ⟨C', u, hc⟩ := dec_some_of hC
-  have hv := dec_val hc
-  have hq' : qend s' = some ⟨s'.flag, C'.reverse, merged s', [], false⟩ := by
+  rcases hc : s.C with _ | ⟨x, C'⟩
+  · simp [hc] at hC
+  have hq' : qend s' = some ⟨s'.flag, C', merged s', [], false⟩ := by
     unfold qend; rw [h4, hc]
-  have hs : istep s' = .next ⟨s'.flag, C'.reverse, merged s', [], false⟩ s'.need := by
+  have hs : istep s' = .next ⟨s'.flag, C', merged s', [], false⟩ s'.need := by
     unfold istep; simp [h2, hq']
-  refine ⟨_, h1.trans (.step hs (.refl _)), ⟨rfl, Or.inr (merged_last h7)⟩, h3, ?_, ?_, ?_⟩
-  · show ofBits C'.reverse.reverse + 1 = ofBits s.C.reverse
-    rw [List.reverse_reverse]; exact hv.1
-  · show C'.reverse.length = s.C.length
-    simpa using hv.2
-  · show (merged s').length = s.P.length + 2 + G s.P
+  refine ⟨_, h1.trans (.step hs (.refl _)), ⟨rfl, Or.inr (merged_last h7)⟩, h3, ?_, ?_⟩
+  · rfl
+  · change (merged s').length = s.P.length + 3 + G s.P
     simp only [merged, List.length_append, List.length_replicate, List.length_cons,
       List.length_nil]
     rw [h5, h6, hq.1]; simp <;> omega
 
 /-- At the first underflow of `C`, renaming retains at least the length of the
 old `P` in new counter bits. Dropping the first committed pair leaves a valid `P`. -/
-theorem query_rn {s : St} (hq : QS s) (hC : ofBits s.C.reverse = 0) (hf : s.flag = false) :
+theorem query_rn {s : St} (hq : QS s) (hC : s.C.length = 0) (hf : s.flag = false) :
     ∃ s'', IPath s s'' ∧ QS s'' ∧ s''.flag = true ∧
-      s.C.length + s.P.length + 3 ≤ s''.C.length ∧ s''.C.head? = some true := by
+      s.C.length + s.P.length + 2 ≤ s''.C.length ∧ s''.C.head? = some true := by
   obtain ⟨s', h1, h2, h3, h4, h5, -, h7⟩ := countdown _ s rfl (by rw [hq.1]; left; rfl)
-  have hc : dec s'.C.reverse = none := by rw [h4]; exact dec_none_iff.mpr hC
+  have hc : s'.C = [] := by rw [h4]; exact List.length_eq_zero_iff.mp hC
   let next : St := ⟨true,
-    List.replicate (s'.C.length + s'.P.length + 3 + min 1 s'.com.length) true,
+    List.replicate (s'.P.length + 2 + min 1 s'.com.length) true,
     s'.com.drop 1, [], false⟩
   have hq' : qend s' = some next := by
     unfold qend; rw [hc]; simp [h3, hf, next]
@@ -199,7 +191,7 @@ theorem query_rn {s : St} (hq : QS s) (hC : ofBits s.C.reverse = 0) (hf : s.flag
       rcases h7 with he | ⟨he, -⟩
       · simp [he] at hl
       · exact he
-  · simp [next, h4, h5]
+  · simp [next, hC, h5]
   · simp [next, List.head?_replicate]
 
 /-! ## Lower bounds on `G` -/
@@ -317,7 +309,7 @@ theorem G_grow {P : List Bool} (hP : P.getLast? = some true) (hl : 3 ≤ P.lengt
 
 /-- **Dominance at the query level.** -/
 theorem G_BB {P : List Bool} (hP : P.getLast? = some true) {m : ℕ} (hm : Lb69 m ≤ P.length) :
-    BB m + 2 ≤ G P := by
+    2 * BB m + 2 ≤ G P := by
   have hmem : BB m ∈ rtsTM m := Finset.max'_mem _ (rtsTM_nonempty m)
   obtain ⟨M, hM, hrt⟩ := Finset.mem_image.mp hmem
   obtain ⟨w, -, hw2, hw3, r, hr', hH⟩ := dom M (Finset.mem_filter.mp hM).2

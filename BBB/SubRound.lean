@@ -4,10 +4,10 @@ import BBB.SubGuest
 # sub100: round semantics and the threshold theorem
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 68-state construction by Codex (OpenAI).
+Adapted for the 67-state construction by Codex (OpenAI).
 
 The functions `fstep` and `istep` describe one code in a round with fuel `f` and the
-ideal round without fuel. The state records the rename flag, counter `C` (LSB last),
+ideal round without fuel. The state records the rename flag, unary counter `C`,
 program counter `P` (LSB first), committed bits `com` and rollback flag `rb`. After a
 rollback, the next placement reuses the previous one at no cost.
 
@@ -262,19 +262,19 @@ structure St where
 
 def St.need (s : St) : ℕ := if s.rb then 0 else 2
 
-def merged (s : St) : List Bool := List.replicate s.P.length true ++ [true, true] ++ s.com
+def merged (s : St) : List Bool :=
+  List.replicate s.P.length true ++ [true, true, true] ++ s.com
 
-/-- When `P` is exhausted, a successful decrement of `C` merges all the pairs into `P`.
-On the first underflow, a fresh blank pair becomes the flag, the previous flag
-becomes a counter bit and the first committed pair becomes the separator between
-the enlarged counter `C` and the remaining pairs, which form the next `P`. The `min`
-also defines the step on states without committed pairs. The second underflow ends
-the round quietly. -/
+/-- Each merge moves one unary counter pair into the next program.
+At the first underflow, the old program and its separators form a new unary
+counter. The first committed pair becomes the new boundary, and the remaining
+pairs form the next program. The `min` accounts for states without committed
+pairs. The second underflow ends the round quietly. -/
 def qend (s : St) : Option St :=
-  match dec s.C.reverse with
-  | some (C', _) => some ⟨s.flag, C'.reverse, merged s, [], false⟩
-  | none => if s.flag then none else
-      some ⟨true, List.replicate (s.C.length + s.P.length + 3 + min 1 s.com.length) true,
+  match s.C with
+  | _ :: C' => some ⟨s.flag, C', merged s, [], false⟩
+  | [] => if s.flag then none else
+      some ⟨true, List.replicate (s.P.length + 2 + min 1 s.com.length) true,
         s.com.drop 1, [], false⟩
 
 def commit (s : St) (P' : List Bool) (r : ℕ) : St :=
@@ -504,7 +504,7 @@ theorem beep_of_two {s : St} {T : ℕ} (h : IReach s T) (hT : 2 ≤ T) : FEnd (T
 
 /-- Lexicographic measure: rename flag, counter, program counter. -/
 def μ (s : St) : ℕ ×ₗ (ℕ ×ₗ ℕ) :=
-  toLex (cond s.flag 0 1, toLex (ofBits s.C.reverse, ofBits s.P))
+  toLex (cond s.flag 0 1, toLex (s.C.length, ofBits s.P))
 
 theorem μ_commit {s : St} {P' w : List Bool} (hd : dec s.P = some (P', w)) (r : ℕ) :
     μ (commit s P' r) < μ s := by
@@ -521,11 +521,9 @@ theorem μ_rollback {s : St} {P' w : List Bool} (hd : dec s.P = some (P', w)) :
 theorem μ_qend {s s' : St} (hq : qend s = some s') : μ s' < μ s := by
   unfold qend at hq
   split at hq
-  · rename_i C' w hd
+  · rename_i x C' hC
     cases hq
-    have := (dec_val hd).1
-    simp only [μ, Prod.Lex.toLex_lt_toLex, List.reverse_reverse]
-    simp; omega
+    simp [μ, Prod.Lex.toLex_lt_toLex, hC]
   · split at hq
     · cases hq
     · rename_i hf
@@ -582,7 +580,7 @@ theorem fterm : ∀ (s : St) (f : ℕ), ∃ b, FEnd f s b := by
       exact ⟨b, .next hs hb⟩
 
 /-- The start of every round. -/
-def s0 : St := ⟨false, [true, true, false], [], [], false⟩
+def s0 : St := ⟨false, [true, true, true, true, true], [true], [], false⟩
 
 end Sub
 end BBB

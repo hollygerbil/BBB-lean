@@ -1,74 +1,78 @@
 import BBB.SubChain
 
 /-!
-# sub100: `T* > BB^[BB N] N` for `N ≤ 2 ^ 14`
+# The 67-state machine satisfies `T* > BB^[BB N] N` for `N ≤ 2 ^ 14`
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 68-state construction by Codex (OpenAI).
+Adapted for the unary counter by Codex (OpenAI).
 
-The first pass starts with `C = 110`. Five merges give `|P| ≥ 2 ^ 128 ≥ Lb69 N`
-and the sixth gives `|P| ≥ BB N + 2`. The seventh query renames, so the second
-pass has at least `2 ^ (BB N + 6)` merges. Five merges suffice to start the
-iteration. Each step then takes two merges, with two more to spare.
+The first pass starts with five unary counter pairs and a one-bit program.
+Four merges bring the program length to at least `2 ^ 128`. The fifth adds
+at least `2 * BB N + 5` pairs. Renaming turns this program into the counter
+for the second pass. After five initial merges, we can spend two merges for
+each iteration of `BB` and still have seven counter pairs left.
 -/
 
 namespace BBB
 namespace Sub
 
-open V2 Classical
+open V2
 
 /-- `k` merges from `s` to `s'` in the ideal run. -/
 def After (s s' : St) (k : ℕ) : Prop :=
-  IPath s s' ∧ QS s' ∧ s'.flag = s.flag ∧ ofBits s'.C.reverse + k = ofBits s.C.reverse ∧
-    s'.C.length = s.C.length
+  IPath s s' ∧ QS s' ∧ s'.flag = s.flag ∧ s'.C.length + k = s.C.length
 
 theorem After.trans {a b c : St} {k l : ℕ} (h1 : After a b k) (h2 : After b c l) :
     After a c (k + l) :=
-  ⟨h1.1.trans h2.1, h2.2.1, h2.2.2.1.trans h1.2.2.1, by have := h1.2.2.2.1; have := h2.2.2.2.1; omega,
-    h2.2.2.2.2.trans h1.2.2.2.2⟩
+  ⟨h1.1.trans h2.1, h2.2.1, h2.2.2.1.trans h1.2.2.1, by
+    have := h1.2.2.2
+    have := h2.2.2.2
+    omega⟩
 
-theorem one {s : St} (hq : QS s) (hC : ofBits s.C.reverse ≠ 0) :
-    ∃ s'', After s s'' 1 ∧ s.P.length + 2 ≤ s''.P.length ∧
-      (3 ≤ s.P.length → s.P.length + 2 + 2 ^ (s.P.length - 2) ≤ s''.P.length) ∧
-      (∀ m, Lb69 m ≤ s.P.length → BB m + 2 ≤ s''.P.length) := by
-  obtain ⟨s'', h1, h2, h3, h4, h5, h6⟩ := query hq hC
-  refine ⟨s'', ⟨h1, h2, h3, h4, h5⟩, by omega, ?_, ?_⟩
+theorem one {s : St} (hq : QS s) (hC : s.C.length ≠ 0) :
+    ∃ s', After s s' 1 ∧ s.P.length + 3 ≤ s'.P.length ∧
+      (3 ≤ s.P.length → s.P.length + 3 + 2 ^ (s.P.length - 2) ≤ s'.P.length) ∧
+      (∀ m, Lb69 m ≤ s.P.length → s.P.length + 5 + 2 * BB m ≤ s'.P.length) := by
+  obtain ⟨s', h1, h2, h3, h4, h5⟩ := query hq hC
+  refine ⟨s', ⟨h1, h2, h3, h4⟩, by omega, ?_, ?_⟩
   · intro hl
     rcases hq.2 with h | h
-    · rw [h] at hl; simp at hl
-    · have := G_grow h hl; omega
+    · simp [h] at hl
+    · have := G_grow h hl
+      omega
   · intro m hm
     rcases hq.2 with h | h
-    · rw [h] at hm
-      have : 0 < Lb69 m := by unfold Lb69 nS; positivity
-      simp at hm; omega
-    · have := G_BB h hm; omega
+    · have : 0 < Lb69 m := by unfold Lb69 nS; positivity
+      simp [h] at hm
+      omega
+    · have := G_BB h hm
+      omega
 
-/-- Keeping both summands in the growth bound gives lengths at least
-2, 4, 10, 256 and `2 ^ 128` after five merges. -/
-theorem five {s : St} (hq : QS s) (hC : 5 ≤ ofBits s.C.reverse) :
-    ∃ s', After s s' 5 ∧ 2 ^ 128 ≤ s'.P.length := by
+/-- From a nonempty program the first four lengths reach at least
+`4`, `11`, `512` and `2 ^ 128`. -/
+theorem four {s : St} (hq : QS s) (hC : 4 ≤ s.C.length) (hp : 1 ≤ s.P.length) :
+    ∃ s', After s s' 4 ∧ 2 ^ 128 ≤ s'.P.length := by
   obtain ⟨s1, a1, b1, -, -⟩ := one hq (by omega)
-  obtain ⟨s2, a2, b2, -, -⟩ := one a1.2.1 (by have := a1.2.2.2.1; omega)
-  obtain ⟨s3, a3, -, c3, -⟩ := one a2.2.1 (by have := a1.2.2.2.1; have := a2.2.2.2.1; omega)
-  obtain ⟨s4, a4, -, c4, -⟩ := one a3.2.1 (by
-    have := a1.2.2.2.1; have := a2.2.2.2.1; have := a3.2.2.2.1; omega)
-  obtain ⟨s5, a5, -, c5, -⟩ := one a4.2.1 (by
-    have := a1.2.2.2.1; have := a2.2.2.2.1; have := a3.2.2.2.1; have := a4.2.2.2.1; omega)
-  refine ⟨s5, ((((a1.trans a2).trans a3).trans a4).trans a5), ?_⟩
-  have h3 : 10 ≤ s3.P.length := by
+  have := a1.2.2.2
+  obtain ⟨s2, a2, -, c2, -⟩ := one a1.2.1 (by omega)
+  have := a2.2.2.2
+  obtain ⟨s3, a3, -, c3, -⟩ := one a2.2.1 (by omega)
+  have := a3.2.2.2
+  obtain ⟨s4, a4, -, c4, -⟩ := one a3.2.1 (by omega)
+  refine ⟨s4, ((a1.trans a2).trans a3).trans a4, ?_⟩
+  have h2 : 11 ≤ s2.P.length := by
+    have := c2 (by omega)
+    have : 2 ^ 2 ≤ 2 ^ (s1.P.length - 2) := Nat.pow_le_pow_right (by decide) (by omega)
+    omega
+  have h3 : 512 ≤ s3.P.length := by
     have := c3 (by omega)
-    have : 2 ^ 2 ≤ 2 ^ (s2.P.length - 2) := Nat.pow_le_pow_right (by decide) (by omega)
+    have : 2 ^ 9 ≤ 2 ^ (s2.P.length - 2) := Nat.pow_le_pow_right (by decide) (by omega)
     omega
-  have h4 : 256 ≤ s4.P.length := by
-    have := c4 (by omega)
-    have : 2 ^ 8 ≤ 2 ^ (s3.P.length - 2) := Nat.pow_le_pow_right (by decide) (by omega)
-    omega
-  have := c5 (by omega)
-  have : 2 ^ 128 ≤ 2 ^ (s4.P.length - 2) := Nat.pow_le_pow_right (by decide) (by omega)
+  have := c4 (by omega)
+  have : 2 ^ 128 ≤ 2 ^ (s3.P.length - 2) := Nat.pow_le_pow_right (by decide) (by omega)
   omega
 
-theorem two {s : St} (hq : QS s) (hC : 2 ≤ ofBits s.C.reverse) (hx : 2 ^ 14 ≤ s.P.length)
+theorem two {s : St} (hq : QS s) (hC : 2 ≤ s.C.length) (hx : 2 ^ 14 ≤ s.P.length)
     {y : ℕ} (hy : y ≤ s.P.length) :
     ∃ s', After s s' 2 ∧ BB y + 2 ≤ s'.P.length ∧ 2 ^ 14 ≤ s'.P.length := by
   obtain ⟨s1, a1, b1, c1, -⟩ := one hq (by omega)
@@ -79,67 +83,50 @@ theorem two {s : St} (hq : QS s) (hC : 2 ≤ ofBits s.C.reverse) (hx : 2 ^ 14 �
     have e : 2 ^ s.P.length = 4 * 2 ^ (s.P.length - 2) := by
       rw [show s.P.length = (s.P.length - 2) + 2 by omega, pow_add]; simp; ring
     omega
-  obtain ⟨s2, a2, b2, -, d2⟩ := one a1.2.1 (by have := a1.2.2.2.1; omega)
-  exact ⟨s2, a1.trans a2, d2 y hL, by omega⟩
+  obtain ⟨s2, a2, b2, -, d2⟩ := one a1.2.1 (by have := a1.2.2.2; omega)
+  have := d2 y hL
+  exact ⟨s2, a1.trans a2, by omega, by omega⟩
 
-theorem iter (N : ℕ) : ∀ j (s : St), QS s → 2 * j ≤ ofBits s.C.reverse → 2 ^ 14 ≤ s.P.length →
+theorem iter (N : ℕ) : ∀ j (s : St), QS s → 2 * j ≤ s.C.length → 2 ^ 14 ≤ s.P.length →
     N ≤ s.P.length → ∃ s', After s s' (2 * j) ∧ BB^[j] N ≤ s'.P.length ∧ 2 ^ 14 ≤ s'.P.length
-  | 0, s, hq, _, hx, hN => ⟨s, ⟨.refl s, hq, rfl, rfl, rfl⟩, by simpa using hN, hx⟩
+  | 0, s, hq, _, hx, hN => ⟨s, ⟨.refl s, hq, rfl, rfl⟩, by simpa using hN, hx⟩
   | j + 1, s, hq, hC, hx, hN => by
     obtain ⟨s', a1, b1, c1⟩ := iter N j s hq (by omega) hx hN
-    obtain ⟨s'', a2, b2, c2⟩ := two a1.2.1 (by have := a1.2.2.2.1; omega) c1 b1
+    obtain ⟨s'', a2, b2, c2⟩ := two a1.2.1 (by have := a1.2.2.2; omega) c1 b1
     refine ⟨s'', by simpa [Nat.mul_succ] using a1.trans a2, ?_, c2⟩
-    rw [Function.iterate_succ_apply']; omega
-
-theorem head_bit {l : List Bool} (h : l.head? = some true) :
-    2 ^ (l.length - 1) ≤ ofBits l.reverse := by
-  obtain ⟨t, rfl⟩ : ∃ t, l = true :: t := by
-    rcases l with _ | ⟨a, t⟩
-    · simp at h
-    · simp at h; exact ⟨t, by rw [h]⟩
-  rw [List.reverse_cons, ofBits_append_single]; simp
-
-/-- **The ideal round consumes more than `BB^[BB N] N` pairs.** -/
-theorem Tstar_gt {N : ℕ} (hN : N ≤ 2 ^ 14) {T : ℕ} (hT : IReach s0 T) :
-    BB^[BB N] N + 1 ≤ T := by
-  have q0 : QS s0 := ⟨rfl, Or.inl rfl⟩
-  have v0 : ofBits s0.C.reverse = 6 := by decide
-  -- pass 1
-  obtain ⟨s5, a5, x5⟩ := five q0 (by omega)
-  obtain ⟨s6, a6, -, -, d6⟩ := one a5.2.1 (by have := a5.2.2.2.1; omega)
-  have hL : Lb69 (2 ^ 14) ≤ 2 ^ 128 := Lb69_big
-  have x6 := d6 N ((Lb69_mono hN).trans (hL.trans x5))
-  have v6 : ofBits s6.C.reverse = 0 := by have := a5.2.2.2.1; have := a6.2.2.2.1; omega
-  have f6 : s6.flag = false := by rw [a6.2.2.1, a5.2.2.1]; rfl
-  obtain ⟨s7, p7, q7, f7, l7, h7⟩ := query_rn a6.2.1 v6 f6
-  -- pass 2
-  have v7 : 2 * BB N + 7 ≤ ofBits s7.C.reverse := by
-    have h1 := head_bit h7
-    have h2 : BB N + 6 ≤ s7.C.length - 1 := by
-      have := a6.2.2.2.2; have := a5.2.2.2.2; have : s0.C.length = 3 := rfl; omega
-    have h3 : 2 ^ (BB N + 6) ≤ 2 ^ (s7.C.length - 1) := Nat.pow_le_pow_right (by norm_num) h2
-    have h4 : BB N < 2 ^ BB N := Nat.lt_two_pow_self
-    have h5 : 2 ^ (BB N + 6) = 64 * 2 ^ BB N := by rw [pow_add]; ring
+    rw [Function.iterate_succ_apply']
     omega
-  obtain ⟨s12, a12, x12⟩ := five q7 (by omega)
-  have x12' : 2 ^ 14 ≤ s12.P.length := by omega
-  obtain ⟨s', a', b', c'⟩ := iter N (BB N) s12 a12.2.1 (by have := a12.2.2.2.1; omega) x12'
-    (le_trans hN x12')
-  obtain ⟨u1, e1, f1, -, -⟩ := one a'.2.1 (by have := a12.2.2.2.1; have := a'.2.2.2.1; omega)
-  obtain ⟨u2, e2, f2, -, -⟩ := one e1.2.1 (by
-    have := a12.2.2.2.1; have := a'.2.2.2.1; have := e1.2.2.2.1; omega)
-  have path : IPath s0 u2 :=
-    ((a5.1.trans a6.1).trans p7).trans (((a12.1.trans a'.1).trans e1.1).trans e2.1)
+
+/-- The ideal round consumes more than `BB^[BB N] N` pairs. -/
+theorem Tstar_bounds {N : ℕ} (hN : N ≤ 2 ^ 14) {T : ℕ} (hT : IReach s0 T) :
+    BB^[BB N] N + 1 ≤ T ∧ 2 ^ 14 ≤ T := by
+  have q0 : QS s0 := ⟨rfl, Or.inr rfl⟩
+  have v0 : s0.C.length = 5 := rfl
+  -- The first pass makes a counter long enough for all iterations.
+  obtain ⟨s4, a4, x4⟩ := four q0 (by omega) (by decide)
+  have := a4.2.2.2
+  obtain ⟨s5, a5, -, -, d5⟩ := one a4.2.1 (by omega)
+  have := a5.2.2.2
+  have x5 := d5 N ((Lb69_mono hN).trans (Lb69_big.trans x4))
+  have f5 : s5.flag = false := by rw [a5.2.2.1, a4.2.2.1]; rfl
+  obtain ⟨s6, p6, q6, -, l6, -⟩ := query_rn a5.2.1 (by omega) f5
+  have v6 : 2 * BB N + 12 ≤ s6.C.length := by omega
+  -- The second pass may start with an empty program.
+  obtain ⟨s7, a7, b7, -, -⟩ := one q6 (by omega)
+  have := a7.2.2.2
+  obtain ⟨s11, a11, x11⟩ := four a7.2.1 (by omega) (by omega)
+  have := a11.2.2.2
+  obtain ⟨s', a', b', hx⟩ := iter N (BB N) s11 a11.2.1 (by omega) (by omega) (by omega)
+  have : 7 ≤ s'.C.length := by have := a'.2.2.2; omega
+  have path : IPath s0 s' :=
+    ((a4.1.trans a5.1).trans p6).trans ((a7.1.trans a11.1).trans a'.1)
   obtain ⟨T', -, hT'⟩ := reach_path path hT
-  have : Φ s0 = 4 := rfl
-  have : u2.P.length + 1 ≤ Φ u2 := by
-    have := a12.2.2.2.2
-    have := a'.2.2.2.2
-    have := e1.2.2.2.2
-    have := e2.2.2.2.2
-    unfold Φ
-    omega
+  have : Φ s0 = 6 := rfl
+  have : s'.C.length + s'.P.length ≤ Φ s' := by unfold Φ; omega
   omega
+
+theorem Tstar_gt {N : ℕ} (hN : N ≤ 2 ^ 14) {T : ℕ} (hT : IReach s0 T) :
+    BB^[BB N] N + 1 ≤ T := (Tstar_bounds hN hT).1
 
 end Sub
 end BBB

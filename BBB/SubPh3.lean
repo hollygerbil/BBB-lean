@@ -4,7 +4,7 @@ import BBB.SubPh2
 # sub100: microsteps of the guest run
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 68-state construction by Codex (OpenAI).
+Adapted for the 67-state construction by Codex (OpenAI).
 
 `Rr com d D m` = committed bits, `RS`, `d` dead pairs, data `D`, `m` fuel pairs.
 Each command consumes a single program bit. A one deletes. A zero appends the
@@ -18,7 +18,7 @@ def Rr (com : List Bool) (d : ℕ) (D : List Bool) (m : ℕ) : List Pr :=
   com.map rP ++ rP false :: (List.replicate d fuelP ++ D.map uP ++ List.replicate m fuelP)
 
 /-- Next cursor: wrap if the program is finished. -/
-def Nx (A0 : List Pr) (j : ℕ) (rd ur : List Bool) (Rt : List Pr) (b : ℤ) : GCfg (Fin 68) :=
+def Nx (A0 : List Pr) (j : ℕ) (rd ur : List Bool) (Rt : List Pr) (b : ℤ) : GCfg (Fin 67) :=
   if ur = [] then CurC A0 j [] rd Rt b else CurC A0 j rd ur Rt b
 
 theorem concat_of_ne {rd : List Bool} (h : rd ≠ []) : ∃ r0 c0, rd = r0 ++ [c0] := by
@@ -148,13 +148,13 @@ theorem mHalt (A0 : List Pr) (j : ℕ) (rd ur : List Bool)
 
 /-- v18: front bit 1 after `F2a0` (`Pa0` deleted): `PlDv` -> `PlDw` -> `Ga0v` (one pair left)
 -> `Ga0` -> `Ga0v` -> `Ga0` on the next pair. -/
-theorem pa0 {b : ℤ} {L r : List Pr} (hL : L ≠ []) {c : GCfg (Fin 68)}
+theorem pa0 {b : ℤ} {L r : List Pr} (hL : L ≠ []) {c : GCfg (Fin 67)}
     (k : Rq (zc .Ga0 b ((true, true) :: L) r false) c) :
     Rq (zc .PlDv b L ((true, true) :: r) true) c := by
   obtain ⟨p', l, rfl⟩ := List.exists_cons_of_ne_nil hL
   stp; stp; stp; stp; stp; exact k
 
-theorem pa1 {b : ℤ} {L r : List Pr} {c : GCfg (Fin 68)}
+theorem pa1 {b : ℤ} {L r : List Pr} {c : GCfg (Fin 67)}
     (k : Rq (zc .Ga1 b ((true, true) :: L) r false) c) :
     Rq (zc .Pa1 b L ((true, true) :: r) true) c := by
   stp; exact k
@@ -229,7 +229,7 @@ theorem mApp (A0 : List Pr) (j : ℕ) (rd ur : List Bool)
 also has value `1`. This tells the machine that the `00` it reached marks the current
 guest, so it starts the next placement. -/
 theorem rbEnd (com : List Bool) (hc : com = [] ∨ com.getLast? = some true)
-    (l r : List Pr) {b : ℤ} {c : GCfg (Fin 68)}
+    (l r : List Pr) {b : ℤ} {c : GCfg (Fin 67)}
     (k : Rq (zc .PlRv b ((com.map rP).reverse ++ Sp :: l) (fuelP :: r) true) c) :
     Rq (zc .RbV b ((com.map rP).reverse ++ Sp :: l) (rP false :: r) true) c := by
   have h : ∃ x t, (com.map rP).reverse ++ Sp :: l = (x, true) :: t := by

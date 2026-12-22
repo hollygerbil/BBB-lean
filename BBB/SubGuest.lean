@@ -482,16 +482,16 @@ theorem Lb69_le4 : ∀ y, 70 ≤ y → 4 * Lb69 y ≤ 2 ^ y := by
       gcongr <;> norm_num
     omega
 
-/-- From a CTS that empties after `K` steps to a halting G-run of at least `K` steps
+/-- From a CTS that empties after `K` steps to a halting G-run of at least `2 * K` steps
 (as in `V2.guest_of_CTS`). -/
 theorem G_of_CTS {apps : List (List Bool)} (hp : 1 ≤ apps.length) (w : List Bool) {K j : ℕ}
     (h : CTSrun apps w K = some (j, [])) :
-    ∃ k c, K ≤ k ∧ Grun (βsOf apps w) k = some c ∧
+    ∃ k c, 2 * K ≤ k ∧ Grun (βsOf apps w) k = some c ∧
       Gstep (βsOf apps w) c.1 c.2.1 c.2.2 = none := by
   rcases K with _ | K
   · simp only [CTSrun, Option.some.injEq, Prod.mk.injEq] at h
     obtain ⟨_, rfl⟩ := h
-    exact ⟨0, (0, [], true), le_rfl, rfl, by unfold Gstep; rw [βsOf_zero]; simp⟩
+    exact ⟨0, (0, [], true), by simp, rfl, by unfold Gstep; rw [βsOf_zero]; simp⟩
   · simp only [CTSrun, Option.bind_eq_some_iff] at h
     obtain ⟨⟨j0, D0⟩, h1, h2⟩ := h
     cases D0 with
@@ -522,10 +522,10 @@ private theorem bound_size (n : ℕ) (hn : 0 < n) :
   ring_nf; gcongr <;> norm_num
 
 /-- **Dominance.** A halting `k`-state TM has a one-bit program `w ++ [0]`, `|w| < Lb69 k`, last bit of
-`w` equal to `0`, halting after at least `M.rt` appends. -/
+`w` equal to `0`, halting after at least `2 * M.rt` appends. -/
 theorem dom {k : ℕ} (M : TM k) (hM : M.Halts) :
     ∃ w : List Bool, w ≠ [] ∧ w.getLast? = some false ∧ w.length < Lb69 k ∧
-      ∃ r, M.rt ≤ r ∧ HaltsWith (w ++ [false]) r := by
+      ∃ r, 2 * M.rt ≤ r ∧ HaltsWith (w ++ [false]) r := by
   obtain ⟨N, hN, hrun⟩ := tm_tag M hM
   have h1 := trun_map (prod M) encS (Pn M) (Pn_getD M) N _ _ hrun
   simp only [List.map_nil] at h1

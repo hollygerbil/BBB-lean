@@ -1,17 +1,17 @@
-# BBB(N) beats "BB iterated BB(N) times", for all N ≥ 68
+# BBB(N) beats "BB iterated BB(N) times", for all N ≥ 67
 
 A short, non-technical overview of this repository. For the file map and history see
 [README.md](README.md); for how to re-check the proof see [CHECKS.md](CHECKS.md).
 
-- The 68-state machine is available as [machine/bbb68.pdf](machine/bbb68.pdf) (annotated transition table),
-  [machine/bbb68.txt](machine/bbb68.txt) (bbchallenge text format, beep state `AC`)
+- The 67-state machine is available as [machine/bbb67.pdf](machine/bbb67.pdf) (annotated transition table),
+  [machine/bbb67.txt](machine/bbb67.txt) (bbchallenge text format, beep state `AC`)
 - Paper (400 version): [paper/BBB400.pdf](paper/BBB400.pdf)
 - Video explainer (400 version): https://youtu.be/o45EZpjTKSs
 
 ## Who did what
 
 The core idea of the construction is mine (Alon Yuval). Claude (Anthropic) wrote the Lean
-development through 74 states under my direction. The reductions from 74 to 68 and the corresponding
+development through 74 states under my direction. The reductions from 74 to 67 and the corresponding
 proofs were developed with Codex (OpenAI). Lean checks the result.
 
 ## The statement
@@ -24,7 +24,7 @@ In the usual notation this is BB<sup>BB(N)</sup>(N), with the superscript meanin
 composition, not a power. For example, the number of nested BB's in F(5) is
 BB(5) = 47,176,870.
 
-**Theorem (Lean):** for every N ≥ 68, **F(N) < BBB(N)**.
+**Theorem (Lean):** for every N ≥ 67, **F(N) < BBB(N)**.
 
 ## How it works
 
@@ -48,7 +48,7 @@ After the general proof, I directed Claude to optimize the construction. The wor
 a specialized beeper, a verified compiler down to a single-tape, 2-symbol TM, and a
 400-state machine whose state count is checked by the kernel. The Lean proof stayed valid
 at every step. The bound went down over successive optimizations:
-1.4·10¹¹ → 4,312 → 539 → 400 → 84 → 74 → 71 → 70 → 69 → 68.
+1.4·10¹¹ → 4,312 → 539 → 400 → 84 → 74 → 71 → 70 → 69 → 68 → 67.
 
 ### From 400 to 84
 
@@ -95,6 +95,14 @@ A program can specify what to append using the number of delete commands still a
 of it. Each instruction now takes one bit. The [new design note](notes/proof-68.md)
 explains why this language is powerful enough.
 
+### From 68 to 67
+
+The [67-state machine](notes/proof-67.md) uses one pair of tape cells per unit
+of its query counter. Decrementing the counter now moves a boundary one pair
+to the left. The extra pair becomes part of the next program counter. This saves
+a state and lets the programs grow faster. The proof shows why the five pairs
+written at the start suffice.
+
 ## Credit
 
 The problem and the tools come from:
@@ -124,7 +132,7 @@ The step from 400 to 84 builds on:
   with compatible rows;
 - bitwise cyclic tag, the guest language of the 84-, 74- and 71-state machines.
 
-Everything from 400 to 68 is also checked by Lean, with the same trusted definitions.
+Everything from 400 to 67 is also checked by Lean, with the same trusted definitions.
 
 ## Definitions and checking
 

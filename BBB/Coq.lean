@@ -203,9 +203,9 @@ theorem BB_is_BB : BB_is h (BB n) := by
     rw [← this]; exact rt_le_BB _ hH
 
 /-- The main explicit result, stated with the Coq-style BBB value. -/
-theorem iterBB_lt_coqBBB : ∀ N (hN : 68 ≤ N), ∃ B, @BBB_is N (Nat.lt_of_lt_of_le (Nat.succ_pos 67) hN) B ∧
+theorem iterBB_lt_coqBBB : ∀ N (hN : 67 ≤ N), ∃ B, @BBB_is N (Nat.lt_of_lt_of_le (Nat.succ_pos 66) hN) B ∧
     BB^[BB N] N < B := fun N hN =>
-  ⟨BBBlit N, BBBlit_is (by omega), Sub.BBBlit_gt_iterBB_68 N hN⟩
+  ⟨BBBlit N, BBBlit_is (by omega), Sub.BBBlit_gt_iterBB_67 N hN⟩
 
 theorem BBB_is_unique {B B' : ℕ} (h1 : BBB_is h B) (h2 : BBB_is h B') : B = B' := by
   obtain ⟨⟨tm, ha⟩, hle⟩ := h1
@@ -241,11 +241,11 @@ theorem main : MainStatement := by
       rw [Function.iterate_succ_apply, Function.iterate_succ_apply, e x hx]
       exact ih _ (lt_of_lt_of_le Nat.zero_lt_one (one_le_BB x hx))
   rw [e N (by omega), it _ _ (by omega), BBB_is_unique (by omega) hB (BBBlit_is (by omega))]
-  exact Sub.BBBlit_gt_iterBB_68 N hN
+  exact Sub.BBBlit_gt_iterBB_67 N hN
 
 /-- The same, with the hypotheses spelled out. -/
-theorem main_coq (N : ℕ) (hN : 68 ≤ N) (bb : ℕ → ℕ)
-    (hbb : ∀ k (hk : 0 < k), BB_is hk (bb k)) (B : ℕ) (hB : @BBB_is N (Nat.lt_of_lt_of_le (Nat.succ_pos 67) hN) B) :
+theorem main_coq (N : ℕ) (hN : 67 ≤ N) (bb : ℕ → ℕ)
+    (hbb : ∀ k (hk : 0 < k), BB_is hk (bb k)) (B : ℕ) (hB : @BBB_is N (Nat.lt_of_lt_of_le (Nat.succ_pos 66) hN) B) :
     bb^[bb N] N < B :=
   main N hN bb hbb B hB
 

@@ -1,7 +1,7 @@
 """Render tools/sub100/bbbN.txt (+ .names) as an HTML page for printing to PDF (local tool).
 
 Written by Claude (Anthropic) under Alon Yuval's direction.
-Usage: python tools/machine_pdf.py N OUT.html      (N = 84, 74, 71 or 68)
+Usage: python tools/machine_pdf.py N OUT.html      (N = 84, 74, 71, 68 or 67)
 """
 import html, re, sys
 
@@ -10,6 +10,7 @@ MACHINES = {
     74: ('AI', 91, 'm23'),
     71: ('AC', 77, 'm26'),
     68: ('AC', 70, 'm29'),
+    67: ('AC', 69, 'm30'),
 }
 N = int(sys.argv[1])
 BEEP, RAWN, RAWF = MACHINES[N]
@@ -65,6 +66,8 @@ for i in range(n):
     key, label = group(raw)
     if n == 68 and raw in ('RbF1', 'RbF0', 'RbV', 'Xf', 'Ff4'):
         label += ' / writer'
+    if n == 67 and raw in ('Ff4', 'Q1v', 'RnWf', 'D1', 'Kq', 'Cur'):
+        label += ' / writer'
     if nm == BEEP:
         key, label = 'beep', 'BEEP STATE (F-walk phase 1, f cell)'
     counts[key] = counts.get(key, 0) + 1
@@ -77,9 +80,12 @@ for i in range(n):
 std = rows_txt
 std_wrapped = '_<wbr>'.join(std)
 guest = "Binary cyclic tag uses 0 to delete and 1x to append x if the front bit is 1."
-if n == 68:
-    credit = "Alon Yuval’s construction, originally formalized with Claude and reduced to 68 states with Codex."
-    rounds = "Rollback also helps write C = 110. Budgets start at 1 and grow by 3 to 5 pairs."
+if n in (67, 68):
+    credit = f"Alon Yuval’s construction, originally formalized with Claude and reduced to {n} states with Codex."
+    if n == 67:
+        rounds = "Start with five unary pairs for C and P = 1. Budgets start at 2 and grow by 4 or 5 pairs."
+    else:
+        rounds = "Rollback also helps write C = 110. Budgets start at 1 and grow by 3 to 5 pairs."
     rename = "the first committed separator becomes the boundary for the second pass."
     guest = ("A 1 deletes. A 0 appends if the front bit is 1. The appended bit is 1 exactly "
              "when the unread program suffix has an even number of ones.")
