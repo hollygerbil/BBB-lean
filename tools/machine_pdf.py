@@ -1,7 +1,7 @@
 """Render tools/sub100/bbbN.txt (+ .names) as an HTML page for printing to PDF (local tool).
 
 Written by Claude (Anthropic) under Alon Yuval's direction.
-Usage: python tools/machine_pdf.py N OUT.html      (N = 84, 74 or 71)
+Usage: python tools/machine_pdf.py N OUT.html      (N = 84, 74, 71 or 68)
 """
 import html, re, sys
 
@@ -9,6 +9,7 @@ MACHINES = {
     84: ('AN', 100, 'm11'),
     74: ('AI', 91, 'm23'),
     71: ('AC', 77, 'm26'),
+    68: ('AC', 70, 'm29'),
 }
 N = int(sys.argv[1])
 BEEP, RAWN, RAWF = MACHINES[N]
@@ -62,6 +63,8 @@ for i in range(n):
     nm = letters(i)
     raw = names[nm]
     key, label = group(raw)
+    if n == 68 and raw in ('RbF1', 'RbF0', 'RbV', 'Xf', 'Ff4'):
+        label += ' / writer'
     if nm == BEEP:
         key, label = 'beep', 'BEEP STATE (F-walk phase 1, f cell)'
     counts[key] = counts.get(key, 0) + 1
@@ -73,8 +76,16 @@ for i in range(n):
 
 std = rows_txt
 std_wrapped = '_<wbr>'.join(std)
-nmerged = sum(1 for v in names.values() if '|' in v)
-if n == 71:
+guest = "Binary cyclic tag uses 0 to delete and 1x to append x if the front bit is 1."
+if n == 68:
+    credit = "Alon Yuval’s construction, originally formalized with Claude and reduced to 68 states with Codex."
+    rounds = "Rollback also helps write C = 110. Budgets start at 1 and grow by 3 to 5 pairs."
+    rename = "the first committed separator becomes the boundary for the second pass."
+    guest = ("A 1 deletes. A 0 appends if the front bit is 1. The appended bit is 1 exactly "
+             "when the unread program suffix has an even number of ones.")
+    late = "a round starting one to five pairs short beeps"
+    score = "exceeds"
+elif n == 71:
     credit = "Alon Yuval’s construction, originally formalized with Claude and reduced to 71 states with Codex."
     rounds = "The writer uses a blank pair on the left for W and sets C = 110. The free fuel budgets are 0, 2, 4, …"
     rename = "the first committed separator becomes the boundary for the second pass."
@@ -94,7 +105,7 @@ h1 {{ font-size: 18pt; margin: 0 0 4px; }}
 h2 {{ font-size: 12pt; margin: 16px 0 6px; }}
 .sub {{ color: #555; margin-bottom: 10px; }}
 table {{ border-collapse: collapse; width: 100%; }}
-th, td {{ border-bottom: 1px solid #ddd; padding: {1 if n == 71 else 2}px 6px; text-align: left; }}
+th, td {{ border-bottom: 1px solid #ddd; padding: {1 if n <= 71 else 2}px 6px; text-align: left; }}
 th {{ background: #24324a; color: #fff; font-weight: 600; }}
 thead {{ display: table-header-group; }}
 tr {{ page-break-inside: avoid; }}
@@ -123,21 +134,20 @@ code {{ font-size: 9pt; }}
 <li>Beep state: <b>{BEEP}</b> (index {[letters(i) for i in range(n)].index(BEEP)}). Each visit counts as a beep.
 After startup, visits occur only in rounds that run out of space. The last beep comes after more than BB<sup>BB(2<sup>14</sup>)</sup>(2<sup>14</sup>) steps.</li>
 <li>Transition <code>1RB</code> = write 1, move right, go to state B. States are named A … Z, AA, AB, … (bijective base 26).</li>
-<li>Obtained from a {RAWN}-state raw machine (<code>tools/sub100/{RAWF}.py</code>) by merging states with compatible rows: {nmerged} states
-hold more than one raw state (column "raw states").</li>
+<li>Obtained from a {RAWN}-state raw machine (<code>tools/sub100/{RAWF}.py</code>) by merging states with compatible rows.
+The table lists the raw states for each row.</li>
 <li>Verified: this table is isomorphic to the machine <code>Mm</code> on which the Lean proof runs
 (<code>tools/sub100/isocheck.py</code>, all {2 * n} transitions, beep state ↦ {BEEP}).
-Proof checked by Lean, leanchecker and nanoda; axioms propext, Classical.choice, Quot.sound only.</li>
+Lean, leanchecker and nanoda checked the proof with only propext, Classical.choice and Quot.sound.</li>
 </ul>
 <h2>How it works</h2>
 <ul>
 <li><b>Tape in pairs</b> (f, v): f marks the region or read/unread, v carries the data. Layout:
 W (flag) | C (counter bits) | LB1 | P (program counter, read/unread marks) | Z | S | committed cells | current guest run | fuel pairs 01 … | blank.</li>
 <li><b>Rounds.</b> {rounds}</li>
-<li><b>Guest:</b> binary cyclic tag. Command 0 deletes the front data bit, command 1x appends x if the front bit is 1;
-the program is read cyclically and halts when the data is empty. Programs are enumerated by counting P down.</li>
-<li><b>Space budget:</b> every append uses a fuel pair; a run that halts is committed, a run that runs out is rolled back.
-Committed runs are merged into the next P (tower growth); C counts the queries; {rename}</li>
+<li><b>Guest:</b> {guest} The program is read cyclically and halts when the data is empty. Programs are enumerated by counting P down.</li>
+<li><b>Space budget:</b> Each append uses one pair. A halting run commits its space. An overflow triggers rollback.
+Committed runs enlarge P. C counts the queries. At underflow {rename}</li>
 <li><b>Beep:</b> a placement that finds fewer than 2 free pairs walks back to W through the beep state.
 With T* the space used by the ideal computation, rounds g ≥ T* are quiet and {late}, so the beep set is finite
 and its last element {score} T* > BB<sup>BB(N)</sup>(N) for every N ≤ 2<sup>14</sup>.</li>

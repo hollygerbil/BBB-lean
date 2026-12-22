@@ -17,7 +17,7 @@ namespace Sub
 
 open V2
 
-def CurB (A0 : List Pr) (j : ℕ) (p com : List Bool) (F : ℕ) (b : ℤ) (s : BS) : GCfg (Fin 71) :=
+def CurB (A0 : List Pr) (j : ℕ) (p com : List Bool) (F : ℕ) (b : ℤ) (s : BS) : GCfg (Fin 68) :=
   CurC A0 j (p.take s.pc) (p.drop s.pc) (Rr com (1 + s.app - s.D.length) s.D (F - s.app)) b
 
 theorem split1 {p : List Bool} {pc : ℕ} (h : pc < p.length) :
@@ -38,18 +38,6 @@ theorem Nx_eq (A0 : List Pr) (j : ℕ) (p : List Bool) (q : ℕ) (hq : q ≤ p.l
     subst this
     rw [if_pos (by simp), if_neg h]; simp
 
-theorem last_true {p : List Bool} (hl : p.getLast? = some false) {pc : ℕ} (h : pc < p.length)
-    (hc : p.getD pc false = true) : pc + 1 < p.length := by
-  by_contra hn
-  have e : pc = p.length - 1 := by omega
-  have : p.getLast? = some (p.getD pc false) := by
-    rw [List.getLast?_eq_getElem?, ← e, List.getElem?_eq_getElem h, List.getD_eq_getElem _ _ h]
-  rw [this, hc] at hl; simp at hl
-
-theorem take2 {p : List Bool} {pc : ℕ} (h : pc + 1 < p.length) :
-    p.take (pc + 2) = p.take pc ++ [p.getD pc false, p.getD (pc + 1) false] := by
-  rw [show pc + 2 = (pc + 1) + 1 by omega, take1 h, take1 (by omega)]; simp
-
 /-- One guest command. -/
 theorem micro (A0 : List Pr) (j : ℕ) {p : List Bool} (hl : p.getLast? = some false)
     (com : List Bool) (hcom : com = [] ∨ com.head? = some false) (F : ℕ) (b : ℤ) {s s' : BS} (hi : BInv p s) (h : bstep p s = some s')
@@ -60,6 +48,24 @@ theorem micro (A0 : List Pr) (j : ℕ) {p : List Bool} (hl : p.getLast? = some f
   have hp : p = p.take pc ++ p.drop pc := (List.take_append_drop _ _).symm
   unfold CurB
   rcases hc : p.getD pc false with _ | _
+  · -- conditional append
+    unfold bstep at h; simp only [hc] at h
+    rcases D with _ | ⟨x, D⟩
+    · simp at h
+    have hp2 : p.drop pc = false :: p.drop (pc + 1) := by rw [split1 i1, hc]
+    have hpl : (p.take pc ++ false :: p.drop (pc + 1)).getLast? =
+        some false := by rw [← hp2, ← hp]; exact hl
+    cases x <;> simp at h <;> subst h
+    · -- front 0
+      simp only [List.length_cons] at i3 ⊢
+      rw [hp2, ← Nx_eq A0 j p (pc + 1) (by omega), take1 i1, hc]
+      exact mSkip A0 j (p.take pc) (p.drop (pc + 1)) hpl com hcom _ D (F - app) b
+    · -- front 1: append
+      simp only [List.length_cons, List.length_append, List.length_nil] at i3 hF ⊢
+      rw [hp2, ← Nx_eq A0 j p (pc + 1) (by omega), take1 i1, hc,
+        show F - app = (F - (app + 1)) + 1 by omega,
+        show 1 + (app + 1) - (D.length + 1 + 1) = 1 + app - (D.length + 1) by omega]
+      exact mApp A0 j (p.take pc) (p.drop (pc + 1)) hpl com hcom _ D (F - (app + 1)) b
   · -- delete
     unfold bstep at h; simp only [hc] at h
     rcases D with _ | ⟨x, _ | ⟨y, D⟩⟩ <;> simp at h
@@ -68,29 +74,9 @@ theorem micro (A0 : List Pr) (j : ℕ) {p : List Bool} (hl : p.getLast? = some f
     rw [split1 i1, hc, ← Nx_eq A0 j p (pc + 1) (by omega), take1 i1, hc,
       show 1 + app - (D.length + 1) = (1 + app - (D.length + 1 + 1)) + 1 by omega]
     exact mDel A0 j (p.take pc) (p.drop (pc + 1)) (by
-      rw [show p.take pc ++ false :: p.drop (pc + 1) = p from by
+      rw [show p.take pc ++ true :: p.drop (pc + 1) = p from by
         rw [← hc, ← split1 i1, ← hp]]; exact hl)
       com hcom _ x y D (F - app) b
-  · -- 1x
-    have h1 := last_true hl i1 hc
-    unfold bstep at h; simp only [hc] at h
-    rcases D with _ | ⟨x, D⟩
-    · simp at h
-    have hp2 : p.drop pc = true :: p.getD (pc + 1) false :: p.drop (pc + 2) := by
-      rw [split1 i1, hc, split1 h1]
-    have hpl : (p.take pc ++ true :: p.getD (pc + 1) false :: p.drop (pc + 2)).getLast? =
-        some false := by rw [← hp2, ← hp]; exact hl
-    cases x <;> simp at h <;> subst h
-    · -- front 0
-      simp only [List.length_cons] at i3 ⊢
-      rw [hp2, ← Nx_eq A0 j p (pc + 2) (by omega), take2 h1, hc]
-      exact mSkip A0 j (p.take pc) (p.drop (pc + 2)) _ hpl com hcom _ D (F - app) b
-    · -- front 1: append
-      simp only [List.length_cons, List.length_append, List.length_nil] at i3 hF ⊢
-      rw [hp2, ← Nx_eq A0 j p (pc + 2) (by omega), take2 h1, hc,
-        show F - app = (F - (app + 1)) + 1 by omega,
-        show 1 + (app + 1) - (D.length + 1 + 1) = 1 + app - (D.length + 1) by omega]
-      exact mApp A0 j (p.take pc) (p.drop (pc + 2)) _ hpl com hcom _ D (F - (app + 1)) b
 
 /-- The guest run up to step `n`. -/
 theorem run_to (A0 : List Pr) (j : ℕ) {p : List Bool} (hp : p ≠ []) (hl : p.getLast? = some false)

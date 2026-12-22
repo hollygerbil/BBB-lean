@@ -30,8 +30,9 @@ M['PlDf'][1] = (0, R, 'B4f')
 for q, s in [('Q1v', 0), ('Bk1f', 1), ('Ef', 1)]:
     M[q][s] = None
 
-def merge():
-    groups = ('Ff4|Wv', 'Q1v|Wlf', 'Dv|Ef|Xs', 'Bk1f|F1a1v', 'Bk2v|F1a1')
+
+def merge_rows(M, groups, count):
+    """Identify compatible raw states in first-name order, checking both symbols."""
     cls = {q: q for q in M}
     for group in groups:
         for q in group.split('|'):
@@ -46,5 +47,9 @@ def merge():
             w, d, nxt = row[s]
             action = w, d, cls[nxt]
             assert target.setdefault(s, action) == action
-    assert len(merged) == 71 and all(len(row) == 2 for row in merged.values())
+    assert len(merged) == count and all(len(row) == 2 for row in merged.values())
     return reads, merged
+
+
+def merge():
+    return merge_rows(M, ('Ff4|Wv', 'Q1v|Wlf', 'Dv|Ef|Xs', 'Bk1f|F1a1v', 'Bk2v|F1a1'), 71)

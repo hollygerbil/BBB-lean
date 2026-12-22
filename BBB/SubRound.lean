@@ -4,7 +4,7 @@ import BBB.SubGuest
 # sub100: round semantics and the threshold theorem
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 71-state construction by Codex (OpenAI).
+Adapted for the 68-state construction by Codex (OpenAI).
 
 The functions `fstep` and `istep` describe one code in a round with fuel `f` and the
 ideal round without fuel. The state records the rename flag, counter `C` (LSB last),
@@ -12,7 +12,7 @@ program counter `P` (LSB first), committed bits `com` and rollback flag `rb`. Af
 rollback, the next placement reuses the previous one at no cost.
 
 Threshold: if the ideal round consumes `T` pairs, every round with fuel `≥ T` ends quietly
-(`quiet_of`). A shortfall of one or two pairs causes a beep (`beep_short`).
+(`quiet_of`). A shortfall of one to six pairs causes a beep (`beep_short`).
 -/
 
 namespace BBB
@@ -108,6 +108,149 @@ theorem ofBits_inj : ∀ {a b : List Bool}, a.length = b.length → ofBits a = o
     subst hx
     rw [ofBits_inj h (by omega)]
 
+theorem halts_del (t : List Bool) : HaltsWith (true :: t) 0 :=
+  ⟨0, bs0, rfl, by simp [bstep, bs0], rfl⟩
+
+/-- Programs of value zero have no delete instruction. -/
+theorem hr_zeros {p : List Bool} (hp : ofBits p = 0) : hr p = none := by
+  have hz : ∀ i, p.getD i false = false := by
+    intro i
+    induction p generalizing i with
+    | nil => simp
+    | cons b p ih =>
+      cases b
+      · cases i
+        · simp
+        · simpa using ih (by simp at hp; omega) _
+      · simp at hp
+  have live : ∀ n s, bN p n = some s → s.D ≠ [] := by
+    intro n
+    induction n with
+    | zero =>
+      intro s hs
+      simp [bN, bRun] at hs
+      subst s; simp [bs0]
+    | succ n ih =>
+      intro s hs
+      rw [bN, bRun_add, ← bN] at hs
+      rcases h : bN p n with _ | t
+      · simp [h] at hs
+      have ht := ih _ h
+      rcases hd : t.D with _ | ⟨b, d⟩
+      · contradiction
+      cases b <;> simp only [h, Option.bind_some, bRun, bstep, hz, hd] at hs <;> simp at hs <;> subst s <;> simp
+  rcases he : hr p with _ | r
+  · rfl
+  obtain ⟨n, s, h, hs, -⟩ := hr_some he
+  have := live n s h
+  rcases hd : s.D with _ | ⟨b, d⟩
+  · contradiction
+  cases b <;> simp only [bstep, hz, hd] at hs <;> simp at hs
+
+/-- With front bit zero, skip the trailing zeros and wrap. -/
+theorem skip_zeros (p : List Bool) : ∀ n pc, p.drop pc = List.replicate (n+1) false →
+    bRun p (n+1) ⟨pc, [false], 1⟩ = some ⟨0, [false], 1⟩
+  | 0, pc, h => by
+    have he := congrArg List.length h
+    simp at he
+    rw [List.replicate_succ] at h
+    obtain ⟨hb, -, -⟩ := drop_cons h
+    simp only [bRun, bstep, hb]
+    simp [nx, show ¬ pc+1 < p.length by omega]
+  | n+1, pc, h => by
+    have he := congrArg List.length h
+    simp at he
+    rw [List.replicate_succ] at h
+    obtain ⟨hb, ht, -⟩ := drop_cons h
+    rw [bRun]
+    simp only [bstep, hb]
+    simp [nx, show pc+1 < p.length by omega]
+    exact skip_zeros p n (pc+1) ht
+
+/-- Value two selects 01 followed by zeros. The first command appends zero,
+so the next cycle deletes the last data bit. -/
+theorem halts_two (n : ℕ) : HaltsWith (false :: true :: List.replicate (n+1) false) 1 := by
+  let p := false :: true :: List.replicate (n+1) false
+  have hz : ∀ k : ℕ, evenOnes (List.replicate k false) = true := by
+    intro k
+    induction k with
+    | zero => rfl
+    | succ k ih => rw [List.replicate_succ, evenOnes, ih]
+  have p1 : 1 < p.length := by simp [p]
+  have p2 : 2 < p.length := by simp [p]
+  have h1 : bstep p bs0 = some ⟨1,[true, false],1⟩ := by
+    simp only [bstep, bs0, show p.getD 0 false = false from rfl,
+      show p.drop 1 = true :: List.replicate (n+1) false from rfl, evenOnes, hz]
+    simp [nx, p1]
+  have h2 : bstep p ⟨1,[true, false],1⟩ = some ⟨2,[false],1⟩ := by
+    simp only [bstep, show p.getD 1 false = true from rfl]
+    simp [nx, p2]
+  refine ⟨2 + (n+1) + 1, ⟨1,[false],1⟩, ?_, by simp [bstep], rfl⟩
+  change bRun p _ _ = _
+  rw [bRun_add, bRun_add, show bRun p 2 bs0 = some ⟨2,[false],1⟩ by
+    simp [bRun, h1, h2], Option.bind_some, skip_zeros p n 2 rfl, Option.bind_some]
+  simp only [bRun, bstep, show p.getD 0 false = false from rfl]
+  simp [nx,p1]
+
+/-- The forced delete cases are the decrements from three and six. The only
+other halting guest this late in the countdown is selected at five. -/
+theorem dec_small : ∀ {P P' w : List Bool}, dec P = some (P', w) →
+    (ofBits P = 3 ∨ ofBits P = 6 → ofBits w = 1) ∧
+    (ofBits P ≤ 6 → ofBits w = 0 ∨ ofBits w = 1 ∨ ofBits w = 2 ∧ ofBits P = 5)
+  | [], _, _, h => by simp [dec] at h
+  | true :: t, _, _, h => by
+    simp only [dec, Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    simp; omega
+  | false :: t, _, _, h => by
+    simp only [dec, Option.map_eq_some_iff, Prod.mk.injEq] at h
+    obtain ⟨⟨a, b⟩, hd, rfl, rfl⟩ := h
+    have := dec_small hd
+    simp; omega
+
+theorem smallProgram {P P' w : List Bool} (hd : dec P = some (P', w))
+    (h : ofBits P = 3 ∨ ofBits P = 6) : hr (w ++ [false]) = some 0 := by
+  have hw := (dec_small hd).1 h
+  cases w with
+  | nil => simp at hw
+  | cons x xs =>
+    cases x
+    · simp at hw
+    · exact hr_eq (halts_del (xs ++ [false]))
+
+theorem last_append {P P' w : List Bool} {r : ℕ} (hd : dec P = some (P', w))
+    (h : ofBits P ≤ 6) (hh : hr (w ++ [false]) = some r) (hpos : 0 < r) :
+    ofBits P = 5 ∧ r = 1 := by
+  rcases (dec_small hd).2 h with hw | hw | ⟨hw,h5⟩
+  · rw [hr_zeros (by rw [ofBits_append_single]; simp [hw])] at hh
+    contradiction
+  · cases w with
+    | nil => simp at hw
+    | cons x xs =>
+      cases x
+      · simp at hw
+      · rw [show hr ((true :: xs) ++ [false]) = some 0 from hr_eq (halts_del (xs ++ [false]))] at hh
+        simp at hh; omega
+  · have he : ∃ t, w = false :: true :: List.replicate t false := by
+      rcases w with _ | ⟨a, _ | ⟨b,t⟩⟩
+      · simp at hw
+      · cases a <;> simp at hw
+      cases a <;> cases b <;> simp at hw <;> try omega
+      refine ⟨t.length, ?_⟩
+      have hz : t = List.replicate t.length false := by
+        refine ofBits_inj (by simp) ?_
+        have : ∀ k : ℕ, ofBits (List.replicate k false) = 0 := by
+          intro k
+          induction k with
+          | zero => rfl
+          | succ k ih => simp [List.replicate_succ, ih]
+        rw [this]; omega
+      exact congrArg (fun t => false :: true :: t) hz
+    obtain ⟨t, rfl⟩ := he
+    simp only [List.cons_append, ← List.replicate_succ'] at hh
+    rw [hr_eq (halts_two _)] at hh
+    exact ⟨h5, (Option.some.inj hh).symm⟩
+
 /-! ## States and steps -/
 
 structure St where
@@ -122,7 +265,8 @@ def St.need (s : St) : ℕ := if s.rb then 0 else 2
 def merged (s : St) : List Bool := List.replicate s.P.length true ++ [true, true] ++ s.com
 
 /-- When `P` is exhausted, a successful decrement of `C` merges all the pairs into `P`.
-On the first underflow, the first committed pair becomes the separator between
+On the first underflow, a fresh blank pair becomes the flag, the previous flag
+becomes a counter bit and the first committed pair becomes the separator between
 the enlarged counter `C` and the remaining pairs, which form the next `P`. The `min`
 also defines the step on states without committed pairs. The second underflow ends
 the round quietly. -/
@@ -130,7 +274,7 @@ def qend (s : St) : Option St :=
   match dec s.C.reverse with
   | some (C', _) => some ⟨s.flag, C'.reverse, merged s, [], false⟩
   | none => if s.flag then none else
-      some ⟨true, List.replicate (s.C.length + s.P.length + 2 + min 1 s.com.length) true,
+      some ⟨true, List.replicate (s.C.length + s.P.length + 3 + min 1 s.com.length) true,
         s.com.drop 1, [], false⟩
 
 def commit (s : St) (P' : List Bool) (r : ℕ) : St :=
@@ -264,10 +408,63 @@ theorem quiet_of {s : St} {T : ℕ} (h : IReach s T) : ∀ f, T ≤ f → FEnd f
     intro f hf
     exact .next (follow h (by omega)) (ih _ (by omega))
 
-/-- A shortfall of one or two pairs forces a failed placement. If fewer than `k`
-pairs remain after the current ideal step, the next placement is free. That can
-only follow a rollback, so the whole cost of this step is its placement. -/
-theorem beep_short {s : St} {T k : ℕ} (h : IReach s T) (hk : 1 ≤ k) (hk' : k ≤ 2)
+/-- The programs at values three and six commit and require a fresh
+placement afterwards, even when a preceding rollback made this one free. -/
+theorem countdown_cost {s : St} {T : ℕ} (h : IReach s T) :
+    s.need + 2 * min 2 (ofBits s.P / 3) ≤ T := by
+  induction h with
+  | quiet h =>
+    rename_i s c
+    have hc := quiet_c h
+    unfold istep at h
+    rcases hd : dec s.P with _ | ⟨P', w⟩
+    · rw [dec_none_iff.mp hd]; omega
+    · simp only [hd] at h; split at h <;> cases h
+  | next h h' ih =>
+    rename_i s s' c T
+    have hc := need_le_c h
+    rcases hd : dec s.P with _ | ⟨P', w⟩
+    · rw [dec_none_iff.mp hd]; omega
+    · have hv := (dec_val hd).1
+      unfold istep at h
+      simp only [hd] at h
+      rcases hh : hr (w ++ [false]) with _ | r
+      · have hp : ¬(ofBits s.P = 3 ∨ ofBits s.P = 6) := by
+          intro hlt
+          rw [smallProgram hd hlt] at hh
+          contradiction
+        simp only [hh, IR.next.injEq] at h
+        obtain ⟨rfl, rfl⟩ := h
+        simp [St.need, rollback] at ih
+        omega
+      · simp only [hh, IR.next.injEq] at h
+        obtain ⟨rfl, rfl⟩ := h
+        simp [St.need, commit] at ih
+        omega
+
+/-- After a rollback at five with no fuel left, either the next program
+commits or the one at three does. Both force another placement. -/
+theorem beep_four (s : St) {P : List Bool} (hv : ofBits P = 4) :
+    FEnd 0 (rollback s P) true := by
+  obtain ⟨P', w, hd⟩ := dec_some_of (show ofBits P ≠ 0 by omega)
+  have h3 : ofBits P' = 3 := by have := (dec_val hd).1; omega
+  have h : FEnd 0 (rollback (rollback s P) P') true := by
+    obtain ⟨P'', u, hu⟩ := dec_some_of (show ofBits P' ≠ 0 by omega)
+    have ht := smallProgram hu (.inl h3)
+    refine .next (s' := commit (rollback (rollback s P) P') P'' 0) (f' := 0) ?_ (.beep ?_)
+    · simp [fstep, St.need, rollback, hu, ht]
+    · simp [fstep, St.need, commit]
+  rcases hh : hr (w ++ [false]) with _ | _ | r
+  · exact .next (by simp [fstep, St.need, rollback, hd, hh]) h
+  · refine .next (s' := commit (rollback s P) P' 0) (f' := 0) ?_ (.beep ?_)
+    · simp [fstep, St.need, rollback, hd, hh]
+    · simp [fstep, St.need, commit]
+  · exact .next (by simp [fstep, St.need, rollback, hd, hh]) h
+
+/-- A shortfall of up to six pairs forces a failed placement. The only
+positive append cost with fewer than six pairs of future consumption comes
+at program five. In this case an append failure leaves no fuel. -/
+theorem beep_short {s : St} {T k : ℕ} (h : IReach s T) (hk : 1 ≤ k) (hk' : k ≤ 6)
     (hT : k ≤ T) : FEnd (T - k) s true := by
   induction h with
   | quiet h =>
@@ -280,22 +477,28 @@ theorem beep_short {s : St} {T k : ℕ} (h : IReach s T) (hk : 1 ≤ k) (hk' : k
     by_cases hT' : k ≤ T
     · rw [show c + T - k = c + (T - k) by omega]
       exact .next (follow h (by omega)) (by rw [Nat.add_sub_cancel_left]; exact ih hT')
-    · have hn := need_le h2
-      have hrb : s'.rb = true := by
-        unfold St.need at hn
-        split_ifs at hn with hb
-        · exact hb
-        · omega
-      have hc := rb_c h hrb
-      refine .beep ?_
-      unfold fstep
-      rw [if_pos (by omega)]
+    by_cases hp : c + T - k < s.need
+    · exact .beep (by unfold fstep; rw [if_pos hp])
+    have hcost := countdown_cost h2
+    unfold istep at h
+    rcases hd : dec s.P with _ | ⟨P', w⟩
+    · simp only [hd] at h; split at h <;> cases h; omega
+    simp only [hd] at h
+    rcases hh : hr (w ++ [false]) with _ | r
+    · simp only [hh, IR.next.injEq] at h; omega
+    simp only [hh, IR.next.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    simp [St.need, commit] at hcost
+    have hv := (dec_val hd).1
+    obtain ⟨h5,rfl⟩ := last_append hd (by omega) hh (by omega)
+    rw [show s.need + 1 + T - k = s.need by omega]
+    exact .next (by simp [fstep, hd, hh]) (beep_four s (P := P') (by omega))
 
 theorem beep_of {s : St} {T : ℕ} (h : IReach s T) (hT : 1 ≤ T) : FEnd (T - 1) s true :=
   beep_short h le_rfl (by decide) hT
 
 theorem beep_of_two {s : St} {T : ℕ} (h : IReach s T) (hT : 2 ≤ T) : FEnd (T - 2) s true :=
-  beep_short h (by decide) le_rfl hT
+  beep_short h (by decide) (by decide) hT
 
 /-! ## Termination -/
 

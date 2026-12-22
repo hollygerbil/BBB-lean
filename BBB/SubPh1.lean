@@ -5,9 +5,9 @@ import BBB.SubRound
 # sub100: configurations of a round; writer, placement, normalisation, decrement
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 71-state construction by Codex (OpenAI).
+Adapted for the 68-state construction by Codex (OpenAI).
 
-`K m b`: the round start (state `Wv` on the second cell of `11`, then `m` fuel pairs `01`).
+`K m b`: the round start (state `Ff4` on the second cell of `00`, then `m` fuel pairs `01`).
 `CS s k fu b`: a code start (state `PlRv` on the `v` of the first fuel pair): the layout
 `pre s k` = `W | C | LB1 | P ++ [Z] (the last k unread) | S | committed`, then `fu` fuel pairs.
 -/
@@ -21,22 +21,22 @@ def marks (L : List Bool) (k : ℕ) : List Pr :=
 def pre (s : St) (k : ℕ) : List Pr :=
   (false, s.flag) :: s.C.map uP ++ Sp :: marks (s.P ++ [false]) k ++ Sp :: s.com.map rP
 
-def K (m : ℕ) (b : ℤ) : GCfg (Fin 71) := zc .Wv b [] (Sp :: List.replicate m fuelP) true
+def K (m : ℕ) (b : ℤ) : GCfg (Fin 68) := zc .Ff4 b [] (blank :: List.replicate m fuelP) true
 
-def CS (s : St) (k fu : ℕ) (b : ℤ) : GCfg (Fin 71) :=
+def CS (s : St) (k fu : ℕ) (b : ℤ) : GCfg (Fin 68) :=
   zc .PlRv b (pre s k).reverse (List.replicate fu fuelP) true
 
 theorem pre_s0 : pre s0 0 = [blank, uP true, uP true, uP false, Sp, rP false, Sp] := rfl
 
 /-! ## Writer -/
 
-/-- Starting with the leading `11` of the counter, reuse the placement and
+/-- Start on a blank pair. Reuse the rollback, placement and
 decrement routines to write `110`. The blank pair to the left is the initial flag. -/
 theorem writer (g : ℕ) (b : ℤ) : Rq (K (g + 5) b) (CS s0 0 g (b - 2)) := by
   unfold K CS
   rw [pre_s0, zc_rebase]
   simp only [List.replicate_succ]
-  iterate 37 stp
+  iterate 51 stp
   rcases g with _ | g
   · simp only [List.replicate_zero]
     rw [zc_blank]; stp; rw [zc_blank]

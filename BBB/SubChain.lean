@@ -4,13 +4,14 @@ import BBB.SubRound
 # sub100: size of the ideal consumption `T*`
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 71-state construction by Codex (OpenAI).
+Adapted for the 68-state construction by Codex (OpenAI).
 
-The potential `Φ` (pairs in C, P, committed, plus a reusable placement) grows by exactly the
-consumption of each ideal step, so `T* ≥ |P| - 3` for every state of the ideal run. A query from
+The potential `Φ` counts C, P, committed pairs, reusable placement and the blank pair reserved
+for the first underflow. It grows by the consumption of each ideal step, so `T* ≥ |P| - 4`
+for every state of the ideal run. A query from
 `P` (last bit `1`) produces `|P| + 2 + G P` bits, `G P` = total usage of the programs of the
 countdown of `P`; `G P ≥ 2 ^ (|P| - 2)` (programs starting with a delete) and `G P ≥ BB m + 2`
-when `Lb m ≤ |P|` (`Sub.dom`). Two passes of the counter `C` then give
+when `Lb69 m ≤ |P|` (`Sub.dom`). Two passes of the counter `C` then give
 `T* > BB^[BB N] N` for every `N ≤ 2 ^ 14` (`Tstar_gt`).
 -/
 
@@ -21,7 +22,8 @@ open V2 Classical
 
 /-! ## Potential and ideal paths -/
 
-def Φ (s : St) : ℕ := s.C.length + s.P.length + s.com.length + (if s.rb then 2 else 0)
+def Φ (s : St) : ℕ :=
+  s.C.length + s.P.length + s.com.length + (if s.rb then 2 else 0) + (if s.flag then 0 else 1)
 
 theorem Φ_istep {s s' : St} {c : ℕ} (h : istep s = .next s' c) : Φ s' = Φ s + c := by
   unfold istep at h
@@ -49,12 +51,9 @@ theorem Φ_istep {s s' : St} {c : ℕ} (h : istep s = .next s' c) : Φ s' = Φ s
     have hl := (dec_val hd).2
     rcases hh : hr (w ++ [false]) with _ | r
     · simp only [hh, IR.next.injEq] at h; obtain ⟨rfl, rfl⟩ := h
-      simp only [Φ, rollback, St.need, ↓reduceIte]
-      split_ifs <;> omega
+      cases hf : s.flag <;> cases hrb : s.rb <;> simp [Φ, rollback, St.need, hf, hrb] <;> omega
     · simp only [hh, IR.next.injEq] at h; obtain ⟨rfl, rfl⟩ := h
-      simp only [Φ, commit, St.need, List.length_append, List.length_cons,
-        List.length_replicate, Bool.false_eq_true, ↓reduceIte]
-      split_ifs <;> omega
+      cases hf : s.flag <;> cases hrb : s.rb <;> simp [Φ, commit, St.need, hf, hrb] <;> omega
 
 /-- Ideal steps from `s` to `s'`. -/
 inductive IPath : St → St → Prop
@@ -181,11 +180,11 @@ theorem query {s : St} (hq : QS s) (hC : ofBits s.C.reverse ≠ 0) :
 old `P` in new counter bits. Dropping the first committed pair leaves a valid `P`. -/
 theorem query_rn {s : St} (hq : QS s) (hC : ofBits s.C.reverse = 0) (hf : s.flag = false) :
     ∃ s'', IPath s s'' ∧ QS s'' ∧ s''.flag = true ∧
-      s.C.length + s.P.length + 2 ≤ s''.C.length ∧ s''.C.head? = some true := by
+      s.C.length + s.P.length + 3 ≤ s''.C.length ∧ s''.C.head? = some true := by
   obtain ⟨s', h1, h2, h3, h4, h5, -, h7⟩ := countdown _ s rfl (by rw [hq.1]; left; rfl)
   have hc : dec s'.C.reverse = none := by rw [h4]; exact dec_none_iff.mpr hC
   let next : St := ⟨true,
-    List.replicate (s'.C.length + s'.P.length + 2 + min 1 s'.com.length) true,
+    List.replicate (s'.C.length + s'.P.length + 3 + min 1 s'.com.length) true,
     s'.com.drop 1, [], false⟩
   have hq' : qend s' = some next := by
     unfold qend; rw [hc]; simp [h3, hf, next]
@@ -283,24 +282,21 @@ theorem bitsN_val : ∀ n v, v < 2 ^ n → ofBits (bitsN n v) = v
     rw [bitsN_val n (v / 2) (by rw [pow_succ] at h; omega)]
     rcases Nat.mod_two_eq_zero_or_one v with h | h <;> simp [h] <;> omega
 
-theorem halts_del (t : List Bool) : HaltsWith (false :: t) 0 :=
-  ⟨0, bs0, rfl, by simp [bstep, bs0], rfl⟩
-
-theorem usage_del (t : List Bool) : usage (false :: t) = 2 := by
+theorem usage_del (t : List Bool) : usage (true :: t) = 2 := by
   unfold usage
-  rw [show (false :: t) ++ [false] = false :: (t ++ [false]) from rfl, hr_eq (halts_del _)]
+  rw [show (true :: t) ++ [false] = true :: (t ++ [false]) from rfl, hr_eq (halts_del _)]
 
-/-- Programs starting with a delete: `G` over values `≤ 4m+1` (length `x + 2`). -/
+/-- Programs starting with a delete: `G` over values `≤ 4m+3` (length `x + 2`). -/
 theorem G_del (x : ℕ) : ∀ m, m < 2 ^ x →
-    2 * (m + 1) ≤ G (true :: false :: bitsN x m)
+    2 * (m + 1) ≤ G (true :: true :: bitsN x m)
   | 0, _ => by
-    rw [G_some (P' := false :: false :: bitsN x 0) (w := false :: bitsN x 0) (by simp [dec]),
+    rw [G_some (P' := false :: true :: bitsN x 0) (w := true :: bitsN x 0) (by simp [dec]),
       usage_del]; omega
   | m + 1, hm => by
-    rw [G_some (P' := false :: false :: bitsN x (m + 1)) (w := false :: bitsN x (m + 1))
+    rw [G_some (P' := false :: true :: bitsN x (m + 1)) (w := true :: bitsN x (m + 1))
       (by simp [dec]), usage_del]
     have ih := G_del x m (by omega)
-    have := G_mono' (P := false :: false :: bitsN x (m + 1)) (Q := true :: false :: bitsN x m)
+    have := G_mono' (P := false :: true :: bitsN x (m + 1)) (Q := true :: true :: bitsN x m)
       (by simp [bitsN_length]) (by simp [bitsN_val x (m + 1) hm, bitsN_val x m (by omega)]; omega)
     omega
 
@@ -314,13 +310,13 @@ theorem G_grow {P : List Bool} (hP : P.getLast? = some true) (hl : 3 ≤ P.lengt
   have h2 := top_bit hP
   rw [hx, show x + 3 - 1 = x + 2 by omega] at h2
   have e2 : 2 ^ (x + 2) = 4 * 2 ^ x := by rw [pow_add]; ring
-  have := G_mono' (P := P) (Q := true :: false :: bitsN (x + 1) (2 ^ x - 1))
+  have := G_mono' (P := P) (Q := true :: true :: bitsN (x + 1) (2 ^ x - 1))
     (by simp [bitsN_length]; omega) (by simp only [ofBits_cons, bitsN_val _ _ hm]; simp; omega)
   rw [hx, show x + 3 - 2 = x + 1 by omega, pow_succ]
   omega
 
 /-- **Dominance at the query level.** -/
-theorem G_BB {P : List Bool} (hP : P.getLast? = some true) {m : ℕ} (hm : Lb m ≤ P.length) :
+theorem G_BB {P : List Bool} (hP : P.getLast? = some true) {m : ℕ} (hm : Lb69 m ≤ P.length) :
     BB m + 2 ≤ G P := by
   have hmem : BB m ∈ rtsTM m := Finset.max'_mem _ (rtsTM_nonempty m)
   obtain ⟨M, hM, hrt⟩ := Finset.mem_image.mp hmem

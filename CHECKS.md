@@ -1,7 +1,7 @@
 # Independent checks
 
 All run with the toolchain `leanprover/lean4:v4.36.0` (the checkers ship with it).
-The [latest checks](#the-71-state-machine-2026-12-22) were run at N₀ = 71. Sections 1-3 below were first written on 2026-12-08 at N₀ = 84; the commands are unchanged. Previous: 2026-11-30 at N₀ = 400 (BProg10). (Earlier runs: 2026-11-29 at N₀ = 4608, 2026-11-30 at N₀ = 539, 468, 432, 425 and 405.)
+The [latest checks](#the-68-state-machine-2026-12-22) were run at N₀ = 68. Sections 1-3 below were first written on 2026-12-08 at N₀ = 84; the commands are unchanged. Previous: 2026-11-30 at N₀ = 400 (BProg10). (Earlier runs: 2026-11-29 at N₀ = 4608, 2026-11-30 at N₀ = 539, 468, 432, 425 and 405.)
 
 ## 1. Lean build
 
@@ -263,3 +263,20 @@ single style notes.
   with a fresh Lean dump. All 71 states and all 142 transitions matched. State 28 maps to
   `AC`. The blank-tape simulation reached budget 52 after 582,050 steps. The 235 separate
   round tests included 219 beeping rounds and 16 quiet rounds. These are finite tests.
+
+## The 68-state machine (2026-12-22)
+
+- `lake build` succeeded. Compared with the original 74-state result,
+  `BBB/Spec.lean` differs only by the substitution of 68 for 74.
+  The Lean sources contain no `sorry` or `native_decide`.
+- `lake env lean tools/sub100/Ax68.lean` prints `68 ≤ N` in `MainStatement`.
+  The only axioms of `BBB.Coq.main`, `BBB.Coq.main_coq`,
+  `BBB.Sub.BBB_gt_iterBB_68` and `BBB.Sub.BBBlit_gt_iterBB_68`
+  are `propext`, `Classical.choice` and `Quot.sound`.
+- `lake env leanchecker BBB.Coq` exited successfully. Using the export
+  and configuration in section 3, nanoda checked 13,140 declarations
+  with no errors and printed the statement with threshold 68.
+- The [reproduction commands](notes/proof-68.md#reproduction) compare
+  the text export with a fresh Lean dump. All 68 states and 136
+  transitions matched. State 28 maps to the beep state `AC`.
+  The simulation suite also passed all 1,058 prepared rounds.

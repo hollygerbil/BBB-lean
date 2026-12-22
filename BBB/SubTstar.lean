@@ -4,9 +4,9 @@ import BBB.SubChain
 # sub100: `T* > BB^[BB N] N` for `N ≤ 2 ^ 14`
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 71-state construction by Codex (OpenAI).
+Adapted for the 68-state construction by Codex (OpenAI).
 
-The first pass starts with `C = 110`. Five merges give `|P| ≥ 2 ^ 64 ≥ Lb N`
+The first pass starts with `C = 110`. Five merges give `|P| ≥ 2 ^ 128 ≥ Lb69 N`
 and the sixth gives `|P| ≥ BB N + 2`. The seventh query renames, so the second
 pass has at least `2 ^ (BB N + 6)` merges. Five merges suffice to start the
 iteration. Each step then takes two merges, with two more to spare.
@@ -16,21 +16,6 @@ namespace BBB
 namespace Sub
 
 open V2 Classical
-
-theorem Lb_mono {a b : ℕ} (h : a ≤ b) : Lb a ≤ Lb b := by
-  unfold Lb nS
-  have h1 : 1 + 32 * (a + 1) ≤ 1 + 32 * (b + 1) := by omega
-  have h2 : 16 * (1 + 32 * (a + 1)) + 1 ≤ 16 * (1 + 32 * (b + 1)) + 1 := by omega
-  exact Nat.mul_le_mul (Nat.mul_le_mul_left 4 h1) h2
-
-theorem Lb_le4 : ∀ y, 70 ≤ y → 4 * Lb y ≤ 2 ^ y := by
-  intro y hy
-  induction y, hy using Nat.le_induction with
-  | base => norm_num [Lb, nS]
-  | succ y hy ih =>
-    rw [pow_succ]
-    have : Lb (y + 1) ≤ 2 * Lb y := by unfold Lb nS; nlinarith
-    omega
 
 /-- `k` merges from `s` to `s'` in the ideal run. -/
 def After (s s' : St) (k : ℕ) : Prop :=
@@ -45,7 +30,7 @@ theorem After.trans {a b c : St} {k l : ℕ} (h1 : After a b k) (h2 : After b c 
 theorem one {s : St} (hq : QS s) (hC : ofBits s.C.reverse ≠ 0) :
     ∃ s'', After s s'' 1 ∧ s.P.length + 2 ≤ s''.P.length ∧
       (3 ≤ s.P.length → s.P.length + 2 + 2 ^ (s.P.length - 2) ≤ s''.P.length) ∧
-      (∀ m, Lb m ≤ s.P.length → BB m + 2 ≤ s''.P.length) := by
+      (∀ m, Lb69 m ≤ s.P.length → BB m + 2 ≤ s''.P.length) := by
   obtain ⟨s'', h1, h2, h3, h4, h5, h6⟩ := query hq hC
   refine ⟨s'', ⟨h1, h2, h3, h4, h5⟩, by omega, ?_, ?_⟩
   · intro hl
@@ -55,14 +40,14 @@ theorem one {s : St} (hq : QS s) (hC : ofBits s.C.reverse ≠ 0) :
   · intro m hm
     rcases hq.2 with h | h
     · rw [h] at hm
-      have : 0 < Lb m := by unfold Lb nS; positivity
+      have : 0 < Lb69 m := by unfold Lb69 nS; positivity
       simp at hm; omega
     · have := G_BB h hm; omega
 
 /-- Keeping both summands in the growth bound gives lengths at least
-2, 4, 10, 256 and `2 ^ 64` after five merges. -/
+2, 4, 10, 256 and `2 ^ 128` after five merges. -/
 theorem five {s : St} (hq : QS s) (hC : 5 ≤ ofBits s.C.reverse) :
-    ∃ s', After s s' 5 ∧ 2 ^ 64 ≤ s'.P.length := by
+    ∃ s', After s s' 5 ∧ 2 ^ 128 ≤ s'.P.length := by
   obtain ⟨s1, a1, b1, -, -⟩ := one hq (by omega)
   obtain ⟨s2, a2, b2, -, -⟩ := one a1.2.1 (by have := a1.2.2.2.1; omega)
   obtain ⟨s3, a3, -, c3, -⟩ := one a2.2.1 (by have := a1.2.2.2.1; have := a2.2.2.2.1; omega)
@@ -80,17 +65,17 @@ theorem five {s : St} (hq : QS s) (hC : 5 ≤ ofBits s.C.reverse) :
     have : 2 ^ 8 ≤ 2 ^ (s3.P.length - 2) := Nat.pow_le_pow_right (by decide) (by omega)
     omega
   have := c5 (by omega)
-  have : 2 ^ 64 ≤ 2 ^ (s4.P.length - 2) := Nat.pow_le_pow_right (by decide) (by omega)
+  have : 2 ^ 128 ≤ 2 ^ (s4.P.length - 2) := Nat.pow_le_pow_right (by decide) (by omega)
   omega
 
 theorem two {s : St} (hq : QS s) (hC : 2 ≤ ofBits s.C.reverse) (hx : 2 ^ 14 ≤ s.P.length)
     {y : ℕ} (hy : y ≤ s.P.length) :
     ∃ s', After s s' 2 ∧ BB y + 2 ≤ s'.P.length ∧ 2 ^ 14 ≤ s'.P.length := by
   obtain ⟨s1, a1, b1, c1, -⟩ := one hq (by omega)
-  have hL : Lb y ≤ s1.P.length := by
+  have hL : Lb69 y ≤ s1.P.length := by
     have h1 := c1 (by omega)
-    have h2 := Lb_le4 s.P.length (by omega)
-    have h3 := Lb_mono hy
+    have h2 := Lb69_le4 s.P.length (by omega)
+    have h3 := Lb69_mono hy
     have e : 2 ^ s.P.length = 4 * 2 ^ (s.P.length - 2) := by
       rw [show s.P.length = (s.P.length - 2) + 2 by omega, pow_add]; simp; ring
     omega
@@ -122,8 +107,8 @@ theorem Tstar_gt {N : ℕ} (hN : N ≤ 2 ^ 14) {T : ℕ} (hT : IReach s0 T) :
   -- pass 1
   obtain ⟨s5, a5, x5⟩ := five q0 (by omega)
   obtain ⟨s6, a6, -, -, d6⟩ := one a5.2.1 (by have := a5.2.2.2.1; omega)
-  have hL : Lb (2 ^ 14) ≤ 2 ^ 64 := by norm_num [Lb, nS]
-  have x6 := d6 N ((Lb_mono hN).trans (hL.trans x5))
+  have hL : Lb69 (2 ^ 14) ≤ 2 ^ 128 := Lb69_big
+  have x6 := d6 N ((Lb69_mono hN).trans (hL.trans x5))
   have v6 : ofBits s6.C.reverse = 0 := by have := a5.2.2.2.1; have := a6.2.2.2.1; omega
   have f6 : s6.flag = false := by rw [a6.2.2.1, a5.2.2.1]; rfl
   obtain ⟨s7, p7, q7, f7, l7, h7⟩ := query_rn a6.2.1 v6 f6
@@ -146,8 +131,14 @@ theorem Tstar_gt {N : ℕ} (hN : N ≤ 2 ^ 14) {T : ℕ} (hT : IReach s0 T) :
   have path : IPath s0 u2 :=
     ((a5.1.trans a6.1).trans p7).trans (((a12.1.trans a'.1).trans e1.1).trans e2.1)
   obtain ⟨T', -, hT'⟩ := reach_path path hT
-  have : Φ s0 = 3 := rfl
-  have : u2.P.length ≤ Φ u2 := by unfold Φ; omega
+  have : Φ s0 = 4 := rfl
+  have : u2.P.length + 1 ≤ Φ u2 := by
+    have := a12.2.2.2.2
+    have := a'.2.2.2.2
+    have := e1.2.2.2.2
+    have := e2.2.2.2.2
+    unfold Φ
+    omega
   omega
 
 end Sub

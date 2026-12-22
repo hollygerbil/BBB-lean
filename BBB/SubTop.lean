@@ -7,9 +7,9 @@ import BBB.IPSmall
 # sub100: rounds, the pre-round, and the main theorem for `N ≤ 2^14`
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 71-state construction by Codex (OpenAI).
+Adapted for the 68-state construction by Codex (OpenAI).
 
-Round `g` starts at `Kst g b` (one `11` and `g + 5` fuel pairs), writes `pre s0 0`, and
+Round `g` starts at `Kst g b` (one `00` and `g + 5` fuel pairs), writes `pre s0 0`, and
 runs the abstract round `FEnd g s0 e`: a beep round visits the beep state, a quiet round does not.
 -/
 
@@ -36,27 +36,13 @@ theorem CL_fstep {s s' : St} {f f' : ℕ} (h : fstep f s = .next s' f') (hc : CL
       · simp only [FR.next.injEq] at h; obtain ⟨rfl, rfl⟩ := h; exact CL_commit hc _
       · simp only [FR.next.injEq] at h; obtain ⟨rfl, rfl⟩ := h; exact hc
 
-/-- When the first pass ends, there is a committed separator available
-to serve as the next boundary. -/
+/-- On the first pass the decrement from three to two selects a program
+starting with delete. It contributes a separator even at zero append fuel.
+Later decrements leave that separator in place. -/
 def HasSeparator (s : St) : Prop :=
-  s.flag = false → dec s.C.reverse = none → dec s.P = none → s.com ≠ []
+  s.flag = false → dec s.C.reverse = none → ofBits s.P < 3 → s.com ≠ []
 
-/-- A decrement to zero selects a program starting with delete, even
-when its only instruction is the trailing zero. It costs no append fuel. -/
-theorem lastProgram {P P' w : List Bool} (hd : dec P = some (P', w))
-    (hz : dec P' = none) : hr (w ++ [false]) = some 0 := by
-  obtain ⟨j, _, rfl⟩ := dec_inv hd
-  cases j with
-  | succ j => simp [List.replicate_succ, dec] at hz
-  | zero =>
-    cases w with
-    | nil => exact hr_eq (halts_del [])
-    | cons x xs =>
-      cases x
-      · exact hr_eq (halts_del (xs ++ [false]))
-      · simp [dec] at hz
-
-theorem separator_next {s s' : St} {f f' : ℕ} (h : fstep f s = .next s' f') (hc : CL s.com) :
+theorem separator_next {s s' : St} {f f' : ℕ} (h : fstep f s = .next s' f') (hn : HasSeparator s) :
     HasSeparator s' := by
   unfold fstep at h
   split_ifs at h
@@ -66,69 +52,89 @@ theorem separator_next {s s' : St} {f f' : ℕ} (h : fstep f s = .next s' f') (h
     · split_ifs at h; cases h; simp [HasSeparator]
     · cases h
       intro _ _ hp
-      have hz := dec_none_iff.mp hp
-      have ht := top_bit (merged_last hc)
-      exact absurd hz (Nat.ne_of_gt (lt_of_lt_of_le (by positivity) ht))
-  · rcases hh : hr (w ++ [false]) with _ | r <;> simp only [hh] at h
+      change ofBits (merged s) < 3 at hp
+      unfold merged at hp
+      generalize s.P.length = n at hp
+      rcases n with _ | _ | n <;> simp [List.replicate_succ] at hp <;> omega
+  · have hdv := (dec_val hd).1
+    have hrb (hh : hr (w ++ [false]) ≠ some 0) : HasSeparator (rollback s P') := by
+      intro fl hc hv
+      change ofBits P' < 3 at hv
+      have h3 : ofBits s.P ≠ 3 := fun e => hh (smallProgram hd (.inl e))
+      exact hn fl hc (by omega)
+    rcases hh : hr (w ++ [false]) with _ | r <;> simp only [hh] at h
     · cases h
-      intro _ _ hp
-      rw [lastProgram hd hp] at hh
-      contradiction
+      exact hrb (by simp [hh])
     · split_ifs at h with hle
       · cases h
         simp [HasSeparator, commit]
       · cases h
-        intro _ _ hp
-        rw [lastProgram hd hp] at hh
-        cases hh
-        omega
+        exact hrb (by simp [hh]; omega)
 
-/-- **A whole round from a code start.** -/
+/-- A round may move its origin during the change of pass. The first pass
+resets with two fewer pairs than a second-pass failure. -/
 theorem rounds {f : ℕ} {s : St} {e : Bool} (h : FEnd f s e) : ∀ (k : ℕ) (b : ℤ),
     k ≤ s.P.length → CL s.com → HasSeparator s →
-    (e = true → Bp (CS s k (f + rbn s) b) (K (Φ s + 4 + f) b)) ∧
-    (e = false → Rq (CS s k (f + rbn s) b) (K (Φ s + 4 + f) (b - 2))) := by
+    (e = true → ∃ (d : ℕ) (b' : ℤ), d ≤ 2 ∧
+      Bp (CS s k (f + rbn s) b) (K (Φ s + 4 + f + d) b')) ∧
+    (e = false → ∃ b', Rq (CS s k (f + rbn s) b) (K (Φ s + 5 + f) b')) := by
   induction h with
   | beep h => intro k b hk _ _; exact ⟨fun _ => code_beep hk h, fun h' => by simp at h'⟩
-  | quiet h => intro k b hk _ _; exact ⟨fun h' => by simp at h', fun _ => code_quiet hk h⟩
+  | quiet h =>
+    intro k b hk _ _
+    exact ⟨fun h' => by simp at h', fun _ => ⟨_, code_quiet hk h⟩⟩
   | @next f f' s s' e h _ ih =>
     intro k b hk hc hn
-    obtain ⟨k', hk', h1⟩ := code_next (b := b) hk hc hn h
+    obtain ⟨k', b', hk', h1⟩ := code_next (b := b) hk hc (fun fl hc hp => hn fl hc (by rw [dec_none_iff.mp hp]; decide)) h
     have hΦ := Φ_fstep h
-    obtain ⟨i1, i2⟩ := ih k' b hk' (CL_fstep h hc) (separator_next h hc)
-    rw [show Φ s + 4 + f = Φ s' + 4 + f' by omega]
-    exact ⟨fun he => h1.bp (i1 he), fun he => h1.trans (i2 he)⟩
+    obtain ⟨i1, i2⟩ := ih k' b' hk' (CL_fstep h hc) (separator_next h hn)
+    rw [show Φ s + 4 + f = Φ s' + 4 + f' by omega, show Φ s + 5 + f = Φ s' + 5 + f' by omega]
+    constructor
+    · intro he
+      obtain ⟨d, a, hd, h2⟩ := i1 he
+      exact ⟨d, a, hd, h1.bp h2⟩
+    · intro he
+      obtain ⟨a, h2⟩ := i2 he
+      exact ⟨a, h1.trans h2⟩
 
-def Kst (g : ℕ) (b : ℤ) : GCfg (Fin 71) := K (g + 5) b
+def Kst (g : ℕ) (b : ℤ) : GCfg (Fin 68) := K (g + 5) b
 
-theorem rq_pos {c c' : GCfg (Fin 71)} (h : Rq c c') (hs : c.state ≠ c'.state) :
-    ∃ n, 1 ≤ n ∧ RR c c' n false := by
-  obtain ⟨n, hn⟩ := h
-  refine ⟨n, ?_, hn⟩
-  rcases n with _ | n
-  · exact absurd (by rw [← hn.1]; rfl) hs
-  · omega
+/-- A single transition moves the head by at most one cell. -/
+theorem head_le (c : GCfg (Fin 68)) (n : ℕ) :
+    (Mm.step^[n] c).head ≤ c.head + n := by
+  induction n with
+  | zero => simp
+  | succ n ih =>
+    rw [Function.iterate_succ_apply']
+    generalize Mm.step^[n] c = x at *
+    unfold GTM.step
+    cases x.state <;> simp only <;> (try split_ifs) <;> omega
 
-/-- Writing the layout uses a blank pair on the left. Together with the pair
-gained by resetting, this increases the budget by two. -/
+/-- The writer crosses twelve cells before the first placement. -/
+theorem write_time {n g : ℕ} {b : ℤ}
+    (h : RR (Kst g b) (CS s0 0 (g + rbn s0) (b - 2)) n false) : 12 ≤ n := by
+  have ht := head_le (Kst g b) n
+  rw [h.1] at ht
+  simp [Kst, K, CS, zc, pre_s0] at ht
+  omega
+
+/-- The budget grows by three to five pairs on failure and by four on success. -/
 theorem round_s0 {g : ℕ} {e : Bool} (h : FEnd g s0 e) (b : ℤ) :
-    (e = true → ∃ x n, 2 ≤ n ∧ RR (Kst g b) x n false ∧ x.state = some qb ∧
-      Ra x (Kst (g + 2) (b - 2))) ∧
-    (e = false → ∃ n, 2 ≤ n ∧ RR (Kst g b) (Kst (g + 2) (b - 2 - 2)) n false) := by
+    (e = true → ∃ x n g' b', 12 ≤ n ∧ g + 3 ≤ g' ∧ g' ≤ g + 5 ∧
+      RR (Kst g b) x n false ∧ x.state = some qb ∧ Ra x (Kst g' b')) ∧
+    (e = false → ∃ n b', 12 ≤ n ∧ RR (Kst g b) (Kst (g + 4) b') n false) := by
   have hw : Rq (Kst g b) (CS s0 0 (g + rbn s0) (b - 2)) := writer g b
-  obtain ⟨n1, hn1, hw'⟩ := rq_pos hw (by unfold Kst K CS; rw [zc_state, zc_state]; decide)
+  obtain ⟨n1, hw'⟩ := hw
+  have hn := write_time hw'
   obtain ⟨i1, i2⟩ := rounds h 0 (b - 2) (Nat.zero_le _) (.inl rfl) (by simp [HasSeparator, s0, dec])
-  have hΦ0 : Φ s0 = 3 := rfl
-  have hnext : Kst (g + 2) = K (Φ s0 + 4 + g) := by
-    unfold Kst
-    rw [hΦ0, show g + 2 + 5 = 3 + 4 + g by omega]
-  rw [hnext]
+  have hΦ : Φ s0 = 4 := rfl
   refine ⟨fun he => ?_, fun he => ?_⟩
-  · obtain ⟨x, h2, hx, h3⟩ := i1 he
-    obtain ⟨n2, hn2, h2⟩ := rq_pos h2 (by unfold CS; rw [zc_state, hx]; decide)
-    exact ⟨x, n1 + n2, by omega, by simpa using hw'.trans h2, hx, h3⟩
-  · obtain ⟨n2, hn2, h2⟩ := rq_pos (i2 he) (by unfold CS K; rw [zc_state, zc_state]; decide)
-    exact ⟨n1 + n2, by omega, by simpa using hw'.trans h2⟩
+  · obtain ⟨d, a, hd, x, ⟨n2, h2⟩, hx, h3⟩ := i1 he
+    rw [show Φ s0 + 4 + g + d = g + 3 + d + 5 by omega] at h3
+    exact ⟨x, n1 + n2, g + 3 + d, a, by omega, by omega, by omega, hw'.trans' h2, hx, h3⟩
+  · obtain ⟨a, n2, h2⟩ := i2 he
+    rw [show Φ s0 + 5 + g = g + 4 + 5 by omega] at h2
+    exact ⟨n1 + n2, a, by omega, hw'.trans' h2⟩
 
 /-- Single concrete step, allowing visits to the beep state during startup. -/
 local macro "bootStep" : tactic => `(tactic| first
@@ -137,45 +143,49 @@ local macro "bootStep" : tactic => `(tactic| first
   | refine Ra.trans ⟨1, _, sVR (by rfl) rfl⟩ ?_
   | refine Ra.trans ⟨1, _, sVL (by rfl)⟩ ?_)
 
--- The proof below expands all 42 startup transitions on the tape zipper.
-/-- The two initial sweeps turn a blank tape into the start of round zero. -/
-theorem pre_round : Ra Mm.init (Kst 0 (-5)) := by
-  rw [init_zc, show zc .Wlf 0 [] [] false = zc .Wlf (-1) [] [] true by simp [zc, tapeOf_nil]]
-  rw [zc_blank]
-  iterate 3 bootStep
+-- Check all 41 steps from the blank tape into the first complete round.
+theorem pre_round : Ra Mm.init (Kst 1 (-8)) := by
+  rw [init_zc, zc_blank]
+  iterate 6 bootStep
+  rw [zc_rebase]
+  iterate 2 bootStep
+  rw [zc_rebase]
+  iterate 12 bootStep
   rw [zc_blank]
   iterate 2 bootStep
   rw [zc_blank]
-  iterate 8 bootStep
-  rw [zc_rebase]
-  iterate 10 bootStep
-  rw [zc_blank]
   iterate 16 bootStep
   rw [zc_rebase]
-  iterate 3 bootStep
+  iterate 2 bootStep
+  rw [zc_rebase]
+  bootStep
   exact (Rq.refl _).ra
-
-/-- All even budgets occur, with at least one elapsed step per unit of fuel. -/
-theorem starts : ∀ i, ∃ t b, 2 * i + 1 ≤ t ∧ Mm.step^[t] Mm.init = Kst (2 * i) b
-  | 0 => by
+/-- Every interval of five successive positive budgets contains the start
+of a round. It takes at least one step per added pair to get there. -/
+theorem starts (target : ℕ) (htarget : 1 ≤ target) :
+    ∃ g t b, target ≤ g ∧ g ≤ target + 4 ∧ g ≤ t ∧ Mm.step^[t] Mm.init = Kst g b := by
+  induction target, htarget using Nat.le_induction with
+  | base =>
     obtain ⟨n, _, h⟩ := pre_round
-    refine ⟨n, -5, ?_, h.1⟩
+    refine ⟨1, n, -8, le_rfl, by decide, ?_, h.1⟩
     cases n with
     | zero =>
       have := congrArg GCfg.state h.1
       rw [Function.iterate_zero_apply, init_zc, Kst, K, zc_state, zc_state] at this
       exact absurd this (by decide)
     | succ => omega
-  | i + 1 => by
-    obtain ⟨t, b, ht, hs⟩ := starts i
-    obtain ⟨e, he⟩ := fterm s0 (2 * i)
+  | succ k _ ih =>
+    obtain ⟨g, t, b, hg, hu, ht, hs⟩ := ih
+    by_cases hkg : k < g
+    · exact ⟨g, t, b, hkg, by omega, ht, hs⟩
+    obtain ⟨e, he⟩ := fterm s0 g
     obtain ⟨i1, i2⟩ := round_s0 he b
-    rw [Nat.mul_succ]
     cases e
-    · obtain ⟨n, hn, h⟩ := i2 rfl
-      exact ⟨n + t, b - 2 - 2, by omega, by rw [Function.iterate_add_apply, hs, h.1]⟩
-    · obtain ⟨x, n, hn, h1, -, ⟨n2, e', h2⟩⟩ := i1 rfl
-      exact ⟨(n2 + n) + t, b - 2, by omega, by
+    · obtain ⟨n, b', hn, h⟩ := i2 rfl
+      exact ⟨g + 4, n + t, b', by omega, by omega, by omega, by
+        rw [Function.iterate_add_apply, hs, h.1]⟩
+    · obtain ⟨x, n, g', b', hn, hl, hr, h1, -, ⟨n2, _, h2⟩⟩ := i1 rfl
+      exact ⟨g', (n2 + n) + t, b', by omega, by omega, by omega, by
         rw [Function.iterate_add_apply, hs, Function.iterate_add_apply, h1.1, h2.1]⟩
 
 /-- From round `T*` on, every round is quiet: no visit of the beep state. -/
@@ -184,53 +194,82 @@ theorem quiet_after {T : ℕ} (hT : IReach s0 T) : ∀ j g t b, T ≤ g →
   | 0 => by intros; omega
   | j + 1 => by
     intro g t b hg hs τ hτ
-    obtain ⟨n, hn, h⟩ := (round_s0 (quiet_of hT g hg) b).2 rfl
+    obtain ⟨n, a, hn, h⟩ := (round_s0 (quiet_of hT g hg) b).2 rfl
     by_cases hτn : τ < n
     · rw [Function.iterate_add_apply, hs]
       intro hc
       have := h.2.2 ⟨τ, hτn, hc⟩
       simp at this
-    · have hs' : Mm.step^[n + t] Mm.init = Kst (g + 2) (b - 2 - 2) := by
+    · have hs' : Mm.step^[n + t] Mm.init = Kst (g + 4) a := by
         rw [Function.iterate_add_apply, hs, h.1]
-      have := quiet_after hT j (g + 2) (n + t) (b - 2 - 2) (by omega) hs' (τ - n) (by omega)
+      have := quiet_after hT j (g + 4) (n + t) a (by omega) hs' (τ - n) (by omega)
       rwa [show τ - n + (n + t) = τ + t by omega] at this
 
-/-- **The 71-state machine beats `BB^[BB N] N` for `71 ≤ N ≤ 2^14`.** -/
-theorem BBB_gt_iterBB_sub {N : ℕ} (hN : 71 ≤ N) (hN' : N ≤ 2 ^ 14) : BB^[BB N] N < BBB N := by
+/-- **The 68-state machine beats `BB^[BB N] N` for `68 ≤ N ≤ 2^14`.** -/
+theorem BBB_gt_iterBB_sub {N : ℕ} (hN : 68 ≤ N) (hN' : N ≤ 2 ^ 14) : BB^[BB N] N < BBB N := by
   obtain ⟨T, hT⟩ := iterm s0
   have hTs := Tstar_gt hN' hT
-  obtain ⟨tT, bT, -, hsT⟩ := starts T
+  have hT2 := need_le hT
+  have h2 : 2 ≤ T := hT2
+  obtain ⟨gT, tT, bT, hgT, -, -, hsT⟩ := starts T (by omega)
   have hfin : {τ | (Mm.cfgAt τ).state = some qb}.Finite := by
     refine (Set.finite_lt_nat tT).subset ?_
     intro τ hτ
     simp only [Set.mem_ofPred_eq] at hτ ⊢
     by_contra hlt
     push Not at hlt
-    have := quiet_after hT (τ - tT + 1) (2 * T) tT bT (by omega) hsT (τ - tT) (by omega)
+    have := quiet_after hT (τ - tT + 1) gT tT bT hgT hsT (τ - tT) (by omega)
     rw [show τ - tT + tT = τ by omega] at this
     exact this hτ
-  -- The greatest even budget below T is either one or two pairs short.
-  let i := (T - 1) / 2
-  have hi : 2 * i < T ∧ T ≤ 2 * i + 2 := by unfold i; omega
-  have hb : FEnd (2 * i) s0 true := by
-    have h := beep_short (k := T - 2 * i) hT (by omega) (by omega) (by omega)
-    rwa [show T - (T - 2 * i) = 2 * i by omega] at h
-  obtain ⟨t, b, ht, hs⟩ := starts i
-  obtain ⟨x, n, hn, h1, hx, -⟩ := (round_s0 hb b).1 rfl
+  -- A start at most five pairs short suffices, regardless of the previous pass.
+  obtain ⟨g, t, b, hlow, hupp, ht, hs⟩ :
+      ∃ g t b, g < T ∧ T ≤ g + 5 ∧ g ≤ t ∧ Mm.step^[t] Mm.init = Kst g b := by
+    by_cases h : 6 ≤ T
+    · obtain ⟨g, t, b, hl, hu, ht, hs⟩ := starts (T - 5) (by omega)
+      exact ⟨g, t, b, by omega, by omega, ht, hs⟩
+    · obtain ⟨t, _, h⟩ := pre_round
+      have ht : t ≠ 0 := by
+        intro e
+        have := congrArg GCfg.state h.1
+        rw [e, Function.iterate_zero_apply, init_zc, Kst, K, zc_state, zc_state] at this
+        exact absurd this (by decide)
+      exact ⟨1, t, -8, by omega, by omega, by omega, h.1⟩
+  have hb : FEnd g s0 true := by
+    have h := beep_short (k := T - g) hT (by omega) (by omega) (by omega)
+    rwa [show T - (T - g) = g by omega] at h
+  obtain ⟨x, n, -, -, hn, -, -, h1, hx, -⟩ := (round_s0 hb b).1 rfl
   have h0 : (Mm.cfgAt (n + t)).state = some qb := by
     unfold GTM.cfgAt; rw [Function.iterate_add_apply, hs, h1.1]; exact hx
   have := le_BBB_of_beep Mm qb hfin h0 (N := N) (by simp; omega)
   omega
 
-/-- **Main result: `BB^[BB N] N < BBB N` for every `N ≥ 71`.** -/
-theorem BBB_gt_iterBB_71 : ∀ N ≥ 71, BB^[BB N] N < BBB N := fun N hN => by
+/-- **Main result: `BB^[BB N] N < BBB N` for every `N ≥ 68`.** -/
+theorem BBB_gt_iterBB_68 : ∀ N ≥ 68, BB^[BB N] N < BBB N := fun N hN => by
   by_cases h : N ≤ 2 ^ 14
   · exact BBB_gt_iterBB_sub hN h
   · exact BBB_gt_iterBB_400 N (by omega)
 
 /-- The same in the literature convention (one-based last-beep score). -/
+theorem BBBlit_gt_iterBB_68 : ∀ N ≥ 68, BB^[BB N] N < BBBlit N := fun N hN =>
+  lt_of_lt_of_le (BBB_gt_iterBB_68 N hN) (BBB_le_BBBlit N)
+
+theorem BBB_gt_iterBB_69 : ∀ N ≥ 69, BB^[BB N] N < BBB N := fun N hN =>
+  BBB_gt_iterBB_68 N (by omega)
+
+theorem BBBlit_gt_iterBB_69 : ∀ N ≥ 69, BB^[BB N] N < BBBlit N := fun N hN =>
+  BBBlit_gt_iterBB_68 N (by omega)
+
+theorem BBB_gt_iterBB_70 : ∀ N ≥ 70, BB^[BB N] N < BBB N := fun N hN =>
+  BBB_gt_iterBB_69 N (by omega)
+
+theorem BBBlit_gt_iterBB_70 : ∀ N ≥ 70, BB^[BB N] N < BBBlit N := fun N hN =>
+  BBBlit_gt_iterBB_69 N (by omega)
+
+theorem BBB_gt_iterBB_71 : ∀ N ≥ 71, BB^[BB N] N < BBB N := fun N hN =>
+  BBB_gt_iterBB_70 N (by omega)
+
 theorem BBBlit_gt_iterBB_71 : ∀ N ≥ 71, BB^[BB N] N < BBBlit N := fun N hN =>
-  lt_of_lt_of_le (BBB_gt_iterBB_71 N hN) (BBB_le_BBBlit N)
+  BBBlit_gt_iterBB_70 N (by omega)
 
 theorem BBB_gt_iterBB_74 : ∀ N ≥ 74, BB^[BB N] N < BBB N := fun N hN =>
   BBB_gt_iterBB_71 N (by omega)

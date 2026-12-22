@@ -4,7 +4,7 @@ import BBB.SubPh3
 # sub100: query end (merge, rename, quiet end) and the failure walk
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 71-state construction by Codex (OpenAI).
+Adapted for the 68-state construction by Codex (OpenAI).
 
 All start from the decrement configuration after the placement (`place`), with `P` all zeros
 (the countdown of `P` is over). `qeM`: `C` decremented, `P := merged`. `qeR`: first underflow,
@@ -64,16 +64,14 @@ theorem qeM (W : Pr) (C : List Bool) (n : ℕ) (Ct : List Bool) (i : ℕ)
   refine Rq.of_l (l' := List.replicate i (uP false) ++ uP true :: (Ct.map uP ++ [W])) ?_ (by simp)
   refine kC _ _ _ _ (by rfl) (by decide) (fun x hx => List.eq_of_mem_replicate hx) ?_
   stp; stp; stp
-  -- v21: `Cf0` -> `Xf` (stop bit := 0) -> `Xv` -> `F1a1` -> `F1a1v` over the `11` pairs, then the
-  -- `Bk` walk to `S` (v18-v20 went through `RnWv`, `RnWf`, `RnB1`)
+  -- After Xf clears the stop bit, the Bk states scan across the ones
+  -- remaining in C, the boundary, and finally the read pairs.
   refine Rq.of_r (r' := Sp :: (List.replicate i Sp ++ (((List.replicate (n + 1) (rP true) ++
     rP true :: com.map rP) ++ [rP false]) ++ (Sp :: List.replicate F fuelP)))) ?_
     (by simp [rep_cons])
   stp; stp
-  -- v21: `Cf0` -> `Xf` (stop bit := 0) -> `Xv`; v20: `Xv` -> `F1a1` -> `F1a1v`/`F1a1w` over the `11`
-  -- pairs, then `crossA` (joins `Bk2f`)
   refine kR' id (by fa) (by decide) (by decide) ?_
-  refine crossA _ .F1a1v _ _ (.inr (.inr rfl)) (by fa) ?_
+  refine crossB _ .Bk1f _ _ (.inl rfl) (by fa) ?_
   stp; stp
   rcases F with _ | F
   · simp only [List.replicate_zero]
@@ -102,8 +100,8 @@ theorem qeR (c n : ℕ) (com : List Bool) (F : ℕ) (b : ℤ) :
     Rq (zc .Df b (Sp :: List.replicate c (uP false) ++ [(false, false)])
         ((List.replicate n false ++ [false]).map rP ++ Sp :: rP false :: com.map rP ++ rP false :: Sp ::
           List.replicate F fuelP) false)
-      (zc .PlRv b (Sp :: rP false :: (com.map rP).reverse
-        ++ Sp :: List.replicate (c + n + 3) Sp ++ [rP true]) (List.replicate F fuelP) true) := by
+      (zc .PlRv (b - 2) (Sp :: rP false :: (com.map rP).reverse
+        ++ Sp :: List.replicate (c + n + 4) Sp ++ [rP true]) (List.replicate F fuelP) true) := by
   refine Rq.of_r (r' := List.replicate (n + 1) (rP false) ++ (Sp :: rP false :: (com.map rP ++ rP false :: Sp ::
     List.replicate F fuelP))) ?_ (by simp [List.replicate_succ'])
   refine kR' (fun x => (x.1, true)) (by fa) (by decide) (by decide) ?_
@@ -114,8 +112,9 @@ theorem qeR (c n : ℕ) (com : List Bool) (F : ℕ) (b : ℤ) :
   stp
   refine Rq.of_l (l' := List.replicate c (uP false) ++ [(false, false)]) ?_ (by simp)
   refine kC _ _ _ _ (by rfl) (by decide) (fun x hx => List.eq_of_mem_replicate hx) ?_
-  stp; stp; stp
-  -- The old C, boundary and program, then the first committed separator,
+  -- Put the new flag in a fresh pair to the left.
+  stp; rw [zc_rebase]; stp; stp; stp; stp
+  -- The old flag, C, boundary and program, then the first committed separator,
   -- all become 11. The separator itself serves as the new boundary.
   refine Rq.of_r (r' := List.replicate (c + 1) Sp ++ (List.replicate (n + 2) (rP true) ++
     (rP false :: ((com.map rP ++ [rP false]) ++ (Sp :: List.replicate F fuelP))))) ?_
@@ -123,22 +122,43 @@ theorem qeR (c n : ℕ) (com : List Bool) (F : ℕ) (b : ℤ) :
   refine kR' id (by fa) (by decide) (by decide) ?_
   refine kR' (fun _ => Sp) (by fa) (by decide) (by decide) ?_
   stp; stp
-  refine crossA _ .Bk2f _ _ (.inr (.inl rfl)) (by fa) ?_
+  refine crossB _ .Bk2f _ _ (.inr rfl) (by fa) ?_
   stp; stp
-  refine Rq.of_l (by exact dnF _ F b) ?_
+  refine Rq.of_l (by exact dnF _ F (b - 2)) ?_
   simp [Function.comp_def]
   rw [← List.append_assoc, List.replicate_append_replicate,
-    show n + 2 + (c + 1) = c + n + 3 by omega]
+    show n + 2 + (c + 1) = c + n + 3 by omega,
+    List.replicate_succ' (n := c + n + 3), List.append_assoc]
+  rfl
 
 theorem rep_snoc (a : Pr) (c : ℕ) : List.replicate c a ++ [a] = a :: List.replicate c a := by
   rw [← List.replicate_succ', List.replicate_succ]
 
-/-- `P` empty, `C` underflows, rename done: quiet round end (one pair more on the left). -/
+/-- A `00` pair with a blank to its left ends cleanup. The writer starts on
+that blank pair. If the old flag was `01`, it first becomes fuel. -/
+theorem freshK (x : Bool) (r : List Pr) (b : ℤ) (n : ℕ) (h : r = List.replicate n fuelP) :
+    Rq (zc .RbV b [] ((false, x) :: r) true)
+      (K (n + 1 + (if x then 1 else 0)) (b - 2 - (if x then 2 else 0))) := by
+  subst r
+  unfold K
+  cases x
+  · rw [zc_rebase]
+    stp; stp
+    simp only [Bool.false_eq_true, ite_false, sub_zero, Nat.add_zero, List.replicate_succ]
+    exact Rq.refl _
+  · rw [zc_rebase]
+    iterate 4 stp
+    rw [zc_rebase]
+    stp; stp
+    simp only [ite_true, List.replicate_succ]
+    exact Rq.refl _
+
+/-- `P` empty, `C` underflows, rename done: quiet round end. -/
 theorem qeQ (c n : ℕ) (com : List Bool) (F : ℕ) (b : ℤ) :
     Rq (zc .Df b (Sp :: List.replicate c (uP false) ++ [(false, true)])
         ((List.replicate n false ++ [false]).map rP ++ Sp :: com.map rP ++ rP false :: Sp ::
           List.replicate F fuelP) false)
-      (K (c + n + com.length + F + 6) (b - 2)) := by
+      (K (c + n + com.length + F + 7) (b - 4)) := by
   refine Rq.of_r (r' := List.replicate (n + 1) (rP false) ++ (Sp :: (com.map rP ++ rP false :: Sp ::
     List.replicate F fuelP))) ?_ (by simp [List.replicate_succ'])
   refine kR' (fun x => (x.1, true)) (by fa) (by decide) (by decide) ?_
@@ -149,7 +169,7 @@ theorem qeQ (c n : ℕ) (com : List Bool) (F : ℕ) (b : ℤ) :
   stp
   refine Rq.of_l (l' := List.replicate c (uP false) ++ [(false, true)]) ?_ (by simp)
   refine kC _ _ _ _ (by rfl) (by decide) (fun x hx => List.eq_of_mem_replicate hx) ?_
-  -- v23: `Cf1` on the empty `C` bounces (`kBn`) over the `c + 1` pairs `11`, ending `11..11 10`
+  -- `Cf0` on the empty `C` bounces (`kBn`) over the `c + 1` pairs `11`, ending `11..11 10`
   stp
   refine Rq.of_r (r' := (false, true) :: (List.replicate (c + 1) Sp ++ (false, true) ::
     (List.replicate n (rP true) ++ rP true :: com.map rP ++ [rP false] ++
@@ -169,15 +189,19 @@ theorem qeQ (c n : ℕ) (com : List Bool) (F : ℕ) (b : ℤ) :
   rw [zc_rebase2]
   refine Rq.of_l (l' := (Sp :: List.replicate c Sp) ++ blank :: []) ?_
     (by simp [List.replicate_succ])
-  refine kL4 _ _ _ _ (by rfl) (by decide) (by fa) ?_
-  stp; stp
-  unfold K
-  exact Rq.fin rfl (congrArg (List.cons Sp) (eq_rep (by simp; omega) (by simp)))
+  refine kRB _ _ _ _ (by rfl) (by decide) (fun p hp => .inl (by
+    simp only [List.mem_cons] at hp
+    rcases hp with rfl | hp
+    · rfl
+    · rw [List.eq_of_mem_replicate hp])) ?_
+  rw [show b - 4 = b - 2 - 2 - 0 by omega]
+  refine freshK false _ (b - 2) (c + n + com.length + F + 6) ?_
+  exact eq_rep (by simp; omega) (by simp)
 
 /-! ## The failure walk (beep) -/
 
 /-- The beep state is visited on the way from `a` to `c`. -/
-def Bp (a c : GCfg (Fin 71)) : Prop := ∃ x, Rq a x ∧ x.state = some qb ∧ Ra x c
+def Bp (a c : GCfg (Fin 68)) : Prop := ∃ x, Rq a x ∧ x.state = some qb ∧ Ra x c
 
 theorem zc_state (q : Q) (b : ℤ) (l r : List Pr) (s : Bool) :
     (zc q b l r s).state = some (φ q) := by
@@ -185,11 +209,11 @@ theorem zc_state (q : Q) (b : ℤ) (l r : List Pr) (s : Bool) :
   · rw [zc_f]
   · rw [zc_t]
 
-theorem Rq.bp {a x c : GCfg (Fin 71)} (h : Rq a x) (h' : Bp x c) : Bp a c := by
+theorem Rq.bp {a x c : GCfg (Fin 68)} (h : Rq a x) (h' : Bp x c) : Bp a c := by
   obtain ⟨y, h1, h2, h3⟩ := h'
   exact ⟨y, h.trans h1, h2, h3⟩
 
-theorem aVL {q q' : Q} {b : ℤ} {l r : List Pr} {p : Pr} {w : Bool} {c : GCfg (Fin 71)}
+theorem aVL {q q' : Q} {b : ℤ} {l r : List Pr} {p : Pr} {w : Bool} {c : GCfg (Fin 68)}
     (h : δr q p.2 = some (w, false, q'))
     (k : Ra (zc q' b l ((p.1, w) :: r) false) c) : Ra (zc q b l (p :: r) true) c :=
   Ra.trans ⟨1, _, sVL h⟩ k
@@ -211,23 +235,23 @@ theorem fst_uP (L : List Bool) : ∀ y ∈ (L.map uP).reverse, y.1 = true := by
 theorem failB (x y : Bool) (C T : List Bool) (t : Bool) (j : ℕ) (b : ℤ) :
     Rq (zc .Fv2 b ((T.map rP).reverse ++ (true, y) :: (C.map uP).reverse ++ [(false, x)])
         (rP t :: List.replicate j fuelP) true)
-      (K (C.length + T.length + j + 2) b) := by
+      (K (C.length + T.length + j + 2 + 1 + (if x then 1 else 0))
+        (b - 2 - (if x then 2 else 0))) := by
   stp
   refine Rq.of_l (l' := (T.map rP).reverse ++ (true, y) :: ((C.map uP).reverse ++ [(false, x)])) ?_
     (by simp)
   refine kF3 _ true _ _ _ (fst_rP T) ?_
   refine Rq.of_l (l' := (C.map uP).reverse ++ (false, x) :: []) ?_ (by simp)
-  refine kL4 _ _ _ _ (by rfl) (by decide) (fst_uP C) ?_
-  stp; stp
-  unfold K
-  exact Rq.fin rfl (congrArg (List.cons Sp) (eq_rep (by simp; omega) (by simp)))
+  refine kRB _ _ _ _ (by rfl) (by decide) (fun p hp => .inl (fst_uP C p hp)) ?_
+  exact freshK x _ b _ (eq_rep (by simp; omega) (by simp))
 
 /-- The failure walk from the END (state `Ff1` = beep). -/
 theorem failW (x y : Bool) (C T U : List Bool) (t : Bool) (Y0 : List Pr)
     (hY0 : ∀ y ∈ Y0, y.1 = false) (b : ℤ) :
     Ra (zc .Ff1 b (Y0.reverse ++ Sp :: (U.map uP).reverse ++ rP t :: (T.map rP).reverse ++
         (true, y) :: (C.map uP).reverse ++ [(false, x)]) [(false, true)] false)
-      (K (C.length + T.length + U.length + Y0.length + 4) b) := by
+      (K (C.length + T.length + U.length + Y0.length + 4 + 1 + (if x then 1 else 0))
+        (b - 2 - (if x then 2 else 0))) := by
   refine Ra.of_l (l' := Y0.reverse ++ Sp :: ((U.map uP).reverse ++ rP t :: ((T.map rP).reverse ++
     (true, y) :: (C.map uP).reverse ++ [(false, x)]))) ?_ (by simp)
   refine (wLa1 Y0.reverse Sp _ _ (by rfl) (fa_rev hY0)).trans ?_   -- v21: detour on 00 pairs
@@ -243,9 +267,10 @@ theorem failW (x y : Bool) (C T U : List Bool) (t : Bool) (Y0 : List Pr)
   · simp
 
 /-- **A failed placement** (`fu < 2` fuel pairs left): the beep state is visited and the next
-round starts with one pair more (the END becomes fuel). -/
+round reuses the END and the old flag as fuel. -/
 theorem failCS {s : St} {k fu : ℕ} {b : ℤ} (hk : k ≤ s.P.length) (hfu : fu ≤ 1) :
-    Bp (CS s k fu b) (K ((pre s k).length + fu) b) := by
+    Bp (CS s k fu b) (K ((pre s k).length + fu + 1 + (if s.flag then 1 else 0))
+      (b - 2 - (if s.flag then 2 else 0))) := by
   obtain ⟨T, t, U, -, hm, -⟩ := marks_split (L := s.P ++ [false]) (k := k) (by simp; omega)
   have hpre : (pre s k).reverse = (s.com.map rP).reverse ++ Sp :: (U.map uP).reverse ++ rP t ::
       (T.map rP).reverse ++ Sp :: (s.C.map uP).reverse ++ [(false, s.flag)] := by
