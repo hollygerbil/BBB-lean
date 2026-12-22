@@ -7,9 +7,9 @@ import BBB.IPSmall
 # sub100: rounds, the pre-round, and the main theorem for `N ≤ 2^14`
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 57-state construction by Codex (OpenAI).
+Adapted for the 56-state construction by Codex (OpenAI).
 
-Round `g` starts at `Kst g b` (one `00` and `g + 8` fuel pairs), writes `pre s0 0`, and
+Round `g` starts at `Kst g b` (one `00` and `g + 9` fuel pairs), writes `pre s0 0`, and
 runs the abstract round `FEnd g s0 e`: a beep round visits the beep state, a quiet round does not.
 -/
 
@@ -18,41 +18,23 @@ namespace Sub
 
 open V2
 
-theorem CL_fstep {s s' : St} {f f' : ℕ} (h : fstep f s = .next s' f') (hc : CL s.com) :
-    CL s'.com := by
-  unfold fstep at h
-  split_ifs at h
-  rcases hd : dec s.P with _ | ⟨P', w⟩ <;> simp only [hd] at h
-  · rcases hq : qend s with _ | s'' <;> simp only [hq] at h
-    · cases h
-    · simp only [FR.next.injEq] at h; obtain ⟨rfl, rfl⟩ := h
-      unfold qend at hq
-      rcases hc' : s.C with _ | _ <;> simp only [hc'] at hq
-      · split_ifs at hq; cases hq; exact .inl rfl
-      · cases hq; exact .inl rfl
-  · rcases hh : hr (w ++ [false]) with _ | r <;> simp only [hh] at h
-    · simp only [FR.next.injEq] at h; obtain ⟨rfl, rfl⟩ := h; exact hc
-    · split_ifs at h
-      · simp only [FR.next.injEq] at h; obtain ⟨rfl, rfl⟩ := h; exact CL_commit hc _
-      · simp only [FR.next.injEq] at h; obtain ⟨rfl, rfl⟩ := h; exact hc
-
 /-- The round stays at the same origin until cleanup. A failure on
 the second pass recovers one extra pair. -/
 theorem rounds {f : ℕ} {s : St} {e : Bool} (h : FEnd f s e) : ∀ (k : ℕ) (b : ℤ),
-    k ≤ s.P.length → CL s.com → Unary s → ZeroMark s k →
+    k ≤ s.P.length → Unary s → ZeroMark s k →
     (e = true → ∃ (d : ℕ) (b' : ℤ), d ≤ 1 ∧
       Bp (CS s k (f + rbn s) b) (K (Φ s + 5 + f + d) b')) ∧
     (e = false → ∃ b', Rq (CS s k (f + rbn s) b) (K (Φ s + 5 + f) b')) := by
   induction h with
-  | beep h => intro k b hk _ hu hs; exact ⟨fun _ => code_beep hk h hs hu, fun h' => by simp at h'⟩
+  | beep h => intro k b hk hu hs; exact ⟨fun _ => code_beep hk h hs hu, fun h' => by simp at h'⟩
   | quiet h =>
-    intro k b hk _ _ _
+    intro k b hk _ _
     exact ⟨fun h' => by simp at h', fun _ => ⟨_, code_quiet hk h⟩⟩
   | @next f f' s s' e h _ ih =>
-    intro k b hk hc hu _
-    obtain ⟨k', b', hk', hm, h1⟩ := code_next (b := b) hk hc hu h
+    intro k b hk hu _
+    obtain ⟨k', b', hk', hm, h1⟩ := code_next (b := b) hk hu h
     have hΦ := Φ_fstep h
-    obtain ⟨i1, i2⟩ := ih k' b' hk' (CL_fstep h hc) (unary_next h hu) hm
+    obtain ⟨i1, i2⟩ := ih k' b' hk' (unary_next h hu) hm
     rw [show Φ s + 5 + f = Φ s' + 5 + f' by omega]
     constructor
     · intro he
@@ -62,10 +44,10 @@ theorem rounds {f : ℕ} {s : St} {e : Bool} (h : FEnd f s e) : ∀ (k : ℕ) (b
       obtain ⟨a, h2⟩ := i2 he
       exact ⟨a, h1.trans h2⟩
 
-def Kst (g : ℕ) (b : ℤ) : GCfg (Fin 57) := K (g + 8) b
+def Kst (g : ℕ) (b : ℤ) : GCfg (Fin 56) := K (g + 9) b
 
 /-- A single transition moves the head by at most one cell. -/
-theorem head_le (c : GCfg (Fin 57)) (n : ℕ) :
+theorem head_le (c : GCfg (Fin 56)) (n : ℕ) :
     (Mm.step^[n] c).head ≤ c.head + n := by
   induction n with
   | zero => simp
@@ -91,15 +73,15 @@ theorem round_s0 {g : ℕ} {e : Bool} (h : FEnd g s0 e) (b : ℤ) :
   have hw : Rq (Kst g b) (CS s0 0 (g + rbn s0) (b - 2)) := writer g b
   obtain ⟨n1, hw'⟩ := hw
   have hn := write_time hw'
-  obtain ⟨i1, i2⟩ := rounds h 0 (b - 2) (Nat.zero_le _) (.inl rfl) (by simp [Unary, s0])
+  obtain ⟨i1, i2⟩ := rounds h 0 (b - 2) (Nat.zero_le _) (by simp [Unary, s0])
     (zeroMark_start _)
-  have hΦ : Φ s0 = 6 := rfl
+  have hΦ : Φ s0 = 7 := rfl
   refine ⟨fun he => ?_, fun he => ?_⟩
   · obtain ⟨d, a, hd, x, ⟨n2, h2⟩, hx, h3⟩ := i1 he
-    rw [show Φ s0 + 5 + g + d = g + 3 + d + 8 by omega] at h3
+    rw [show Φ s0 + 5 + g + d = g + 3 + d + 9 by omega] at h3
     exact ⟨x, n1 + n2, g + 3 + d, a, by omega, by omega, by omega, hw'.trans' h2, hx, h3⟩
   · obtain ⟨a, n2, h2⟩ := i2 he
-    rw [show Φ s0 + 5 + g = g + 3 + 8 by omega] at h2
+    rw [show Φ s0 + 5 + g = g + 3 + 9 by omega] at h2
     exact ⟨n1 + n2, a, by omega, hw'.trans' h2⟩
 
 /-- Single concrete step, allowing visits to the beep state during startup. -/
@@ -109,29 +91,33 @@ local macro "bootStep" : tactic => `(tactic| first
   | refine Ra.trans ⟨1, _, sVR (by rfl) rfl⟩ ?_
   | refine Ra.trans ⟨1, _, sVL (by rfl)⟩ ?_)
 
--- The explicit startup proof reduces 159 zipper transitions.
-set_option maxHeartbeats 1500000 in
-theorem pre_round : Ra Mm.init (Kst 1 (-12)) := by
+set_option maxHeartbeats 3000000 in
+-- Reducing all 251 startup transitions exceeds the default heartbeat limit.
+theorem pre_round : Ra Mm.init (Kst 2 (-14)) := by
   rw [init_zc, zc_blank]
   iterate 2 bootStep
   rw [zc_rebase]
   iterate 2 bootStep
   rw [zc_rebase]
-  iterate 4 bootStep
+  iterate 6 bootStep
+  rw [zc_blank]
+  iterate 2 bootStep
+  rw [zc_blank]
+  iterate 14 bootStep
   rw [zc_rebase]
-  iterate 8 bootStep
-  rw [zc_blank]
-  iterate 8 bootStep
-  rw [zc_blank]
-  iterate 16 bootStep
-  rw [zc_blank]
-  iterate 16 bootStep
-  rw [zc_rebase]
-  iterate 4 bootStep
-  rw [zc_rebase]
-  iterate 76 bootStep
-  rw [zc_blank]
   iterate 22 bootStep
+  rw [zc_rebase]
+  iterate 16 bootStep
+  rw [zc_blank]
+  iterate 24 bootStep
+  rw [zc_blank]
+  iterate 20 bootStep
+  rw [zc_rebase]
+  iterate 22 bootStep
+  rw [zc_rebase]
+  iterate 94 bootStep
+  rw [zc_blank]
+  iterate 26 bootStep
   rw [zc_rebase]
   bootStep
   conv_rhs =>
@@ -146,10 +132,10 @@ theorem starts (target : ℕ) (htarget : 1 ≤ target) :
   induction target, htarget using Nat.le_induction with
   | base =>
     obtain ⟨n, _, h⟩ := pre_round
-    refine ⟨1, n, -12, by decide, by decide, ?_, h.1⟩
+    refine ⟨2, n, -14, by decide, by decide, ?_, h.1⟩
     have hh := congrArg GCfg.head h.1
     by_contra hn
-    have : n < 1 := by omega
+    have : n < 2 := by omega
     interval_cases n <;> exact absurd hh (by unfold Kst K zc; decide)
   | succ k _ ih =>
     obtain ⟨g, t, b, hg, hu, ht, hs⟩ := ih
@@ -182,8 +168,8 @@ theorem quiet_after {T : ℕ} (hT : IReach s0 T) : ∀ j g t b, T ≤ g →
       have := quiet_after hT j (g + 3) (n + t) a (by omega) hs' (τ - n) (by omega)
       rwa [show τ - n + (n + t) = τ + t by omega] at this
 
-/-- **The 57-state machine beats `BB^[BB N] N` for `57 ≤ N ≤ 2^14`.** -/
-theorem BBB_gt_iterBB_sub {N : ℕ} (hN : 57 ≤ N) (hN' : N ≤ 2 ^ 14) : BB^[BB N] N < BBB N := by
+/-- **The 56-state machine beats `BB^[BB N] N` for `56 ≤ N ≤ 2^14`.** -/
+theorem BBB_gt_iterBB_sub {N : ℕ} (hN : 56 ≤ N) (hN' : N ≤ 2 ^ 14) : BB^[BB N] N < BBB N := by
   obtain ⟨T, hT⟩ := iterm s0
   obtain ⟨hTs, hT2⟩ := Tstar_bounds hN' hT
   obtain ⟨gT, tT, bT, hgT, -, -, hsT⟩ := starts T (by omega)
@@ -207,21 +193,27 @@ theorem BBB_gt_iterBB_sub {N : ℕ} (hN : 57 ≤ N) (hN' : N ≤ 2 ^ 14) : BB^[B
   have := le_BBB_of_beep Mm qb hfin h0 (N := N) (by simp; omega)
   omega
 
-/-- **Main result: `BB^[BB N] N < BBB N` for every `N ≥ 57`.** -/
-theorem BBB_gt_iterBB_57 : ∀ N ≥ 57, BB^[BB N] N < BBB N := fun N hN => by
+/-- **Main result: `BB^[BB N] N < BBB N` for every `N ≥ 56`.** -/
+theorem BBB_gt_iterBB_56 : ∀ N ≥ 56, BB^[BB N] N < BBB N := fun N hN => by
   by_cases h : N ≤ 2 ^ 14
   · exact BBB_gt_iterBB_sub hN h
   · exact BBB_gt_iterBB_400 N (by omega)
 
 /-- The same in the literature convention (one-based last-beep score). -/
+theorem BBBlit_gt_iterBB_56 : ∀ N ≥ 56, BB^[BB N] N < BBBlit N := fun N hN =>
+  lt_of_lt_of_le (BBB_gt_iterBB_56 N hN) (BBB_le_BBBlit N)
+
+theorem BBB_gt_iterBB_57 : ∀ N ≥ 57, BB^[BB N] N < BBB N := fun N hN =>
+  BBB_gt_iterBB_56 N (by omega)
+
 theorem BBBlit_gt_iterBB_57 : ∀ N ≥ 57, BB^[BB N] N < BBBlit N := fun N hN =>
-  lt_of_lt_of_le (BBB_gt_iterBB_57 N hN) (BBB_le_BBBlit N)
+  BBBlit_gt_iterBB_56 N (by omega)
 
 theorem BBB_gt_iterBB_63 : ∀ N ≥ 63, BB^[BB N] N < BBB N := fun N hN =>
-  BBB_gt_iterBB_57 N (by omega)
+  BBB_gt_iterBB_56 N (by omega)
 
 theorem BBBlit_gt_iterBB_63 : ∀ N ≥ 63, BB^[BB N] N < BBBlit N := fun N hN =>
-  BBBlit_gt_iterBB_57 N (by omega)
+  BBBlit_gt_iterBB_56 N (by omega)
 
 theorem BBB_gt_iterBB_64 : ∀ N ≥ 64, BB^[BB N] N < BBB N := fun N hN =>
   BBB_gt_iterBB_63 N (by omega)

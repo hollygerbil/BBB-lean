@@ -1,17 +1,17 @@
-# BBB(N) beats "BB iterated BB(N) times", for all N ≥ 57
+# BBB(N) beats "BB iterated BB(N) times", for all N ≥ 56
 
 A short, non-technical overview of this repository. For the file map and history see
 [README.md](README.md); for how to re-check the proof see [CHECKS.md](CHECKS.md).
 
-- The 57-state machine is available as [machine/bbb57.pdf](machine/bbb57.pdf) (annotated transition table),
-  [machine/bbb57.txt](machine/bbb57.txt) (bbchallenge text format, beep state `V`)
+- The 56-state machine is available as [machine/bbb56.pdf](machine/bbb56.pdf) (annotated transition table),
+  [machine/bbb56.txt](machine/bbb56.txt) (bbchallenge text format, beep state `V`)
 - Paper (400 version): [paper/BBB400.pdf](paper/BBB400.pdf)
 - Video explainer (400 version): https://youtu.be/o45EZpjTKSs
 
 ## Who did what
 
 The core idea of the construction is mine (Alon Yuval). Claude (Anthropic) wrote the Lean
-development through 74 states under my direction. The reductions from 74 to 57 and the corresponding
+development through 74 states under my direction. The reductions from 74 to 56 and the corresponding
 proofs were developed with Codex (OpenAI). Lean checks the result.
 
 ## The statement
@@ -24,7 +24,7 @@ In the usual notation this is BB<sup>BB(N)</sup>(N), with the superscript meanin
 composition, not a power. For example, the number of nested BB's in F(5) is
 BB(5) = 47,176,870.
 
-**Theorem (Lean):** for every N ≥ 57, **F(N) < BBB(N)**.
+**Theorem (Lean):** for every N ≥ 56, **F(N) < BBB(N)**.
 
 [`BBB.Coq.main`](BBB/Coq.lean) proves `MainStatement` in [`BBB/Spec.lean`](BBB/Spec.lean).
 
@@ -50,7 +50,7 @@ After the general proof, I directed Claude to optimize the construction. The wor
 a specialized beeper, a verified compiler down to a single-tape, 2-symbol TM, and a
 400-state machine whose state count is checked by the kernel. The Lean proof stayed valid
 at every step. The bound went down over successive optimizations:
-1.4·10¹¹ → 4,312 → 539 → 400 → 84 → 74 → 71 → 70 → 69 → 68 → 67 → 65 → 64 → 63 → 62 → 61 → 60 → 58 → 57.
+1.4·10¹¹ → 4,312 → 539 → 400 → 84 → 74 → 71 → 70 → 69 → 68 → 67 → 65 → 64 → 63 → 62 → 61 → 60 → 58 → 57 → 56.
 
 ### From 400 to 84
 
@@ -158,6 +158,13 @@ The [57-state machine](notes/proof-57.md) sets the flag of the queue's
 initial one while reserving its space. On a short tape the same action
 creates an extra pair of ones that the cleanup routine can already handle.
 
+### From 57 to 56
+
+The [56-state machine](notes/proof-56.md) reads each new program from
+its most significant bit. It also erases the boundaries between completed
+runs. Only their total length matters for the next round of enumeration.
+These changes let more tape scans use the same states.
+
 ## Credit
 
 The problem and the tools come from:
@@ -187,7 +194,7 @@ The step from 400 to 84 builds on:
   with compatible rows;
 - bitwise cyclic tag, the guest language of the 84-, 74- and 71-state machines.
 
-Everything from 400 to 57 is also checked by Lean, with the same trusted definitions.
+Everything from 400 to 56 is also checked by Lean, with the same trusted definitions.
 
 ## Definitions and checking
 

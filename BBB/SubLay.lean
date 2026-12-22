@@ -15,19 +15,19 @@ end at the `v` of the first other pair).
 namespace BBB
 namespace Sub
 
-def Rq (c c' : GCfg (Fin 57)) : Prop := ∃ n, RR c c' n false
+def Rq (c c' : GCfg (Fin 56)) : Prop := ∃ n, RR c c' n false
 
-def Ra (c c' : GCfg (Fin 57)) : Prop := ∃ n e, RR c c' n e
+def Ra (c c' : GCfg (Fin 56)) : Prop := ∃ n e, RR c c' n e
 
-theorem Rq.refl (c : GCfg (Fin 57)) : Rq c c := ⟨0, RR.refl c⟩
+theorem Rq.refl (c : GCfg (Fin 56)) : Rq c c := ⟨0, RR.refl c⟩
 
-theorem Rq.trans {a b c : GCfg (Fin 57)} (h1 : Rq a b) (h2 : Rq b c) : Rq a c := by
+theorem Rq.trans {a b c : GCfg (Fin 56)} (h1 : Rq a b) (h2 : Rq b c) : Rq a c := by
   obtain ⟨n, h1⟩ := h1; obtain ⟨m, h2⟩ := h2; exact ⟨n + m, h1.trans' h2⟩
 
-theorem Rq.ra {a b : GCfg (Fin 57)} (h : Rq a b) : Ra a b := by
+theorem Rq.ra {a b : GCfg (Fin 56)} (h : Rq a b) : Ra a b := by
   obtain ⟨n, h⟩ := h; exact ⟨n, false, h⟩
 
-theorem Ra.trans {a b c : GCfg (Fin 57)} (h1 : Ra a b) (h2 : Ra b c) : Ra a c := by
+theorem Ra.trans {a b c : GCfg (Fin 56)} (h1 : Ra a b) (h2 : Ra b c) : Ra a c := by
   obtain ⟨n, e, h1⟩ := h1; obtain ⟨m, e', h2⟩ := h2; exact ⟨n + m, _, h1.trans h2⟩
 
 theorem zc_eq {q : Q} {b : ℤ} {l r l' r' : List Pr} {s : Bool}
@@ -37,68 +37,68 @@ theorem zc_eq {q : Q} {b : ℤ} {l r l' r' : List Pr} {s : Bool}
 
 /-! ## Single steps, continuation style -/
 
-theorem cFR {q q' : Q} {b : ℤ} {l r : List Pr} {p : Pr} {w : Bool} {c : GCfg (Fin 57)}
+theorem cFR {q q' : Q} {b : ℤ} {l r : List Pr} {p : Pr} {w : Bool} {c : GCfg (Fin 56)}
     (h : δr q p.1 = some (w, true, q')) (hq : q ≠ .Ff1)
     (k : Rq (zc q' b l ((w, p.2) :: r) true) c) : Rq (zc q b l (p :: r) false) c := by
   have := sFR (b := b) (l := l) (r := r) h; rw [bf hq] at this
   exact Rq.trans ⟨1, this⟩ k
 
-theorem cFL {q q' : Q} {b : ℤ} {l r : List Pr} {p p' : Pr} {w : Bool} {c : GCfg (Fin 57)}
+theorem cFL {q q' : Q} {b : ℤ} {l r : List Pr} {p p' : Pr} {w : Bool} {c : GCfg (Fin 56)}
     (h : δr q p.1 = some (w, false, q')) (hq : q ≠ .Ff1)
     (k : Rq (zc q' b l (p' :: (w, p.2) :: r) true) c) : Rq (zc q b (p' :: l) (p :: r) false) c := by
   have := sFL (b := b) (l := l) (r := r) (p' := p') h; rw [bf hq] at this
   exact Rq.trans ⟨1, this⟩ k
 
-theorem cVR {q q' : Q} {b : ℤ} {l r : List Pr} {p : Pr} {w : Bool} {c : GCfg (Fin 57)}
+theorem cVR {q q' : Q} {b : ℤ} {l r : List Pr} {p : Pr} {w : Bool} {c : GCfg (Fin 56)}
     (h : δr q p.2 = some (w, true, q')) (hq : q ≠ .Ff1)
     (k : Rq (zc q' b ((p.1, w) :: l) r false) c) : Rq (zc q b l (p :: r) true) c := by
   have := sVR (b := b) (l := l) (r := r) h rfl; rw [bf hq] at this
   exact Rq.trans ⟨1, this⟩ k
 
-theorem cVL {q q' : Q} {b : ℤ} {l r : List Pr} {p : Pr} {w : Bool} {c : GCfg (Fin 57)}
+theorem cVL {q q' : Q} {b : ℤ} {l r : List Pr} {p : Pr} {w : Bool} {c : GCfg (Fin 56)}
     (h : δr q p.2 = some (w, false, q')) (hq : q ≠ .Ff1)
     (k : Rq (zc q' b l ((p.1, w) :: r) false) c) : Rq (zc q b l (p :: r) true) c := by
   have := sVL (b := b) (l := l) (r := r) h; rw [bf hq] at this
   exact Rq.trans ⟨1, this⟩ k
 
 /-- Moves that keep the symbol, for a symbolic cell. -/
-theorem cFRm {q q' : Q} {b : ℤ} {l r : List Pr} {p : Pr} {c : GCfg (Fin 57)}
+theorem cFRm {q q' : Q} {b : ℤ} {l r : List Pr} {p : Pr} {c : GCfg (Fin 56)}
     (h : ∀ x, δr q x = some (x, true, q')) (hq : q ≠ .Ff1)
     (k : Rq (zc q' b l (p :: r) true) c) : Rq (zc q b l (p :: r) false) c :=
   cFR (h p.1) hq k
 
-theorem cFLm {q q' : Q} {b : ℤ} {l r : List Pr} {p p' : Pr} {c : GCfg (Fin 57)}
+theorem cFLm {q q' : Q} {b : ℤ} {l r : List Pr} {p p' : Pr} {c : GCfg (Fin 56)}
     (h : ∀ x, δr q x = some (x, false, q')) (hq : q ≠ .Ff1)
     (k : Rq (zc q' b l (p' :: p :: r) true) c) : Rq (zc q b (p' :: l) (p :: r) false) c :=
   cFL (h p.1) hq k
 
-theorem cVRm {q q' : Q} {b : ℤ} {l r : List Pr} {p : Pr} {c : GCfg (Fin 57)}
+theorem cVRm {q q' : Q} {b : ℤ} {l r : List Pr} {p : Pr} {c : GCfg (Fin 56)}
     (h : ∀ x, δr q x = some (x, true, q')) (hq : q ≠ .Ff1)
     (k : Rq (zc q' b (p :: l) r false) c) : Rq (zc q b l (p :: r) true) c :=
   cVR (h p.2) hq k
 
-theorem cVLm {q q' : Q} {b : ℤ} {l r : List Pr} {p : Pr} {c : GCfg (Fin 57)}
+theorem cVLm {q q' : Q} {b : ℤ} {l r : List Pr} {p : Pr} {c : GCfg (Fin 56)}
     (h : ∀ x, δr q x = some (x, false, q')) (hq : q ≠ .Ff1)
     (k : Rq (zc q' b l (p :: r) false) c) : Rq (zc q b l (p :: r) true) c :=
   cVL (h p.2) hq k
 
 /-- Rows that write a constant, for a symbolic cell. -/
-theorem cFRc {q q' : Q} {b : ℤ} {l r : List Pr} {p : Pr} {w : Bool} {c : GCfg (Fin 57)}
+theorem cFRc {q q' : Q} {b : ℤ} {l r : List Pr} {p : Pr} {w : Bool} {c : GCfg (Fin 56)}
     (h : ∀ x, δr q x = some (w, true, q')) (hq : q ≠ .Ff1)
     (k : Rq (zc q' b l ((w, p.2) :: r) true) c) : Rq (zc q b l (p :: r) false) c :=
   cFR (h p.1) hq k
 
-theorem cFLc {q q' : Q} {b : ℤ} {l r : List Pr} {p p' : Pr} {w : Bool} {c : GCfg (Fin 57)}
+theorem cFLc {q q' : Q} {b : ℤ} {l r : List Pr} {p p' : Pr} {w : Bool} {c : GCfg (Fin 56)}
     (h : ∀ x, δr q x = some (w, false, q')) (hq : q ≠ .Ff1)
     (k : Rq (zc q' b l (p' :: (w, p.2) :: r) true) c) : Rq (zc q b (p' :: l) (p :: r) false) c :=
   cFL (h p.1) hq k
 
-theorem cVRc {q q' : Q} {b : ℤ} {l r : List Pr} {p : Pr} {w : Bool} {c : GCfg (Fin 57)}
+theorem cVRc {q q' : Q} {b : ℤ} {l r : List Pr} {p : Pr} {w : Bool} {c : GCfg (Fin 56)}
     (h : ∀ x, δr q x = some (w, true, q')) (hq : q ≠ .Ff1)
     (k : Rq (zc q' b ((p.1, w) :: l) r false) c) : Rq (zc q b l (p :: r) true) c :=
   cVR (h p.2) hq k
 
-theorem cVLc {q q' : Q} {b : ℤ} {l r : List Pr} {p : Pr} {w : Bool} {c : GCfg (Fin 57)}
+theorem cVLc {q q' : Q} {b : ℤ} {l r : List Pr} {p : Pr} {w : Bool} {c : GCfg (Fin 56)}
     (h : ∀ x, δr q x = some (w, false, q')) (hq : q ≠ .Ff1)
     (k : Rq (zc q' b l ((p.1, w) :: r) false) c) : Rq (zc q b l (p :: r) true) c :=
   cVL (h p.2) hq k
@@ -140,7 +140,7 @@ theorem wR {X Xv : Q} {b : ℤ} (g : Pr → Pr) (hX : X ≠ .Ff1) (hXv : Xv ≠ 
 
 /-- Right walk followed by more. -/
 theorem kR {X Xv : Q} {b : ℤ} (g : Pr → Pr) (hX : X ≠ .Ff1) (hXv : Xv ≠ .Ff1)
-    {xs l r : List Pr} {c : GCfg (Fin 57)} (h : ∀ p ∈ xs, δr X p.1 = some ((g p).1, true, Xv) ∧
+    {xs l r : List Pr} {c : GCfg (Fin 56)} (h : ∀ p ∈ xs, δr X p.1 = some ((g p).1, true, Xv) ∧
       δr Xv p.2 = some ((g p).2, true, X))
     (k : Rq (zc X b ((xs.map g).reverse ++ l) r false) c) : Rq (zc X b l (xs ++ r) false) c :=
   (wR g hX hXv xs l r h).trans k
@@ -170,7 +170,7 @@ theorem wL {Xv : Q} {X : Pr → Q} {b : ℤ} (g : Pr → Pr) (hXv : Xv ≠ .Ff1)
 /-- Left walk followed by more. -/
 theorem kL {Y Xv : Q} {X : Pr → Q} {b : ℤ} (g : Pr → Pr) (hXv : Xv ≠ .Ff1)
     (hX : ∀ x, X x ≠ .Ff1) {rys : List Pr} {z : Pr} {w : Bool} {q : Pr} {l r : List Pr}
-    {c : GCfg (Fin 57)} (hY : δr Y z.1 = some (w, false, Xv)) (hYq : Y ≠ .Ff1)
+    {c : GCfg (Fin 56)} (hY : δr Y z.1 = some (w, false, Xv)) (hYq : Y ≠ .Ff1)
     (h : ∀ x ∈ rys, δr Xv x.2 = some ((g x).2, false, X x) ∧ δr (X x) x.1 = some ((g x).1, false, Xv))
     (k : Rq (zc Xv b l (q :: (rys.map g).reverse ++ (w, z.2) :: r) true) c) :
     Rq (zc Y b (rys ++ q :: l) (z :: r) false) c :=
@@ -204,16 +204,16 @@ notation "uP" => Prod.mk true
 notation "fuelP" => ((false, true) : Pr)
 notation "Sp" => ((true, true) : Pr)
 
-theorem Rq.of_l {q : Q} {b : ℤ} {l l' r : List Pr} {s : Bool} {c : GCfg (Fin 57)}
+theorem Rq.of_l {q : Q} {b : ℤ} {l l' r : List Pr} {s : Bool} {c : GCfg (Fin 56)}
     (h : Rq (zc q b l' r s) c) (e : l = l') : Rq (zc q b l r s) c := e ▸ h
 
-theorem Rq.of_r {q : Q} {b : ℤ} {l r r' : List Pr} {s : Bool} {c : GCfg (Fin 57)}
+theorem Rq.of_r {q : Q} {b : ℤ} {l r r' : List Pr} {s : Bool} {c : GCfg (Fin 56)}
     (h : Rq (zc q b l r' s) c) (e : r = r') : Rq (zc q b l r s) c := e ▸ h
 
 theorem Rq.fin {q : Q} {b : ℤ} {l r l' r' : List Pr} {s : Bool} (e1 : l = l') (e2 : r = r') :
     Rq (zc q b l r s) (zc q b l' r' s) := e1 ▸ e2 ▸ Rq.refl _
 
-theorem Ra.of_l {q : Q} {b : ℤ} {l l' r : List Pr} {s : Bool} {c : GCfg (Fin 57)}
+theorem Ra.of_l {q : Q} {b : ℤ} {l l' r : List Pr} {s : Bool} {c : GCfg (Fin 56)}
     (h : Ra (zc q b l' r s) c) (e : l = l') : Ra (zc q b l r s) c := e ▸ h
 
 /-! ## Walk hypotheses, piece by piece -/
@@ -271,7 +271,7 @@ theorem hyp0R {X Xv : Q} (h1 : δr X false = some (false, true, Xv))
 theorem cross {X1 X2 X2v : Q} {wf : Bool} {b : ℤ} (h1 : δr X1 false = some (wf, true, X2v))
     (h2 : δr X2 false = some (wf, true, X2v)) (hv : ∀ c, δr X2v c = some (c, true, X2))
     (q1 : X1 ≠ .Ff1) (q2 : X2 ≠ .Ff1) (q3 : X2v ≠ .Ff1) {Y0 l r : List Pr} (hne : Y0 ≠ [])
-    (hf : ∀ y ∈ Y0, y.1 = false) {c : GCfg (Fin 57)}
+    (hf : ∀ y ∈ Y0, y.1 = false) {c : GCfg (Fin 56)}
     (k : Rq (zc X2 b ((Y0.map (fun y => (wf, y.2))).reverse ++ l) r false) c) :
     Rq (zc X1 b l (Y0 ++ r) false) c := by
   obtain ⟨y, Yt, rfl⟩ := List.exists_cons_of_ne_nil hne
@@ -288,7 +288,7 @@ theorem cross {X1 X2 X2v : Q} {wf : Bool} {b : ℤ} (h1 : δr X1 false = some (w
     simp
 
 /-- `kR` with the states inferred (hypothesis first). -/
-theorem kR' {X Xv : Q} {b : ℤ} (g : Pr → Pr) {xs l r : List Pr} {c : GCfg (Fin 57)}
+theorem kR' {X Xv : Q} {b : ℤ} (g : Pr → Pr) {xs l r : List Pr} {c : GCfg (Fin 56)}
     (h : ∀ p ∈ xs, δr X p.1 = some ((g p).1, true, Xv) ∧ δr Xv p.2 = some ((g p).2, true, X))
     (hX : X ≠ .Ff1) (hXv : Xv ≠ .Ff1)
     (k : Rq (zc X b ((xs.map g).reverse ++ l) r false) c) : Rq (zc X b l (xs ++ r) false) c :=
@@ -298,7 +298,7 @@ theorem kR' {X Xv : Q} {b : ℤ} (g : Pr → Pr) {xs l r : List Pr} {c : GCfg (F
 theorem cross' {X1 X2 X2v : Q} {wf : Bool} {b : ℤ} (h1 : δr X1 false = some (wf, true, X2v))
     (hv : ∀ c, δr X2v c = some (c, true, X2)) (h2 : δr X2 false = some (wf, true, X2v))
     (q1 : X1 ≠ .Ff1) (q2 : X2 ≠ .Ff1) (q3 : X2v ≠ .Ff1) {Y0 l r : List Pr} (hne : Y0 ≠ [])
-    (hf : ∀ y ∈ Y0, y.1 = false) {c : GCfg (Fin 57)}
+    (hf : ∀ y ∈ Y0, y.1 = false) {c : GCfg (Fin 56)}
     (k : Rq (zc X2 b ((Y0.map (fun y => (wf, y.2))).reverse ++ l) r false) c) :
     Rq (zc X1 b l (Y0 ++ r) false) c :=
   cross h1 h2 hv q1 q2 q3 hne hf k

@@ -4,22 +4,21 @@ import BBB.SubRound
 # sub100: size of the ideal consumption `T*`
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 57-state construction by Codex (OpenAI).
+Adapted for the 56-state construction by Codex (OpenAI).
 
-The potential `Φ` counts C, P, committed pairs and reusable placement pairs.
-It grows by the consumption of each ideal step, so `T* ≥ |P| - 5`
-for every state of the ideal run. A query on a program `P` with last bit `1`
-produces `|P| + 3 + G P` bits, where `G P` is the total usage in the countdown.
-Programs starting with a delete give `G P ≥ 2 ^ (|P| - 2)` for `|P| ≥ 3`.
-By `Sub.dom`, we have `G P ≥ 2 * BB m + 2` when `Lb69 m ≤ |P|`.
-Two passes of the counter `C` then give
-`T* > BB^[BB N] N` for every `N ≤ 2 ^ 14` (`Tstar_gt`).
+The potential `Φ` counts the counter, program, committed pairs and reusable
+placement pairs. Every ideal step increases it by the cost of that step.
+A query enumerates the predecessors of `P` in decreasing order and reads
+each one most significant bit first. At least half the words begin with
+a delete. Their cost gives the exponential lower bound `2 ^ |P| ≤ G P`.
+Each new query has a block of leading ones covering at least half the
+program. This places the padded programs from `dom_pad` in the countdown.
 -/
 
 namespace BBB
 namespace Sub
 
-open V2 Classical
+open V2
 
 /-! ## Potential and ideal paths -/
 
@@ -37,20 +36,20 @@ theorem Φ_istep {s s' : St} {c : ℕ} (h : istep s = .next s' c) : Φ s' = Φ s
       rcases hc : s.C with _ | ⟨x, C'⟩ <;> simp only [hc] at hq
       · split_ifs at hq
         cases hq
-        simp only [Φ, St.need, hc, List.length_replicate, List.length_nil,
+        simp only [Φ, normCom, St.need, hc, List.length_replicate, List.length_nil,
           Bool.false_eq_true, ↓reduceIte]
         split_ifs <;> omega
       · cases hq
-        simp only [Φ, merged, St.need, hc, List.length_append, List.length_replicate,
+        simp only [Φ, merged, normCom, St.need, hc, List.length_append, List.length_replicate,
           List.length_cons, List.length_nil, Bool.false_eq_true, ↓reduceIte]
         split_ifs <;> omega
   · simp only [hd] at h
     have hl := (dec_val hd).2
-    rcases hh : hr (w ++ [false]) with _ | r
+    rcases hh : hr (P'.reverse ++ [false]) with _ | r
     · simp only [hh, IR.next.injEq] at h; obtain ⟨rfl, rfl⟩ := h
-      cases hrb : s.rb <;> simp [Φ, rollback, St.need, hrb] <;> omega
+      cases hrb : s.rb <;> simp [Φ, rollback, normCom, St.need, hrb] <;> omega
     · simp only [hh, IR.next.injEq] at h; obtain ⟨rfl, rfl⟩ := h
-      cases hrb : s.rb <;> simp [Φ, commit, St.need, hrb] <;> omega
+      cases hrb : s.rb <;> simp [Φ, commit, normCom, St.need, hrb] <;> omega
 
 /-- Ideal steps from `s` to `s'`. -/
 inductive IPath : St → St → Prop
@@ -87,104 +86,39 @@ noncomputable def usage (w : List Bool) : ℕ :=
 
 /-- Total usage over the countdown of `P`. -/
 noncomputable def G (P : List Bool) : ℕ :=
-  match h : dec P with
+  match _h : dec P with
   | none => 0
-  | some (P', w) => usage w + G P'
+  | some (P', _) => usage P'.reverse + G P'
 termination_by ofBits P
-decreasing_by have := (dec_val h).1; omega
+decreasing_by have := (dec_val _h).1; omega
 
-theorem G_some {P P' w : List Bool} (h : dec P = some (P', w)) : G P = usage w + G P' := by
+theorem G_some {P P' w : List Bool} (h : dec P = some (P', w)) : G P = usage P'.reverse + G P' := by
   rw [G]; split <;> simp_all
 
 theorem G_none {P : List Bool} (h : dec P = none) : G P = 0 := by
   rw [G]; split <;> simp_all
 
-/-- Committed bits are empty or start with `RS` (`0`) and end with a dead pair `1`. -/
-def CL (l : List Bool) : Prop := l = [] ∨ (l.getLast? = some true ∧ l.head? = some false)
-
-theorem CL.head {l : List Bool} (h : CL l) : l = [] ∨ l.head? = some false := by
-  rcases h with h | ⟨-, h⟩
-  · exact .inl h
-  · exact .inr h
-
-theorem CL_commit {l : List Bool} (hc : CL l) (r : ℕ) :
-    CL (l ++ false :: List.replicate (r + 1) true) := by
-  right
-  constructor
-  · rw [show l ++ false :: List.replicate (r + 1) true =
-      (l ++ false :: List.replicate r true) ++ [true] by simp [List.replicate_succ']]
-    rw [List.getLast?_append]; rfl
-  · rcases hc.head with rfl | h
-    · simp
-    · cases l with
-      | nil => simp
-      | cons a t => simpa using h
-
-theorem countdown : ∀ n (s : St), ofBits s.P = n → CL s.com →
+theorem countdown : ∀ n (s : St), ofBits s.P = n →
     ∃ s', IPath s s' ∧ dec s'.P = none ∧ s'.flag = s.flag ∧ s'.C = s.C ∧
-      s'.P.length = s.P.length ∧ s'.com.length = s.com.length + G s.P ∧ CL s'.com
-  | 0, s, h, hc => ⟨s, .refl s, dec_none_iff.mpr h, rfl, rfl, rfl,
-      by simp [G_none (dec_none_iff.mpr h)], hc⟩
-  | n + 1, s, h, hc => by
+      s'.P.length = s.P.length ∧ s'.com.length = s.com.length + G s.P
+  | 0, s, h => ⟨s, .refl s, dec_none_iff.mpr h, rfl, rfl, rfl,
+      by simp [G_none (dec_none_iff.mpr h)]⟩
+  | n + 1, s, h => by
     obtain ⟨P', w, hd⟩ := dec_some_of (show ofBits s.P ≠ 0 by omega)
     have hv := dec_val hd
-    rcases hh : hr (w ++ [false]) with _ | r
+    rcases hh : hr (P'.reverse ++ [false]) with _ | r
     · have hs : istep s = .next (rollback s P') s.need := by
         unfold istep; simp [hd, hh]
-      obtain ⟨s', h1, h2, h3, h4, h5, h6, h7⟩ :=
-        countdown n (rollback s P') (by simp [rollback]; omega) hc
-      refine ⟨s', .step hs h1, h2, h3, h4, by rw [h5]; simp [rollback, hv.2], ?_, h7⟩
-      rw [h6, G_some hd]; simp [rollback, usage, hh]
+      obtain ⟨s', h1, h2, h3, h4, h5, h6⟩ :=
+        countdown n (rollback s P') (by simp [rollback]; omega)
+      refine ⟨s', .step hs h1, h2, h3, h4, by rw [h5]; simp [rollback, hv.2], ?_⟩
+      rw [h6, G_some hd]; simp [rollback, normCom, usage, hh]
     · have hs : istep s = .next (commit s P' r) (s.need + r) := by
         unfold istep; simp [hd, hh]
-      obtain ⟨s', h1, h2, h3, h4, h5, h6, h7⟩ :=
-        countdown n (commit s P' r) (by simp [commit]; omega) (CL_commit hc _)
-      refine ⟨s', .step hs h1, h2, h3, h4, by rw [h5]; simp [commit, hv.2], ?_, h7⟩
-      rw [h6, G_some hd]; simp [commit, usage, hh]; omega
-
-theorem merged_last {s : St} (hc : CL s.com) : (merged s).getLast? = some true := by
-  unfold merged
-  rcases hc with h | ⟨h, -⟩
-  · rw [h]; simp
-  · rw [List.getLast?_append, h]; simp
-
-/-- Query start: nothing committed, `P` empty or with top bit `1`. -/
-def QS (s : St) : Prop := s.com = [] ∧ (s.P = [] ∨ s.P.getLast? = some true)
-
-/-- **A query ending in a merge.** -/
-theorem query {s : St} (hq : QS s) (hC : s.C.length ≠ 0) :
-    ∃ s'', IPath s s'' ∧ QS s'' ∧ s''.flag = s.flag ∧
-      s''.C.length + 1 = s.C.length ∧ s''.P.length = s.P.length + 3 + G s.P := by
-  obtain ⟨s', h1, h2, h3, h4, h5, h6, h7⟩ := countdown _ s rfl (by rw [hq.1]; left; rfl)
-  rcases hc : s.C with _ | ⟨x, C'⟩
-  · simp [hc] at hC
-  have hq' : qend s' = some ⟨s'.flag, C', merged s', [], false⟩ := by
-    unfold qend; rw [h4, hc]
-  have hs : istep s' = .next ⟨s'.flag, C', merged s', [], false⟩ s'.need := by
-    unfold istep; simp [h2, hq']
-  refine ⟨_, h1.trans (.step hs (.refl _)), ⟨rfl, Or.inr (merged_last h7)⟩, h3, ?_, ?_⟩
-  · rfl
-  · change (merged s').length = s.P.length + 3 + G s.P
-    simp only [merged, List.length_append, List.length_replicate, List.length_cons,
-      List.length_nil]
-    rw [h5, h6, hq.1]; simp
-
-/-- At the first underflow of `C`, renaming retains at least the length of the
-old `P` in new counter bits. The committed pairs form a valid new `P`. -/
-theorem query_rn {s : St} (hq : QS s) (hC : s.C.length = 0) (hf : s.flag = false) :
-    ∃ s'', IPath s s'' ∧ QS s'' ∧ s''.flag = true ∧
-      s.C.length + s.P.length + 2 ≤ s''.C.length ∧ s''.C.head? = some true := by
-  obtain ⟨s', h1, h2, h3, h4, h5, -, h7⟩ := countdown _ s rfl (by rw [hq.1]; left; rfl)
-  have hc : s'.C = [] := by rw [h4]; exact List.length_eq_zero_iff.mp hC
-  let next : St := ⟨true, List.replicate (s'.P.length + 2) true, s'.com, [], false⟩
-  have hq' : qend s' = some next := by
-    unfold qend; rw [hc]; simp [h3, hf, next]
-  have hs : istep s' = .next next s'.need := by
-    unfold istep; simp [h2, hq']
-  refine ⟨_, h1.trans (.step hs (.refl _)), ⟨rfl, ?_⟩, rfl, ?_, ?_⟩
-  · exact Or.imp_right And.left h7
-  · simp [next, hC, h5]
-  · simp [next, List.head?_replicate]
+      obtain ⟨s', h1, h2, h3, h4, h5, h6⟩ :=
+        countdown n (commit s P' r) (by simp [commit]; omega)
+      refine ⟨s', .step hs h1, h2, h3, h4, by rw [h5]; simp [commit, hv.2], ?_⟩
+      rw [h6, G_some hd]; simp [commit, normCom, usage, hh]; omega
 
 /-! ## Lower bounds on `G` -/
 
@@ -201,54 +135,13 @@ theorem G_mono : ∀ n (P Q : List Bool), ofBits P - ofBits Q = n → P.length =
 theorem G_mono' {P Q : List Bool} (hl : P.length = Q.length) (hle : ofBits Q ≤ ofBits P) :
     G Q ≤ G P := G_mono _ P Q rfl hl hle
 
-theorem ofBits_replicate_false (l : List Bool) : ∀ j : ℕ,
-    ofBits (List.replicate j false ++ l) = 2 ^ j * ofBits l
-  | 0 => by simp
-  | j + 1 => by
-    rw [List.replicate_succ, List.cons_append, ofBits_cons, ofBits_replicate_false l j, pow_succ]
-    simp; ring
-
 theorem top_bit {P : List Bool} (h : P.getLast? = some true) : 2 ^ (P.length - 1) ≤ ofBits P := by
   obtain ⟨a, rfl⟩ : ∃ a, P = a ++ [true] := by
     rcases List.eq_nil_or_concat P with rfl | ⟨a, y, rfl⟩
     · simp at h
-    · simp at h; exact ⟨a, by subst h; simp⟩
+    · have hy : y = true := by simpa using h
+      exact ⟨a, by simp [hy]⟩
   rw [ofBits_append_single]; simp
-
-theorem low_top {w : List Bool} (h : w.getLast? = some false) :
-    ofBits w < 2 ^ (w.length - 1) := by
-  obtain ⟨a, rfl⟩ : ∃ a, w = a ++ [false] := by
-    rcases List.eq_nil_or_concat w with rfl | ⟨a, y, rfl⟩
-    · simp at h
-    · simp at h; exact ⟨a, by subst h; simp⟩
-  rw [ofBits_append_single]; simpa using ofBits_lt a
-
-/-- **Every word with top bit `0` and length `< |P|` is run.** -/
-theorem usage_le_G {P w : List Bool} (hP : P.getLast? = some true) (hw : w.getLast? = some false)
-    (hl : w.length + 1 ≤ P.length) : usage w ≤ G P := by
-  set j := P.length - 1 - w.length
-  have hQ : G (List.replicate j false ++ true :: w) = usage w +
-      G (List.replicate j true ++ false :: w) := G_some (dec_spec w j)
-  have h1 := top_bit hP
-  have h2 := low_top hw
-  have hwl : 1 ≤ w.length := by
-    rcases w with _ | ⟨a, w⟩
-    · simp at hw
-    · simp
-  have hv : ofBits (List.replicate j false ++ true :: w) < 2 ^ (P.length - 1) := by
-    have e : ofBits (true :: w) = 1 + 2 * ofBits w := by simp
-    rw [ofBits_replicate_false, e]
-    have : 2 ^ (P.length - 1) = 2 ^ j * 2 ^ w.length := by
-      rw [← pow_add]; congr 1; omega
-    rw [this]
-    have h3 : 2 ^ w.length = 2 * 2 ^ (w.length - 1) := by
-      rw [← pow_succ']; congr 1; omega
-    have h4 : 0 < 2 ^ j := by positivity
-    rw [h3]
-    nlinarith
-  have := G_mono' (P := P) (Q := List.replicate j false ++ true :: w)
-    (by simp; omega) (by omega)
-  omega
 
 /-- `n`-bit binary representation, LSB first. -/
 def bitsN : ℕ → ℕ → List Bool
@@ -270,52 +163,157 @@ theorem usage_del (t : List Bool) : usage (false :: t) = 2 := by
   unfold usage
   rw [show (false :: t) ++ [false] = false :: (t ++ [false]) from rfl, hr_eq (halts_del _)]
 
-/-- Both programs selected by the initial countdown delete immediately. -/
-theorem seed_usage : G [false, true] = 4 := by
-  rw [G_some (P' := [true, false]) (w := []) (by rfl),
-    G_some (P' := [false, false]) (w := [false]) (by rfl), usage_del,
-    G_none (by rfl)]
-  unfold usage
-  rw [show [] ++ [false] = [false] from rfl, hr_eq (halts_del _)]
+/-- Exactly those predecessors with top bit zero contribute two pairs
+immediately, since reversing them puts a delete first. -/
+theorem G_del : ∀ n (P : List Bool), ofBits P = n →
+    n ≤ 2 ^ (P.length - 1) → G P = 2 * n
+  | 0, P, h, _ => by rw [G_none (dec_none_iff.mpr h)]
+  | n + 1, P, h, hl => by
+    obtain ⟨P', w, hd⟩ := dec_some_of (show ofBits P ≠ 0 by omega)
+    have hv := dec_val hd
+    have hlt : ofBits P' < 2 ^ (P'.length - 1) := by rw [hv.2]; omega
+    rw [G_some hd, G_del n P' (by omega) (by omega)]
+    rcases List.eq_nil_or_concat P' with rfl | ⟨a, b, rfl⟩
+    · rw [show [].reverse = ([] : List Bool) by rfl]
+      unfold usage
+      rw [show [] ++ [false] = [false] by rfl, hr_eq (halts_del [])]
+      simp; omega
+    rw [List.concat_eq_append] at hlt ⊢
+    cases b
+    · rw [List.reverse_append]
+      change usage (false :: a.reverse) + _ = _
+      rw [usage_del]; omega
+    · exact absurd (top_bit (P := a ++ [true]) (by simp)) (not_le.mpr hlt)
 
-/-- Programs starting with a delete: `G` over values `≤ 4m+1` (length `x + 2`). -/
-theorem G_del (x : ℕ) : ∀ m, m < 2 ^ x →
-    2 * (m + 1) ≤ G (true :: false :: bitsN x m)
-  | 0, _ => by
-    rw [G_some (P' := false :: false :: bitsN x 0) (w := false :: bitsN x 0) (by simp [dec]),
-      usage_del]; omega
-  | m + 1, hm => by
-    rw [G_some (P' := false :: false :: bitsN x (m + 1)) (w := false :: bitsN x (m + 1))
-      (by simp [dec]), usage_del]
-    have ih := G_del x m (by omega)
-    have := G_mono' (P := false :: false :: bitsN x (m + 1)) (Q := true :: false :: bitsN x m)
-      (by simp [bitsN_length]) (by simp [bitsN_val x (m + 1) hm, bitsN_val x m (by omega)]; omega)
-    omega
+/-- A query begins with at least half the bits equal to one, counting
+from the most significant end. -/
+def High (P : List Bool) : Prop :=
+  ∃ lo n, P = lo ++ List.replicate n true ∧ lo.length ≤ n ∧ 0 < n
 
-/-- **Growth.** -/
-theorem G_grow {P : List Bool} (hP : P.getLast? = some true) (hl : 3 ≤ P.length) :
-    2 ^ (P.length - 2) ≤ G P := by
-  obtain ⟨x, hx⟩ : ∃ x, P.length = x + 3 := ⟨P.length - 3, by omega⟩
-  have hp := Nat.one_le_two_pow (n := x)
-  have hm : 2 ^ x - 1 < 2 ^ (x + 1) := by rw [pow_succ]; omega
-  have h1 := G_del (x + 1) (2 ^ x - 1) hm
-  have h2 := top_bit hP
-  rw [hx, show x + 3 - 1 = x + 2 by omega] at h2
-  have e2 : 2 ^ (x + 2) = 4 * 2 ^ x := by rw [pow_add]; ring
-  have := G_mono' (P := P) (Q := true :: false :: bitsN (x + 1) (2 ^ x - 1))
-    (by simp [bitsN_length]; omega) (by simp only [ofBits_cons, bitsN_val _ _ hm]; simp; omega)
-  rw [hx, show x + 3 - 2 = x + 1 by omega, pow_succ]
+def QS (s : St) : Prop := s.com = [] ∧ High s.P
+
+theorem High.last {P : List Bool} (h : High P) : P.getLast? = some true := by
+  obtain ⟨a, _ | n, rfl, _, hp⟩ := h
+  · omega
+  simp [List.replicate_succ']
+
+theorem G_grow {P : List Bool} (h : High P) : 2 ^ P.length ≤ G P := by
+  have ht := top_bit h.last
+  have hb := ofBits_lt P
+  set q := 2 ^ (P.length - 1)
+  have hv := bitsN_val P.length q (by omega)
+  have hg := G_del q (bitsN P.length q) hv (by rw [bitsN_length])
+  have hm := G_mono' (Q := bitsN P.length q) (bitsN_length ..).symm (hv.le.trans ht)
+  have hl : P.length ≠ 0 := by
+    intro he
+    have := h.last
+    rw [List.length_eq_zero_iff.mp he] at this
+    cases this
+  have hpow : 2 ^ P.length = 2 * q := by
+    unfold q
+    rw [← pow_succ', Nat.sub_add_cancel (by omega)]
   omega
 
-/-- **Dominance at the query level.** -/
-theorem G_BB {P : List Bool} (hP : P.getLast? = some true) {m : ℕ} (hm : Lb69 m ≤ P.length) :
+/-- The countdown reaches every predecessor, including those with leading zeros. -/
+theorem usage_le_G {P w : List Bool} (hl : w.length = P.length)
+    (hw : ofBits w.reverse < ofBits P) : usage w ≤ G P := by
+  set n := ofBits w.reverse + 1
+  have hq := bitsN_val P.length n (by have := ofBits_lt P; omega)
+  obtain ⟨P', v, hd⟩ := dec_some_of (show ofBits (bitsN P.length n) ≠ 0 by omega)
+  obtain ⟨hv, hp⟩ := dec_val hd
+  have he : P' = w.reverse :=
+    ofBits_inj (by rw [hp, bitsN_length, List.length_reverse, hl]) (by omega)
+  have hm := G_mono' (Q := bitsN P.length n) (bitsN_length ..).symm (by omega)
+  rw [G_some hd, he, List.reverse_reverse] at hm
+  omega
+
+/-- In most significant bit order, a zero in the leading block of ones
+makes the whole word strictly smaller, irrespective of its tail. -/
+theorem below_block (a v t : List Bool) {n : ℕ}
+    (hl : (v ++ false :: t).length = (a ++ List.replicate n true).length)
+    (hv : v.length < n) :
+    ofBits (v ++ false :: t).reverse < ofBits (a ++ List.replicate n true) := by
+  induction v generalizing n with
+  | nil =>
+    obtain _ | n := n
+    · omega
+    simp at hl
+    have ht := ofBits_lt t.reverse
+    rw [show t.reverse.length = (a ++ List.replicate n true).length by simp; omega] at ht
+    rw [List.nil_append, List.reverse_cons, List.replicate_succ', ← List.append_assoc,
+      ofBits_append_single, ofBits_append_single]
+    simp only [Bool.false_eq_true, ↓reduceIte, zero_mul, add_zero, one_mul]
+    exact ht.trans_le (Nat.le_add_left _ _)
+  | cons b v ih =>
+    obtain _ | n := n
+    · omega
+    simp at hl
+    simp only [List.length_cons] at hv
+    have hlen : (v ++ false :: t).length = (a ++ List.replicate n true).length := by
+      simp; omega
+    have := ih hlen (by omega)
+    rw [List.cons_append, List.reverse_cons, List.replicate_succ', ← List.append_assoc,
+      ofBits_append_single, ofBits_append_single, List.length_reverse, hlen]
+    exact add_lt_add_of_lt_of_le this (by cases b <;> simp)
+
+theorem G_BB {P : List Bool} (h : High P) {m : ℕ} (hm : 2 * Lb69 m ≤ P.length) :
     2 * BB m + 2 ≤ G P := by
+  classical
   have hmem : BB m ∈ rtsTM m := Finset.max'_mem _ (rtsTM_nonempty m)
   obtain ⟨M, hM, hrt⟩ := Finset.mem_image.mp hmem
-  obtain ⟨w, -, hw2, hw3, r, hr', hH⟩ := dom M (Finset.mem_filter.mp hM).2
-  have h1 := usage_le_G hP hw2 (by omega)
+  obtain ⟨w, hl, ⟨v, t, he, hv⟩, r, hr', hH⟩ :=
+    dom_pad M (Finset.mem_filter.mp hM).2 (n := P.length) (by omega)
+  have hw : ofBits w.reverse < ofBits P := by
+    obtain ⟨a, n, rfl, ha, _⟩ := h
+    rw [he] at hl ⊢
+    simp at hm
+    exact below_block _ _ _ hl (by omega)
+  have h1 := usage_le_G hl hw
   have h2 : usage w = r + 2 := by unfold usage; rw [hr_eq hH]
   rw [← hrt]; omega
+
+/-- **A query ending in a merge.** -/
+theorem query {s : St} (hq : QS s) (hC : s.C.length ≠ 0) :
+    ∃ s'', IPath s s'' ∧ QS s'' ∧ s''.flag = s.flag ∧
+      s''.C.length + 1 = s.C.length ∧ s''.P.length = s.P.length + 3 + G s.P := by
+  obtain ⟨s', h1, h2, h3, h4, h5, h6⟩ := countdown _ s rfl
+  rcases hc : s.C with _ | ⟨x, C'⟩
+  · simp [hc] at hC
+  have hq' : qend s' = some ⟨s'.flag, C', merged s', [], false⟩ := by
+    unfold qend; rw [h4, hc]
+  have hs : istep s' = .next ⟨s'.flag, C', merged s', [], false⟩ s'.need := by
+    unfold istep; simp [h2, hq']
+  refine ⟨_, h1.trans (.step hs (.refl _)), ⟨rfl, ?_⟩, h3, ?_, ?_⟩
+  · refine ⟨List.replicate s'.P.length false ++ [false, false], s'.com.length + 1, ?_, ?_, by omega⟩
+    · simp [merged, normCom, List.replicate_succ]
+    · have := G_grow hq.2
+      have := Nat.lt_two_pow_self (n := s.P.length)
+      simp; omega
+  · rfl
+  · change (merged s').length = s.P.length + 3 + G s.P
+    simp only [merged, normCom, List.length_append, List.length_replicate, List.length_cons,
+      List.length_nil]
+    rw [h5, h6, hq.1]; simp
+
+/-- At the first underflow of `C`, renaming retains at least the length of the
+old `P` in new counter bits. The committed pairs form a valid new `P`. -/
+theorem query_rn {s : St} (hq : QS s) (hC : s.C.length = 0) (hf : s.flag = false) :
+    ∃ s'', IPath s s'' ∧ QS s'' ∧ s''.flag = true ∧
+      s.C.length + s.P.length + 2 ≤ s''.C.length ∧ s''.C.head? = some true := by
+  obtain ⟨s', h1, h2, h3, h4, h5, h6⟩ := countdown _ s rfl
+  have hc : s'.C = [] := by rw [h4]; exact List.length_eq_zero_iff.mp hC
+  let next : St := ⟨true, List.replicate (s'.P.length + 2) true, normCom s', [], false⟩
+  have hq' : qend s' = some next := by
+    unfold qend; rw [hc]; simp [h3, hf, next]
+  have hs : istep s' = .next next s'.need := by
+    unfold istep; simp [h2, hq']
+  refine ⟨_, h1.trans (.step hs (.refl _)), ⟨rfl, ?_⟩, rfl, ?_, ?_⟩
+  · refine ⟨[], s'.com.length, by simp [next, normCom], Nat.zero_le _, ?_⟩
+    have := G_grow hq.2
+    have : 0 < 2 ^ s.P.length := by positivity
+    omega
+  · simp [next, hC, h5]
+  · simp [next, List.head?_replicate]
 
 end Sub
 end BBB
