@@ -1,8 +1,8 @@
 """Render tools/sub100/bbbN.txt (+ .names) as an HTML page for printing to PDF (local tool).
 
 Written by Claude (Anthropic) under Alon Yuval's direction.
-62-, 63- and 64-state guides and tables by Codex (OpenAI).
-Usage: python tools/machine_pdf.py N OUT.html      (N = 84, 74, 71, 68, 67, 64, 63 or 62)
+61-, 62-, 63- and 64-state guides and tables by Codex (OpenAI).
+Usage: python tools/machine_pdf.py N OUT.html      (N = 84, 74, 71, 68, 67, 64, 63, 62 or 61)
 """
 import html, re, sys
 
@@ -15,6 +15,7 @@ MACHINES = {
     64: ('AB', 66, 'm32'),
     63: ('AA', 65, 'm33'),
     62: ('Z', 64, 'm34'),
+    61: ('Y', 63, 'm35'),
 }
 N = int(sys.argv[1])
 BEEP, RAWN, RAWF = MACHINES[N]
@@ -136,8 +137,8 @@ NOTES64 = {
 def render_guide():
     """Put the explanation and complete transition table on separate pages."""
     notes = NOTES64.copy()
-    delete, append = (0, 1) if n == 62 else (1, 0)
-    if n in (62, 63):
+    delete, append = (0, 1) if n in (61, 62) else (1, 0)
+    if n in (61, 62, 63):
         del notes['RnWv']
         notes.update({
             'Ff4': 'Start here. Write the layout or return to placement.',
@@ -152,7 +153,7 @@ def render_guide():
             'RbF0': 'Stop at the first 00 or return to the writer.',
         })
         start, shared, program = 'Ff4', 'AL', 'three (11)'
-        if n == 62:
+        if n in (61, 62):
             del notes['Fv1']
             notes.update({
                 'Wc2f': 'Continue the writer or return to cleanup.',
@@ -171,6 +172,22 @@ def render_guide():
         budget = ('The first round starts with one fuel pair. A quiet round adds three pairs '
                   'to the next budget. A beeping round adds three or four.')
         shortfall = 'four'
+        if n == 61:
+            del notes['RnWf']
+            notes.update({
+                'Cur': 'Start here. On 1, mark a guest command as read.',
+                'Ff4': 'Write the initial layout or return to placement.',
+                'Wc2f': 'Continue the writer or step left to Kq.',
+                'PlDw': 'Mark the seed pair or branch to the append-0 path.',
+                'Ff2': 'Find the delimiter or start the append-0 scan.',
+                'Dv|Ef|Xs': 'Share the delete and append exits.',
+                'Ea1': 'Check for fuel on an append or help write C.',
+                'RbF1': 'Clear a flag directly or via Wc2f and Kq.',
+            })
+            start, shared = 'Cur', 'AJ'
+            budget = ('The first round starts with two fuel pairs. A quiet round adds four pairs '
+                      'to the next budget. A beeping round adds four or five.')
+            shortfall = 'five'
     else:
         start, shared, program = 'Ga1v', 'AN', 'one'
         rename = ('On the first underflow of C, the program region becomes the new C. '
@@ -275,7 +292,7 @@ When P runs out, one unit of C lets the machine fold the records into a larger P
 <h2>Why a last beep exists</h2>
 <p>A placement that cannot reserve two pairs triggers a beep. {budget}
 Let T count pairs used by an ideal round with unlimited fuel that rolls back nonhalting guests.
-Budgets of T or more are quiet. Shortfalls of one to four pairs force a beep.</p>
+Budgets of T or more are quiet. Shortfalls of one to {'five' if n == 61 else 'four'} pairs force a beep.</p>
 <p>A long enough P selects a guest that makes at least twice BB(N) appends. The first pass
 thus builds enough counter pairs for the second pass to iterate BB.
 For N ≤ 16,384, T exceeds the target. Some round starts at most {shortfall} pairs short and
@@ -302,7 +319,7 @@ The generator <code>tools/sub100/{RAWF}.py</code> merges three of its {RAWN} sym
 </body></html>"""
 
 
-if N in (62, 63, 64):
+if N in (61, 62, 63, 64):
     with open(sys.argv[2], 'w', encoding='utf-8') as output:
         output.write(render_guide())
     print('rows', n)

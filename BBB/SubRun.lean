@@ -17,7 +17,7 @@ namespace Sub
 
 open V2
 
-def CurB (A0 : List Pr) (j : ℕ) (p com : List Bool) (F : ℕ) (b : ℤ) (s : BS) : GCfg (Fin 62) :=
+def CurB (A0 : List Pr) (j : ℕ) (p com : List Bool) (F : ℕ) (b : ℤ) (s : BS) : GCfg (Fin 61) :=
   CurC A0 j (p.take s.pc) (p.drop s.pc) (Rr com (1 + s.app - s.D.length) s.D (F - s.app)) b
 
 theorem split1 {p : List Bool} {pc : ℕ} (h : pc < p.length) :

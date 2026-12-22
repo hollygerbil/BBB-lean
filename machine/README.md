@@ -1,11 +1,19 @@
 # The beeping machines
 
 Machines from Alon Yuval's construction. Claude (Anthropic) exported the earlier machines.
-The reductions from 74 to 62 were developed with Codex (OpenAI).
+The reductions from 74 to 61 were developed with Codex (OpenAI).
+
+## The 61-state machine (`bbb61.*`)
+
+[`bbb61.txt`](bbb61.txt) is the witness in `BBB.Sub.BBB_gt_iterBB_61` for
+`61 ≤ N ≤ 2^14`. It starts in `A` on blank tape and beeps in **`Y`** (index 24).
+States run from `A` to `BI`. The 122 transitions are listed in input order 0, 1.
+The [annotated table](bbb61.pdf) and [state names](bbb61.names) show how
+`Dv`, `Ef` and `Xs` share state `AJ`. See the [design and checks](../notes/proof-61.md).
 
 ## The 62-state machine (`bbb62.*`)
 
-[`bbb62.txt`](bbb62.txt) is the witness in `BBB.Sub.BBB_gt_iterBB_62` for
+[`bbb62.txt`](bbb62.txt) was the witness in `BBB.Sub.BBB_gt_iterBB_62` for
 `62 ≤ N ≤ 2^14`. It starts in `A` on blank tape and beeps in **`Z`** (index 25).
 States run from `A` to `BJ`. The 124 transitions are listed in input order 0, 1.
 The [annotated table](bbb62.pdf) and [state names](bbb62.names) show how

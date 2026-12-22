@@ -4,7 +4,7 @@ import BBB.SubGuest
 # sub100: round semantics and the threshold theorem
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 62-state construction by Codex (OpenAI).
+Adapted for the 61-state construction by Codex (OpenAI).
 
 The functions `fstep` and `istep` describe one code in a round with fuel `f` and the
 ideal round without fuel. The state records the rename flag, unary counter `C`,
@@ -12,7 +12,7 @@ program counter `P` (LSB first), committed bits `com` and rollback flag `rb`. Af
 rollback, the next placement reuses the previous one at no cost.
 
 Threshold: if the ideal round consumes `T` pairs, every round with fuel `≥ T` ends quietly
-(`quiet_of`). A shortfall of one to four pairs causes a beep (`beep_short`).
+(`quiet_of`). A shortfall of one to five pairs causes a beep (`beep_short`).
 -/
 
 namespace BBB
@@ -330,10 +330,10 @@ theorem countdown_cost {s : St} {T : ℕ} (h : IReach s T) :
         simp [St.need, commit] at ih
         omega
 
-/-- A shortfall of at most four pairs forces a failed placement. Every
-positive append cost in the ideal run is followed by at least four pairs
+/-- A shortfall of at most five pairs forces a failed placement. Every
+positive append cost in the ideal run is followed by at least six pairs
 of consumption, including the placements after the final deletes. -/
-theorem beep_short {s : St} {T k : ℕ} (h : IReach s T) (hk : 1 ≤ k) (hk' : k ≤ 4)
+theorem beep_short {s : St} {T k : ℕ} (h : IReach s T) (hk : 1 ≤ k) (hk' : k ≤ 5)
     (hT : k ≤ T) : FEnd (T - k) s true := by
   induction h with
   | quiet h =>

@@ -4,7 +4,7 @@ import BBB.SubPh2
 # sub100: microsteps of the guest run
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 62-state construction by Codex (OpenAI).
+Adapted for the 61-state construction by Codex (OpenAI).
 
 `Rr com d D m` = committed bits, `RS`, `d` dead pairs, data `D`, `m` fuel pairs.
 Each command consumes a single program bit. A zero deletes. A one appends the
@@ -18,7 +18,7 @@ def Rr (com : List Bool) (d : ℕ) (D : List Bool) (m : ℕ) : List Pr :=
   com.map rP ++ rP false :: (List.replicate d fuelP ++ D.map uP ++ List.replicate m fuelP)
 
 /-- Next cursor: wrap if the program is finished. -/
-def Nx (A0 : List Pr) (j : ℕ) (rd ur : List Bool) (Rt : List Pr) (b : ℤ) : GCfg (Fin 62) :=
+def Nx (A0 : List Pr) (j : ℕ) (rd ur : List Bool) (Rt : List Pr) (b : ℤ) : GCfg (Fin 61) :=
   if ur = [] then CurC A0 j [] rd Rt b else CurC A0 j rd ur Rt b
 
 theorem concat_of_ne {rd : List Bool} (h : rd ≠ []) : ∃ r0 c0, rd = r0 ++ [c0] := by
@@ -141,15 +141,36 @@ theorem mHalt (A0 : List Pr) (j : ℕ) (rd ur : List Bool)
     stp
     exact Rq.fin (by simp [Function.comp_def, rep_cons]) rfl
 
-/-- v18: front bit 1 after `F2a0` (`Pa0` deleted): `PlDv` -> `PlDw` -> `Ga0v` (one pair left)
--> `Ga0` -> `Ga0v` -> `Ga0` on the next pair. -/
-theorem pa0 {b : ℤ} {L r : List Pr} (hL : L ≠ []) {c : GCfg (Fin 62)}
+/-- An odd deletion count puts a spent pair immediately to the left.
+Its one value lets the failure state enter the append-zero scan. -/
+theorem pa0 {b : ℤ} {L r : List Pr} (hL : ∃ l, L = fuelP :: l) {c : GCfg (Fin 61)}
     (k : Rq (zc .Ga0 b ((true, true) :: L) r false) c) :
     Rq (zc .PlDv b L ((true, true) :: r) true) c := by
-  obtain ⟨p', l, rfl⟩ := List.exists_cons_of_ne_nil hL
-  stp; stp; stp; stp; stp; exact k
+  obtain ⟨l, rfl⟩ := hL
+  iterate 5 stp
+  exact k
 
-theorem pa1 {b : ℤ} {L r : List Pr} {c : GCfg (Fin 62)}
+theorem lastSpent (com : List Bool) (d : ℕ) (l : List Pr) (hd : decBit d = false) :
+    ∃ t, (com.map rP ++ rP false :: List.replicate d fuelP).reverse ++ l = fuelP :: t := by
+  cases d with
+  | zero => contradiction
+  | succ d => simp [List.replicate_succ']
+
+/-- After appending one, the next flag is zero on both fuel and blank tape. -/
+theorem afterOne {b : ℤ} {l : List Pr} {m : ℕ} {c : GCfg (Fin 61)}
+    (k : Rq (zc .Dn b l (Sp :: List.replicate m fuelP) true) c) :
+    Rq (zc .PlDv b (Sp :: l) (List.replicate m fuelP) false) c := by
+  cases m with
+  | zero =>
+    rw [List.replicate_zero, zc_blank]; stp
+    rw [List.replicate_zero, ← zc_blank2 .Dn b l [Sp]] at k
+    exact k
+  | succ m =>
+    simp only [List.replicate_succ] at k ⊢
+    stp
+    exact k
+
+theorem pa1 {b : ℤ} {L r : List Pr} {c : GCfg (Fin 61)}
     (k : Rq (zc .Ga1 b ((true, true) :: L) r false) c) :
     Rq (zc .Pa1 b L ((true, true) :: r) true) c := by
   stp; exact k
@@ -197,11 +218,10 @@ theorem mApp (A0 : List Pr) (j : ℕ) (rd ur : List Bool)
   cases he : decBit d <;>
   · simp only [Bool.false_eq_true, ite_false, ite_true]
     stp
-    first | refine pa0 (by simp) ?_ | refine pa1 ?_
+    first | refine pa0 (lastSpent com d _ he) ?_ | refine pa1 ?_
     refine kR' id (by fa) (by decide) (by decide) ?_
     stp; stp
-    -- v23: appending 1 ends Ea1 -> Ef -> Dn -> B2v (two more steps); appending 0 ends Ga1v -> Dn
-    try (show Rq (zc .Ef _ _ _ _) _; stp; stp)
+    try (refine afterOne ?_; stp)
     refine Rq.of_l (l' := (D.map uP).reverse.reverse.reverse ++ [uP true] ++ (false, q2) ::
       (Y0'.reverse ++ Sp :: ((ur.map uP).reverse ++ ((rd ++ [true]).map rP).reverse ++
         (Lft A0 j).reverse))) ?_ (by rw [hY0]; simp)
@@ -222,7 +242,7 @@ theorem mApp (A0 : List Pr) (j : ℕ) (rd ur : List Bool)
 also has value `1`. This tells the machine that the `00` it reached marks the current
 guest, so it starts the next placement. -/
 theorem rbEnd (com : List Bool) (hc : com = [] ∨ com.getLast? = some true)
-    (l r : List Pr) {b : ℤ} {c : GCfg (Fin 62)}
+    (l r : List Pr) {b : ℤ} {c : GCfg (Fin 61)}
     (k : Rq (zc .PlRv b ((com.map rP).reverse ++ Sp :: l) (fuelP :: r) true) c) :
     Rq (zc .RbV b ((com.map rP).reverse ++ Sp :: l) (rP false :: r) true) c := by
   have h : ∃ x t, (com.map rP).reverse ++ Sp :: l = (x, true) :: t := by
@@ -253,7 +273,7 @@ theorem mExh (A0 : List Pr) (j : ℕ) (rd ur : List Bool)
   cases he : decBit d <;>
   · simp only [Bool.false_eq_true, ite_false, ite_true]
     stp
-    first | refine pa0 (by simp) ?_ | refine pa1 ?_
+    first | refine pa0 (lastSpent com d _ he) ?_ | refine pa1 ?_
     refine kR' id (by fa) (by decide) (by decide) ?_
     rw [zc_blank]; stp; stp
     refine Rq.of_l (l' := ((D.map uP).reverse ++ [uP true] ++ List.replicate d fuelP) ++

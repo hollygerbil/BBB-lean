@@ -4,7 +4,7 @@ import BBB.SubPh3
 # sub100: query end (merge, rename, quiet end) and the failure walk
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 62-state construction by Codex (OpenAI).
+Adapted for the 61-state construction by Codex (OpenAI).
 
 All start from the decrement configuration after the placement (`place`), with `P` all zeros
 (the countdown of `P` is over). `qeM`: `C` decremented, `P := merged`. `qeR`: first underflow,
@@ -131,7 +131,7 @@ theorem freshK (x : Bool) (r : List Pr) (b : ℤ) (n : ℕ) (h : r = List.replic
 Each shuttle sets the second bit of the next pair to one and advances
 one pair to the left. -/
 theorem kF3 {b : ℤ} : ∀ (rys : List Pr) (z2 : Bool) (q : Pr) (l r : List Pr),
-    (∀ x ∈ rys, x.1 = false) → ∀ {c : GCfg (Fin 62)},
+    (∀ x ∈ rys, x.1 = false) → ∀ {c : GCfg (Fin 61)},
     Rq (zc .Kq b l ((q.1, true) :: (rys.map (fun _ => fuelP)).reverse ++ (false, z2) :: r) false) c →
     Rq (zc .Kq b (rys ++ q :: l) ((false, z2) :: r) false) c
   | [], z2, q, l, r, _, c, k => by
@@ -167,7 +167,6 @@ theorem qeQ (n : ℕ) (com : List Bool) (F : ℕ) (b : ℤ) :
     simp [Function.comp_def, List.map_const'])
   stp; stp
   refine kF3 (List.replicate (com.length + (n + 3)) fuelP) true Sp _ _ (by fa) ?_
-  iterate 4 stp
   rw [zc_rebase]
   stp
   rw [show b - 4 = b - 2 - 2 - 0 by omega]
@@ -177,7 +176,7 @@ theorem qeQ (n : ℕ) (com : List Bool) (F : ℕ) (b : ℤ) :
 /-! ## The failure walk (beep) -/
 
 /-- The beep state is visited on the way from `a` to `c`. -/
-def Bp (a c : GCfg (Fin 62)) : Prop := ∃ x, Rq a x ∧ x.state = some qb ∧ Ra x c
+def Bp (a c : GCfg (Fin 61)) : Prop := ∃ x, Rq a x ∧ x.state = some qb ∧ Ra x c
 
 theorem zc_state (q : Q) (b : ℤ) (l r : List Pr) (s : Bool) :
     (zc q b l r s).state = some (φ q) := by
@@ -185,7 +184,7 @@ theorem zc_state (q : Q) (b : ℤ) (l r : List Pr) (s : Bool) :
   · rw [zc_f]
   · rw [zc_t]
 
-theorem Rq.bp {a x c : GCfg (Fin 62)} (h : Rq a x) (h' : Bp x c) : Bp a c := by
+theorem Rq.bp {a x c : GCfg (Fin 61)} (h : Rq a x) (h' : Bp x c) : Bp a c := by
   obtain ⟨y, h1, h2, h3⟩ := h'
   exact ⟨y, h.trans h1, h2, h3⟩
 
@@ -197,7 +196,7 @@ local macro "beepStep" : tactic => `(tactic| first
 
 /-- The beep state crosses the committed records and the right separator.
 It sets all pairs on the right to `11`. -/
-theorem failCom {b : ℤ} : ∀ (ys : List Bool) (l r : List Pr) {c : GCfg (Fin 62)},
+theorem failCom {b : ℤ} : ∀ (ys : List Bool) (l r : List Pr) {c : GCfg (Fin 61)},
     Ra (zc .Ff1 b l (Sp :: Sp :: (List.replicate ys.length Sp ++ r)) false) c →
     Ra (zc .Ff1 b (ys.map rP ++ Sp :: l) (fuelP :: r) false) c
   | [], _, _, _, k => by
@@ -213,7 +212,7 @@ theorem failCom {b : ℤ} : ∀ (ys : List Bool) (l r : List Pr) {c : GCfg (Fin 
 
 /-- The beep state crosses the unread pairs. The zero value of the last
 read pair stops this pass. -/
-theorem failUnread {b : ℤ} : ∀ (xs : List Bool) (l r : List Pr) {c : GCfg (Fin 62)},
+theorem failUnread {b : ℤ} : ∀ (xs : List Bool) (l r : List Pr) {c : GCfg (Fin 61)},
     Ra (zc .Ff1 b l (rP false :: Sp :: (List.replicate xs.length Sp ++ r)) true) c →
     Ra (zc .Ff1 b (xs.map uP ++ rP false :: l) (Sp :: r) false) c
   | [], _, _, _, k => by
@@ -253,7 +252,6 @@ theorem failLeft (x : Bool) (C : List Bool) (r : List Pr) (m : ℕ) (b : ℤ)
       (K (C.length + m + 2 + (if x then 1 else 0))
         (b - 2 - (if x then 2 else 0))) := by
   subst r
-  iterate 4 stp
   have hs : ∀ y ∈ (C.map uP).reverse, y.2 = true := by
     intro y hy
     simp only [List.mem_reverse, List.mem_map] at hy
