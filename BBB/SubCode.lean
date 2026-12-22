@@ -6,7 +6,7 @@ import BBB.SubChain
 # sub100: one abstract step (`fstep`) on the machine
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 61-state construction by Codex (OpenAI).
+Adapted for the 60-state construction by Codex (OpenAI).
 
 A code start of state `s` with `f` free pairs is `CS s k (f + rbn s) b` (`k ≤ |P|` unread marks;
 after a rollback the two placement pairs are counted as fuel). `code_next`, `code_beep`,
@@ -124,7 +124,7 @@ theorem run_exh (A0 : List Pr) (j : ℕ) {p : List Bool} (hp : p ≠ []) (hl : p
   exact this
 
 /-- `Df` configuration after the placement, `F` free pairs left. -/
-def D0 (s : St) (F : ℕ) (b : ℤ) : GCfg (Fin 61) :=
+def D0 (s : St) (F : ℕ) (b : ℤ) : GCfg (Fin 60) :=
   zc .Df b (Sp :: (s.C.map uP).reverse ++ [(false, s.flag)])
     ((s.P ++ [false]).map rP ++ Sp :: s.com.map rP ++ rP false :: Sp :: List.replicate F fuelP) false
 

@@ -4,7 +4,7 @@ import BBB.SubRound
 # sub100: size of the ideal consumption `T*`
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 61-state construction by Codex (OpenAI).
+Adapted for the 60-state construction by Codex (OpenAI).
 
 The potential `Φ` counts C, P, committed pairs and reusable placement pairs.
 It grows by the consumption of each ideal step, so `T* ≥ |P| - 5`
@@ -269,6 +269,14 @@ theorem bitsN_val : ∀ n v, v < 2 ^ n → ofBits (bitsN n v) = v
 theorem usage_del (t : List Bool) : usage (false :: t) = 2 := by
   unfold usage
   rw [show (false :: t) ++ [false] = false :: (t ++ [false]) from rfl, hr_eq (halts_del _)]
+
+/-- Both programs selected by the initial countdown delete immediately. -/
+theorem seed_usage : G [false, true] = 4 := by
+  rw [G_some (P' := [true, false]) (w := []) (by rfl),
+    G_some (P' := [false, false]) (w := [false]) (by rfl), usage_del,
+    G_none (by rfl)]
+  unfold usage
+  rw [show [] ++ [false] = [false] from rfl, hr_eq (halts_del _)]
 
 /-- Programs starting with a delete: `G` over values `≤ 4m+1` (length `x + 2`). -/
 theorem G_del (x : ℕ) : ∀ m, m < 2 ^ x →

@@ -1,8 +1,8 @@
 """Render tools/sub100/bbbN.txt (+ .names) as an HTML page for printing to PDF (local tool).
 
 Written by Claude (Anthropic) under Alon Yuval's direction.
-61-, 62-, 63- and 64-state guides and tables by Codex (OpenAI).
-Usage: python tools/machine_pdf.py N OUT.html      (N = 84, 74, 71, 68, 67, 64, 63, 62 or 61)
+60-, 61-, 62-, 63- and 64-state guides and tables by Codex (OpenAI).
+Usage: python tools/machine_pdf.py N OUT.html      (N = 84, 74, 71, 68, 67, 64, 63, 62, 61 or 60)
 """
 import html, re, sys
 
@@ -16,6 +16,7 @@ MACHINES = {
     63: ('AA', 65, 'm33'),
     62: ('Z', 64, 'm34'),
     61: ('Y', 63, 'm35'),
+    60: ('W', 62, 'm36'),
 }
 N = int(sys.argv[1])
 BEEP, RAWN, RAWF = MACHINES[N]
@@ -137,8 +138,9 @@ NOTES64 = {
 def render_guide():
     """Put the explanation and complete transition table on separate pages."""
     notes = NOTES64.copy()
-    delete, append = (0, 1) if n in (61, 62) else (1, 0)
-    if n in (61, 62, 63):
+    counter = 'four' if n == 60 else 'five'
+    delete, append = (0, 1) if n in (60, 61, 62) else (1, 0)
+    if n in (60, 61, 62, 63):
         del notes['RnWv']
         notes.update({
             'Ff4': 'Start here. Write the layout or return to placement.',
@@ -153,7 +155,7 @@ def render_guide():
             'RbF0': 'Stop at the first 00 or return to the writer.',
         })
         start, shared, program = 'Ff4', 'AL', 'three (11)'
-        if n in (61, 62):
+        if n in (60, 61, 62):
             del notes['Fv1']
             notes.update({
                 'Wc2f': 'Continue the writer or return to cleanup.',
@@ -172,6 +174,24 @@ def render_guide():
         budget = ('The first round starts with one fuel pair. A quiet round adds three pairs '
                   'to the next budget. A beeping round adds three or four.')
         shortfall = 'four'
+        if n == 60:
+            del notes['Wc2f'], notes['RbF1']
+            notes.update({
+                'Kq': 'Start here. Restore a fuel pair on rollback.',
+                'PlRv': 'Reserve a pair or start the failure sweep.',
+                'PlDf': 'Check the next pair or start the return sweep.',
+                'K2v': 'Set the value bit to one on a quiet round.',
+                'K2f': 'Enter rollback at the final delimiter.',
+                'Ff1': 'Beep. Sweep left over a run of ones.',
+                'Fv2': 'Set a bit to one and continue the failure sweep.',
+                'Ff2': 'Find the program boundary after a failed reservation.',
+                'Ff4': 'Write the initial layout or return to placement.',
+                'RnWf': 'Route the writer to Pa1 or Cur.',
+                'Dv|Ef|Xs': 'Share the delete and append exits.',
+                'Ea1': 'Check for fuel on an append or help write C.',
+                'RbF0': 'Stop at a 00 pair or continue restoring fuel.',
+            })
+            start, shared, program = 'Kq', 'AI', 'two (bits 01, low bit first)'
         if n == 61:
             del notes['RnWf']
             notes.update({
@@ -276,7 +296,7 @@ If the last beep comes after <i>s</i> transitions, the machine scores <i>s</i>&n
 The second carries a value. A free pair is <code>01</code>.</p>
 <div class="tape"><span>W</span><span>C</span><span>LB1</span><span>P</span><span>Z</span><span>S</span>
 <span class="wide">records</span><span class="wide active">queue</span><span class="active">fuel</span></div>
-<p><b>Initialization.</b> The writer sets the pass flag W to zero, the unary counter C to five
+<p><b>Initialization.</b> The writer sets the pass flag W to zero, the unary counter C to {counter}
 and the binary counter P to {program}. LB1 and S delimit the program region. Z supplies
 a final zero command.</p>
 <p><b>Programs.</b> P counts down with its low bit first. Each decrement selects the bits
@@ -319,7 +339,7 @@ The generator <code>tools/sub100/{RAWF}.py</code> merges three of its {RAWN} sym
 </body></html>"""
 
 
-if N in (61, 62, 63, 64):
+if N in (60, 61, 62, 63, 64):
     with open(sys.argv[2], 'w', encoding='utf-8') as output:
         output.write(render_guide())
     print('rows', n)

@@ -1,13 +1,13 @@
 import BBB.SubChain
 
 /-!
-# The 61-state machine satisfies `T* > BB^[BB N] N` for `N ≤ 2 ^ 14`
+# The 60-state machine satisfies `T* > BB^[BB N] N` for `N ≤ 2 ^ 14`
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
 Adapted for the unary counter by Codex (OpenAI).
 
-The first pass starts with five unary counter pairs and an empty program.
-Four merges bring the program length to at least `2 ^ 73`. The fifth adds
+The first pass starts with four unary counter pairs and program bits `[0, 1]`.
+Three merges bring the program length to at least `2 ^ 73`. The fourth adds
 at least `2 * BB N + 5` pairs. Renaming turns this program into the counter
 for the second pass. After four initial merges, we can spend two merges for
 each iteration of `BB` and still have nine counter pairs left.
@@ -48,22 +48,14 @@ theorem one {s : St} (hq : QS s) (hC : s.C.length ≠ 0) :
     · have := G_BB h hm
       omega
 
-/-- Even from the empty program the first four lengths reach at least
-`3`, `8`, `75` and `2 ^ 73`. -/
-theorem four {s : St} (hq : QS s) (hC : 4 ≤ s.C.length) :
-    ∃ s', After s s' 4 ∧ 2 ^ 73 ≤ s'.P.length := by
-  obtain ⟨s1, a1, b1, -, -⟩ := one hq (by omega)
-  have := a1.2.2.2
-  obtain ⟨s2, a2, -, c2, -⟩ := one a1.2.1 (by omega)
-  have := a2.2.2.2
-  obtain ⟨s3, a3, -, c3, -⟩ := one a2.2.1 (by omega)
+/-- From a program of length at least eight, the next two lengths are at least
+`75` and `2 ^ 73`. -/
+theorem two_from_eight {s2 : St} (hq : QS s2) (hC : 2 ≤ s2.C.length)
+    (h2 : 8 ≤ s2.P.length) : ∃ s4, After s2 s4 2 ∧ 2 ^ 73 ≤ s4.P.length := by
+  obtain ⟨s3, a3, -, c3, -⟩ := one hq (by omega)
   have := a3.2.2.2
   obtain ⟨s4, a4, -, c4, -⟩ := one a3.2.1 (by omega)
-  refine ⟨s4, ((a1.trans a2).trans a3).trans a4, ?_⟩
-  have h2 : 8 ≤ s2.P.length := by
-    have := c2 (by omega)
-    have : 2 ^ 1 ≤ 2 ^ (s1.P.length - 2) := Nat.pow_le_pow_right (by decide) (by omega)
-    omega
+  refine ⟨s4, a3.trans a4, ?_⟩
   have h3 : 75 ≤ s3.P.length := by
     have := c3 (by omega)
     have : 2 ^ 6 ≤ 2 ^ (s2.P.length - 2) := Nat.pow_le_pow_right (by decide) (by omega)
@@ -71,6 +63,32 @@ theorem four {s : St} (hq : QS s) (hC : 4 ≤ s.C.length) :
   have := c4 (by omega)
   have : 2 ^ 73 ≤ 2 ^ (s3.P.length - 2) := Nat.pow_le_pow_right (by decide) (by omega)
   omega
+
+/-- The first merge makes a program of length nine. -/
+theorem three_initial : ∃ s, After s0 s 3 ∧ 2 ^ 73 ≤ s.P.length := by
+  have q0 : QS s0 := ⟨rfl, Or.inr rfl⟩
+  obtain ⟨s1, p, hq, hf, hc, hl⟩ := query q0 (by decide)
+  have a1 : After s0 s1 1 := ⟨p, hq, hf, hc⟩
+  change s1.P.length = 2 + 3 + G [false, true] at hl
+  rw [seed_usage] at hl
+  change s1.C.length + 1 = 4 at hc
+  obtain ⟨s3, a3, h3⟩ := two_from_eight hq (by omega) (by omega)
+  exact ⟨s3, a1.trans a3, h3⟩
+
+/-- The second pass can start with the empty program. Two merges
+suffice to bring its length to at least eight. -/
+theorem four {s : St} (hq : QS s) (hC : 4 ≤ s.C.length) :
+    ∃ s', After s s' 4 ∧ 2 ^ 73 ≤ s'.P.length := by
+  obtain ⟨s1, a1, b1, -, -⟩ := one hq (by omega)
+  have := a1.2.2.2
+  obtain ⟨s2, a2, -, c2, -⟩ := one a1.2.1 (by omega)
+  have := a2.2.2.2
+  have h2 : 8 ≤ s2.P.length := by
+    have := c2 (by omega)
+    have : 2 ^ 1 ≤ 2 ^ (s1.P.length - 2) := Nat.pow_le_pow_right (by decide) (by omega)
+    omega
+  obtain ⟨s4, a4, h4⟩ := two_from_eight a2.2.1 (by omega) h2
+  exact ⟨s4, (a1.trans a2).trans a4, h4⟩
 
 theorem two {s : St} (hq : QS s) (hC : 2 ≤ s.C.length) (hx : 2 ^ 14 ≤ s.P.length)
     {y : ℕ} (hy : y ≤ s.P.length) :
@@ -100,27 +118,26 @@ theorem iter (N : ℕ) : ∀ j (s : St), QS s → 2 * j ≤ s.C.length → 2 ^ 1
 /-- The ideal round consumes more than `BB^[BB N] N` pairs. -/
 theorem Tstar_bounds {N : ℕ} (hN : N ≤ 2 ^ 14) {T : ℕ} (hT : IReach s0 T) :
     BB^[BB N] N + 1 ≤ T ∧ 2 ^ 14 ≤ T := by
-  have q0 : QS s0 := ⟨rfl, Or.inl rfl⟩
-  have v0 : s0.C.length = 5 := rfl
+  have v0 : s0.C.length = 4 := rfl
   -- The first pass makes a counter long enough for all iterations.
-  obtain ⟨s4, a4, x4⟩ := four q0 (by omega)
+  obtain ⟨s3, a3, x3⟩ := three_initial
+  have := a3.2.2.2
+  obtain ⟨s4, a4, -, -, d4⟩ := one a3.2.1 (by omega)
   have := a4.2.2.2
-  obtain ⟨s5, a5, -, -, d5⟩ := one a4.2.1 (by omega)
-  have := a5.2.2.2
   have lb : Lb69 (2 ^ 14) ≤ 2 ^ 73 := by norm_num [Lb69, nS]
-  have x5 := d5 N ((Lb69_mono hN).trans (lb.trans x4))
-  have f5 : s5.flag = false := by rw [a5.2.2.1, a4.2.2.1]; rfl
-  obtain ⟨s6, p6, q6, -, l6, -⟩ := query_rn a5.2.1 (by omega) f5
-  have v6 : 2 * BB N + 13 ≤ s6.C.length := by omega
+  have x4 := d4 N ((Lb69_mono hN).trans (lb.trans x3))
+  have f4 : s4.flag = false := by rw [a4.2.2.1, a3.2.2.1]; rfl
+  obtain ⟨s5, p5, q5, -, l5, -⟩ := query_rn a4.2.1 (by omega) f4
+  have v5 : 2 * BB N + 13 ≤ s5.C.length := by omega
   -- The second pass may start with an empty program.
-  obtain ⟨s10, a10, x10⟩ := four q6 (by omega)
-  have := a10.2.2.2
-  obtain ⟨s', a', b', hx⟩ := iter N (BB N) s10 a10.2.1 (by omega) (by omega) (by omega)
+  obtain ⟨s9, a9, x9⟩ := four q5 (by omega)
+  have := a9.2.2.2
+  obtain ⟨s', a', b', hx⟩ := iter N (BB N) s9 a9.2.1 (by omega) (by omega) (by omega)
   have : 9 ≤ s'.C.length := by have := a'.2.2.2; omega
   have path : IPath s0 s' :=
-    ((a4.1.trans a5.1).trans p6).trans (a10.1.trans a'.1)
+    ((a3.1.trans a4.1).trans p5).trans (a9.1.trans a'.1)
   obtain ⟨T', -, hT'⟩ := reach_path path hT
-  have : Φ s0 = 5 := rfl
+  have : Φ s0 = 6 := rfl
   have : s'.C.length + s'.P.length ≤ Φ s' := by unfold Φ; omega
   omega
 

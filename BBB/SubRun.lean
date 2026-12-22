@@ -17,7 +17,7 @@ namespace Sub
 
 open V2
 
-def CurB (A0 : List Pr) (j : ℕ) (p com : List Bool) (F : ℕ) (b : ℤ) (s : BS) : GCfg (Fin 61) :=
+def CurB (A0 : List Pr) (j : ℕ) (p com : List Bool) (F : ℕ) (b : ℤ) (s : BS) : GCfg (Fin 60) :=
   CurC A0 j (p.take s.pc) (p.drop s.pc) (Rr com (1 + s.app - s.D.length) s.D (F - s.app)) b
 
 theorem split1 {p : List Bool} {pc : ℕ} (h : pc < p.length) :
@@ -38,9 +38,39 @@ theorem Nx_eq (A0 : List Pr) (j : ℕ) (p : List Bool) (q : ℕ) (hq : q ≤ p.l
     subst this
     rw [if_pos (by simp), if_neg h]; simp
 
+/-- A zero can only reach the front after the initial one has been deleted. -/
+theorem spent_of_zero {p : List Bool} (hp : p ≠ []) :
+    ∀ n s, bN p n = some s → s.D.head? = some false → s.D.length < 1 + s.app
+  | 0, s, h, hf => by
+    simp only [bN, bRun, Option.some.injEq] at h
+    subst s
+    contradiction
+  | n + 1, s', h, hf => by
+    rw [bN_succ] at h
+    rcases hs : bN p n with _ | ⟨pc, D, app⟩
+    · simp [hs] at h
+    simp only [hs, Option.bind_some] at h
+    have hi := (binv_run hp n _ hs).2.2
+    have hdel := (bstep_facts h).2.2.1
+    cases hc : p.getD pc false with
+    | false =>
+      specialize hdel hc
+      omega
+    | true =>
+      unfold bstep at h
+      simp only [hc] at h
+      rcases D with _ | ⟨x, D⟩
+      · simp at h
+      cases x <;> simp only [Bool.false_eq_true, ite_false, ite_true, Option.some.injEq] at h <;>
+        subst s'
+      · exact spent_of_zero hp n ⟨pc, false :: D, app⟩ hs rfl
+      · simp at hf
+
 /-- One guest command. -/
 theorem micro (A0 : List Pr) (j : ℕ) {p : List Bool} (hl : p.getLast? = some false)
-    (com : List Bool) (hcom : com = [] ∨ com.head? = some false) (F : ℕ) (b : ℤ) {s s' : BS} (hi : BInv p s) (h : bstep p s = some s')
+    (com : List Bool) (hcom : com = [] ∨ com.head? = some false) (F : ℕ) (b : ℤ) {s s' : BS}
+    (hi : BInv p s) (hf : s.D.head? = some false → s.D.length < 1 + s.app)
+    (h : bstep p s = some s')
     (hF : s'.app ≤ F) : Rq (CurB A0 j p com F b s) (CurB A0 j p com F b s') := by
   obtain ⟨pc, D, app⟩ := s
   obtain ⟨i1, i2, i3⟩ := hi
@@ -70,7 +100,9 @@ theorem micro (A0 : List Pr) (j : ℕ) {p : List Bool} (hl : p.getLast? = some f
     · -- front 0
       simp only [List.length_cons] at i3 ⊢
       rw [hp2, ← Nx_eq A0 j p (pc + 1) (by omega), take1 i1, hc]
-      exact mSkip A0 j (p.take pc) (p.drop (pc + 1)) hpl com hcom _ D (F - app) b
+      specialize hf rfl
+      simp only [List.length_cons] at hf
+      exact mSkip A0 j (p.take pc) (p.drop (pc + 1)) hpl com hcom _ (by omega) D (F - app) b
     · -- front 1: append
       simp only [List.length_cons, List.length_append, List.length_nil] at i3 hF ⊢
       rw [hp2, ← Nx_eq A0 j p (pc + 1) (by omega), take1 i1, hc,
@@ -92,7 +124,7 @@ theorem run_to (A0 : List Pr) (j : ℕ) {p : List Bool} (hp : p ≠ []) (hl : p.
       have f := bstep_facts h
       have hF' : s.app ≤ F := by rcases f.2.2.2.1 with e | ⟨e, -⟩ <;> omega
       exact (run_to A0 j hp hl com hcom F b n s hs hF').trans
-        (micro A0 j hl com hcom F b (binv_run hp n s hs) h hF)
+        (micro A0 j hl com hcom F b (binv_run hp n s hs) (spent_of_zero hp n s hs) h hF)
 
 end Sub
 end BBB
