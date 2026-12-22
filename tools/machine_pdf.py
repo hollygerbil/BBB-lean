@@ -1,8 +1,8 @@
 """Render tools/sub100/bbbN.txt (+ .names) as an HTML page for printing to PDF (local tool).
 
 Written by Claude (Anthropic) under Alon Yuval's direction.
-63- and 64-state guides and tables by Codex (OpenAI).
-Usage: python tools/machine_pdf.py N OUT.html      (N = 84, 74, 71, 68, 67, 64 or 63)
+62-, 63- and 64-state guides and tables by Codex (OpenAI).
+Usage: python tools/machine_pdf.py N OUT.html      (N = 84, 74, 71, 68, 67, 64, 63 or 62)
 """
 import html, re, sys
 
@@ -14,6 +14,7 @@ MACHINES = {
     67: ('AC', 69, 'm30'),
     64: ('AB', 66, 'm32'),
     63: ('AA', 65, 'm33'),
+    62: ('Z', 64, 'm34'),
 }
 N = int(sys.argv[1])
 BEEP, RAWN, RAWF = MACHINES[N]
@@ -135,13 +136,14 @@ NOTES64 = {
 def render_guide():
     """Put the explanation and complete transition table on separate pages."""
     notes = NOTES64.copy()
-    if n == 63:
+    delete, append = (0, 1) if n == 62 else (1, 0)
+    if n in (62, 63):
         del notes['RnWv']
         notes.update({
             'Ff4': 'Start here. Write the layout or return to placement.',
             'RnWf': 'Route the writer to Kq or Cur.',
             'Ga1v': 'Check for fuel before appending 0.',
-            'PlRv': 'Reserve a pair. A missing pair sends the head to AA.',
+            'PlRv': f'Reserve a pair. A missing pair sends the head to {BEEP}.',
             'N3v': 'Skip zeros and find the next marked pair.',
             'Q1v': 'Clear the old program on underflow.',
             'Q1f': 'Clear the old left boundary of the program.',
@@ -150,6 +152,20 @@ def render_guide():
             'RbF0': 'Stop at the first 00 or return to the writer.',
         })
         start, shared, program = 'Ff4', 'AL', 'three (11)'
+        if n == 62:
+            del notes['Fv1']
+            notes.update({
+                'Wc2f': 'Continue the writer or return to cleanup.',
+                'RnWf': 'Route the writer to Kq or B4f.',
+                'Ff1': 'Beep. Cross the ones left of a failed reservation.',
+                'Fv2': 'Fill a zero or return to the reservation check.',
+                'Ff2': 'Find the delimiter or enter the append scan.',
+                'Mv': 'Dispatch 0 to delete and 1 to conditional append.',
+                'Ga0': 'Scan live data or start cleanup after failure.',
+                'RbV': 'Recover fuel on rollback or after failure.',
+                'RbF0': 'Stop at the first 00 or restore the pair.',
+            })
+            shared, program = 'AK', 'zero (empty)'
         rename = ('On the first underflow of C, the machine fills the cleared region with ones '
                   'up to S. This forms the new C. All records become the new P.')
         budget = ('The first round starts with one fuel pair. A quiet round adds three pairs '
@@ -249,8 +265,8 @@ a final zero command.</p>
 <p><b>Programs.</b> P counts down with its low bit first. Each decrement selects the bits
 above the first one, followed by Z. These commands repeat cyclically on a queue
 that starts with a single one.</p>
-<p><b>Queue operations.</b> A <code>1</code> deletes the front bit. An empty queue ends the run.
-A <code>0</code> appends only if the front bit is one. The output bit starts at one and toggles on every deletion.</p>
+<p><b>Queue operations.</b> A <code>{delete}</code> deletes the front bit. An empty queue ends the run.
+A <code>{append}</code> appends only if the front bit is one. The output bit starts at one and toggles on every deletion.</p>
 <p><b>Parity on the tape.</b> Each deletion leaves a spent <code>01</code> pair. On the way to the queue,
 the last <code>00</code> resets the output to one. Each spent pair then toggles it once, even across cycles.</p>
 <p><b>Space.</b> Each append costs one pair. A halted guest leaves a record. An overflow rolls back its run.
@@ -286,7 +302,7 @@ The generator <code>tools/sub100/{RAWF}.py</code> merges three of its {RAWN} sym
 </body></html>"""
 
 
-if N in (63, 64):
+if N in (62, 63, 64):
     with open(sys.argv[2], 'w', encoding='utf-8') as output:
         output.write(render_guide())
     print('rows', n)

@@ -5,7 +5,7 @@ import BBB.SubRound
 # sub100: configurations of a round; writer, placement, normalisation, decrement
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 63-state construction by Codex (OpenAI).
+Adapted for the 62-state construction by Codex (OpenAI).
 
 `K m b`: the round start (state `Ff4` on the second cell of `00`, then `m` fuel pairs `01`).
 `CS s k fu b`: a code start (state `PlRv` on the `v` of the first fuel pair): the layout
@@ -21,22 +21,22 @@ def marks (L : List Bool) (k : ℕ) : List Pr :=
 def pre (s : St) (k : ℕ) : List Pr :=
   (false, s.flag) :: s.C.map uP ++ Sp :: marks (s.P ++ [false]) k ++ Sp :: s.com.map rP
 
-def K (m : ℕ) (b : ℤ) : GCfg (Fin 63) := zc .Ff4 b [] (blank :: List.replicate m fuelP) true
+def K (m : ℕ) (b : ℤ) : GCfg (Fin 62) := zc .Ff4 b [] (blank :: List.replicate m fuelP) true
 
-def CS (s : St) (k fu : ℕ) (b : ℤ) : GCfg (Fin 63) :=
+def CS (s : St) (k fu : ℕ) (b : ℤ) : GCfg (Fin 62) :=
   zc .PlRv b (pre s k).reverse (List.replicate fu fuelP) true
 
-theorem pre_s0 : pre s0 0 = [blank, Sp, Sp, Sp, Sp, Sp, Sp, rP true, rP true, rP false, Sp] := rfl
+theorem pre_s0 : pre s0 0 = [blank, Sp, Sp, Sp, Sp, Sp, Sp, rP false, Sp] := rfl
 
 /-! ## Writer -/
 
-/-- The writer uses nine fuel pairs and one blank pair on the left.
-It initializes five unary counter pairs and two program bits. -/
-theorem writer (g : ℕ) (b : ℤ) : Rq (K (g + 9) b) (CS s0 0 g (b - 2)) := by
+/-- The writer uses seven fuel pairs and one blank pair on the left.
+It initializes five unary counter pairs and an empty program counter. -/
+theorem writer (g : ℕ) (b : ℤ) : Rq (K (g + 7) b) (CS s0 0 g (b - 2)) := by
   unfold K CS
-  rw [pre_s0, zc_rebase, Nat.add_comm g 9, List.replicate_add]
+  rw [pre_s0, zc_rebase, Nat.add_comm g 7, List.replicate_add]
   simp only [List.cons_append, List.replicate_succ, List.replicate_zero, List.nil_append]
-  iterate 117 stp
+  iterate 65 stp
   cases g <;> simp only [List.replicate_zero, List.replicate_succ, zc_blank] <;> stp
   all_goals exact Rq.fin (by simp) rfl
 

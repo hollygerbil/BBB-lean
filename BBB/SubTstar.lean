@@ -1,16 +1,16 @@
 import BBB.SubChain
 
 /-!
-# The 63-state machine satisfies `T* > BB^[BB N] N` for `N ≤ 2 ^ 14`
+# The 62-state machine satisfies `T* > BB^[BB N] N` for `N ≤ 2 ^ 14`
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
 Adapted for the unary counter by Codex (OpenAI).
 
-The first pass starts with five unary counter pairs and a two-bit program.
-Four merges bring the program length to at least `2 ^ 128`. The fifth adds
+The first pass starts with five unary counter pairs and an empty program.
+Four merges bring the program length to at least `2 ^ 73`. The fifth adds
 at least `2 * BB N + 5` pairs. Renaming turns this program into the counter
-for the second pass. After five initial merges, we can spend two merges for
-each iteration of `BB` and still have eight counter pairs left.
+for the second pass. After four initial merges, we can spend two merges for
+each iteration of `BB` and still have nine counter pairs left.
 -/
 
 namespace BBB
@@ -48,10 +48,10 @@ theorem one {s : St} (hq : QS s) (hC : s.C.length ≠ 0) :
     · have := G_BB h hm
       omega
 
-/-- From a nonempty program the first four lengths reach at least
-`4`, `11`, `512` and `2 ^ 128`. -/
-theorem four {s : St} (hq : QS s) (hC : 4 ≤ s.C.length) (hp : 1 ≤ s.P.length) :
-    ∃ s', After s s' 4 ∧ 2 ^ 128 ≤ s'.P.length := by
+/-- Even from the empty program the first four lengths reach at least
+`3`, `8`, `75` and `2 ^ 73`. -/
+theorem four {s : St} (hq : QS s) (hC : 4 ≤ s.C.length) :
+    ∃ s', After s s' 4 ∧ 2 ^ 73 ≤ s'.P.length := by
   obtain ⟨s1, a1, b1, -, -⟩ := one hq (by omega)
   have := a1.2.2.2
   obtain ⟨s2, a2, -, c2, -⟩ := one a1.2.1 (by omega)
@@ -60,16 +60,16 @@ theorem four {s : St} (hq : QS s) (hC : 4 ≤ s.C.length) (hp : 1 ≤ s.P.length
   have := a3.2.2.2
   obtain ⟨s4, a4, -, c4, -⟩ := one a3.2.1 (by omega)
   refine ⟨s4, ((a1.trans a2).trans a3).trans a4, ?_⟩
-  have h2 : 11 ≤ s2.P.length := by
+  have h2 : 8 ≤ s2.P.length := by
     have := c2 (by omega)
-    have : 2 ^ 2 ≤ 2 ^ (s1.P.length - 2) := Nat.pow_le_pow_right (by decide) (by omega)
+    have : 2 ^ 1 ≤ 2 ^ (s1.P.length - 2) := Nat.pow_le_pow_right (by decide) (by omega)
     omega
-  have h3 : 512 ≤ s3.P.length := by
+  have h3 : 75 ≤ s3.P.length := by
     have := c3 (by omega)
-    have : 2 ^ 9 ≤ 2 ^ (s2.P.length - 2) := Nat.pow_le_pow_right (by decide) (by omega)
+    have : 2 ^ 6 ≤ 2 ^ (s2.P.length - 2) := Nat.pow_le_pow_right (by decide) (by omega)
     omega
   have := c4 (by omega)
-  have : 2 ^ 128 ≤ 2 ^ (s3.P.length - 2) := Nat.pow_le_pow_right (by decide) (by omega)
+  have : 2 ^ 73 ≤ 2 ^ (s3.P.length - 2) := Nat.pow_le_pow_right (by decide) (by omega)
   omega
 
 theorem two {s : St} (hq : QS s) (hC : 2 ≤ s.C.length) (hx : 2 ^ 14 ≤ s.P.length)
@@ -100,28 +100,27 @@ theorem iter (N : ℕ) : ∀ j (s : St), QS s → 2 * j ≤ s.C.length → 2 ^ 1
 /-- The ideal round consumes more than `BB^[BB N] N` pairs. -/
 theorem Tstar_bounds {N : ℕ} (hN : N ≤ 2 ^ 14) {T : ℕ} (hT : IReach s0 T) :
     BB^[BB N] N + 1 ≤ T ∧ 2 ^ 14 ≤ T := by
-  have q0 : QS s0 := ⟨rfl, Or.inr rfl⟩
+  have q0 : QS s0 := ⟨rfl, Or.inl rfl⟩
   have v0 : s0.C.length = 5 := rfl
   -- The first pass makes a counter long enough for all iterations.
-  obtain ⟨s4, a4, x4⟩ := four q0 (by omega) (by decide)
+  obtain ⟨s4, a4, x4⟩ := four q0 (by omega)
   have := a4.2.2.2
   obtain ⟨s5, a5, -, -, d5⟩ := one a4.2.1 (by omega)
   have := a5.2.2.2
-  have x5 := d5 N ((Lb69_mono hN).trans (Lb69_big.trans x4))
+  have lb : Lb69 (2 ^ 14) ≤ 2 ^ 73 := by norm_num [Lb69, nS]
+  have x5 := d5 N ((Lb69_mono hN).trans (lb.trans x4))
   have f5 : s5.flag = false := by rw [a5.2.2.1, a4.2.2.1]; rfl
   obtain ⟨s6, p6, q6, -, l6, -⟩ := query_rn a5.2.1 (by omega) f5
   have v6 : 2 * BB N + 13 ≤ s6.C.length := by omega
   -- The second pass may start with an empty program.
-  obtain ⟨s7, a7, b7, -, -⟩ := one q6 (by omega)
-  have := a7.2.2.2
-  obtain ⟨s11, a11, x11⟩ := four a7.2.1 (by omega) (by omega)
-  have := a11.2.2.2
-  obtain ⟨s', a', b', hx⟩ := iter N (BB N) s11 a11.2.1 (by omega) (by omega) (by omega)
-  have : 8 ≤ s'.C.length := by have := a'.2.2.2; omega
+  obtain ⟨s10, a10, x10⟩ := four q6 (by omega)
+  have := a10.2.2.2
+  obtain ⟨s', a', b', hx⟩ := iter N (BB N) s10 a10.2.1 (by omega) (by omega) (by omega)
+  have : 9 ≤ s'.C.length := by have := a'.2.2.2; omega
   have path : IPath s0 s' :=
-    ((a4.1.trans a5.1).trans p6).trans ((a7.1.trans a11.1).trans a'.1)
+    ((a4.1.trans a5.1).trans p6).trans (a10.1.trans a'.1)
   obtain ⟨T', -, hT'⟩ := reach_path path hT
-  have : Φ s0 = 7 := rfl
+  have : Φ s0 = 5 := rfl
   have : s'.C.length + s'.P.length ≤ Φ s' := by unfold Φ; omega
   omega
 

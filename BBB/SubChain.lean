@@ -4,10 +4,10 @@ import BBB.SubRound
 # sub100: size of the ideal consumption `T*`
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 63-state construction by Codex (OpenAI).
+Adapted for the 62-state construction by Codex (OpenAI).
 
 The potential `Φ` counts C, P, committed pairs and reusable placement pairs.
-It grows by the consumption of each ideal step, so `T* ≥ |P| - 7`
+It grows by the consumption of each ideal step, so `T* ≥ |P| - 5`
 for every state of the ideal run. A query on a program `P` with last bit `1`
 produces `|P| + 3 + G P` bits, where `G P` is the total usage in the countdown.
 Programs starting with a delete give `G P ≥ 2 ^ (|P| - 2)` for `|P| ≥ 3`.
@@ -266,21 +266,21 @@ theorem bitsN_val : ∀ n v, v < 2 ^ n → ofBits (bitsN n v) = v
     rw [bitsN_val n (v / 2) (by rw [pow_succ] at h; omega)]
     rcases Nat.mod_two_eq_zero_or_one v with h | h <;> simp [h] <;> omega
 
-theorem usage_del (t : List Bool) : usage (true :: t) = 2 := by
+theorem usage_del (t : List Bool) : usage (false :: t) = 2 := by
   unfold usage
-  rw [show (true :: t) ++ [false] = true :: (t ++ [false]) from rfl, hr_eq (halts_del _)]
+  rw [show (false :: t) ++ [false] = false :: (t ++ [false]) from rfl, hr_eq (halts_del _)]
 
-/-- Programs starting with a delete: `G` over values `≤ 4m+3` (length `x + 2`). -/
+/-- Programs starting with a delete: `G` over values `≤ 4m+1` (length `x + 2`). -/
 theorem G_del (x : ℕ) : ∀ m, m < 2 ^ x →
-    2 * (m + 1) ≤ G (true :: true :: bitsN x m)
+    2 * (m + 1) ≤ G (true :: false :: bitsN x m)
   | 0, _ => by
-    rw [G_some (P' := false :: true :: bitsN x 0) (w := true :: bitsN x 0) (by simp [dec]),
+    rw [G_some (P' := false :: false :: bitsN x 0) (w := false :: bitsN x 0) (by simp [dec]),
       usage_del]; omega
   | m + 1, hm => by
-    rw [G_some (P' := false :: true :: bitsN x (m + 1)) (w := true :: bitsN x (m + 1))
+    rw [G_some (P' := false :: false :: bitsN x (m + 1)) (w := false :: bitsN x (m + 1))
       (by simp [dec]), usage_del]
     have ih := G_del x m (by omega)
-    have := G_mono' (P := false :: true :: bitsN x (m + 1)) (Q := true :: true :: bitsN x m)
+    have := G_mono' (P := false :: false :: bitsN x (m + 1)) (Q := true :: false :: bitsN x m)
       (by simp [bitsN_length]) (by simp [bitsN_val x (m + 1) hm, bitsN_val x m (by omega)]; omega)
     omega
 
@@ -294,7 +294,7 @@ theorem G_grow {P : List Bool} (hP : P.getLast? = some true) (hl : 3 ≤ P.lengt
   have h2 := top_bit hP
   rw [hx, show x + 3 - 1 = x + 2 by omega] at h2
   have e2 : 2 ^ (x + 2) = 4 * 2 ^ x := by rw [pow_add]; ring
-  have := G_mono' (P := P) (Q := true :: true :: bitsN (x + 1) (2 ^ x - 1))
+  have := G_mono' (P := P) (Q := true :: false :: bitsN (x + 1) (2 ^ x - 1))
     (by simp [bitsN_length]; omega) (by simp only [ofBits_cons, bitsN_val _ _ hm]; simp; omega)
   rw [hx, show x + 3 - 2 = x + 1 by omega, pow_succ]
   omega

@@ -1,17 +1,17 @@
-# BBB(N) beats "BB iterated BB(N) times", for all N ≥ 63
+# BBB(N) beats "BB iterated BB(N) times", for all N ≥ 62
 
 A short, non-technical overview of this repository. For the file map and history see
 [README.md](README.md); for how to re-check the proof see [CHECKS.md](CHECKS.md).
 
-- The 63-state machine is available as [machine/bbb63.pdf](machine/bbb63.pdf) (annotated transition table),
-  [machine/bbb63.txt](machine/bbb63.txt) (bbchallenge text format, beep state `AA`)
+- The 62-state machine is available as [machine/bbb62.pdf](machine/bbb62.pdf) (annotated transition table),
+  [machine/bbb62.txt](machine/bbb62.txt) (bbchallenge text format, beep state `Z`)
 - Paper (400 version): [paper/BBB400.pdf](paper/BBB400.pdf)
 - Video explainer (400 version): https://youtu.be/o45EZpjTKSs
 
 ## Who did what
 
 The core idea of the construction is mine (Alon Yuval). Claude (Anthropic) wrote the Lean
-development through 74 states under my direction. The reductions from 74 to 63 and the corresponding
+development through 74 states under my direction. The reductions from 74 to 62 and the corresponding
 proofs were developed with Codex (OpenAI). Lean checks the result.
 
 ## The statement
@@ -24,7 +24,7 @@ In the usual notation this is BB<sup>BB(N)</sup>(N), with the superscript meanin
 composition, not a power. For example, the number of nested BB's in F(5) is
 BB(5) = 47,176,870.
 
-**Theorem (Lean):** for every N ≥ 63, **F(N) < BBB(N)**.
+**Theorem (Lean):** for every N ≥ 62, **F(N) < BBB(N)**.
 
 [`BBB.Coq.main`](BBB/Coq.lean) proves `MainStatement` in [`BBB/Spec.lean`](BBB/Spec.lean).
 
@@ -50,7 +50,7 @@ After the general proof, I directed Claude to optimize the construction. The wor
 a specialized beeper, a verified compiler down to a single-tape, 2-symbol TM, and a
 400-state machine whose state count is checked by the kernel. The Lean proof stayed valid
 at every step. The bound went down over successive optimizations:
-1.4·10¹¹ → 4,312 → 539 → 400 → 84 → 74 → 71 → 70 → 69 → 68 → 67 → 65 → 64 → 63.
+1.4·10¹¹ → 4,312 → 539 → 400 → 84 → 74 → 71 → 70 → 69 → 68 → 67 → 65 → 64 → 63 → 62.
 
 ### From 400 to 84
 
@@ -119,6 +119,14 @@ when it reaches zero. On the second pass it can then write the new counter
 by filling consecutive zeros until it reaches the existing delimiter.
 That delimiter now separates the counter from the new program.
 
+### From 63 to 62
+
+A guest can finish only by deleting its last bit. The [62-state machine](notes/proof-62.md)
+assigns zero to deletion. That leaves a zero in a predictable place whenever
+the machine runs out of room to start a guest. After a beep, the machine
+uses that zero to find its way back through the same states that handle
+appends and undo failed guest runs.
+
 ## Credit
 
 The problem and the tools come from:
@@ -148,7 +156,7 @@ The step from 400 to 84 builds on:
   with compatible rows;
 - bitwise cyclic tag, the guest language of the 84-, 74- and 71-state machines.
 
-Everything from 400 to 63 is also checked by Lean, with the same trusted definitions.
+Everything from 400 to 62 is also checked by Lean, with the same trusted definitions.
 
 ## Definitions and checking
 

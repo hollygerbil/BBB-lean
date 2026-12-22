@@ -4,10 +4,10 @@ import BBB.SubPh2
 # sub100: microsteps of the guest run
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 63-state construction by Codex (OpenAI).
+Adapted for the 62-state construction by Codex (OpenAI).
 
 `Rr com d D m` = committed bits, `RS`, `d` dead pairs, data `D`, `m` fuel pairs.
-Each command consumes a single program bit. A one deletes. A zero appends the
+Each command consumes a single program bit. A zero deletes. A one appends the
 deletion-count parity bit if the front is one and does nothing if the front is zero.
 -/
 
@@ -18,7 +18,7 @@ def Rr (com : List Bool) (d : ℕ) (D : List Bool) (m : ℕ) : List Pr :=
   com.map rP ++ rP false :: (List.replicate d fuelP ++ D.map uP ++ List.replicate m fuelP)
 
 /-- Next cursor: wrap if the program is finished. -/
-def Nx (A0 : List Pr) (j : ℕ) (rd ur : List Bool) (Rt : List Pr) (b : ℤ) : GCfg (Fin 63) :=
+def Nx (A0 : List Pr) (j : ℕ) (rd ur : List Bool) (Rt : List Pr) (b : ℤ) : GCfg (Fin 62) :=
   if ur = [] then CurC A0 j [] rd Rt b else CurC A0 j rd ur Rt b
 
 theorem concat_of_ne {rd : List Bool} (h : rd ≠ []) : ∃ r0 c0, rd = r0 ++ [c0] := by
@@ -96,24 +96,15 @@ theorem map_const_rev (L : List Pr) (a : Pr) :
     (L.map (fun _ => a)).reverse = List.replicate L.length a := by
   simp [List.map_const']
 
-/-- The marked pair to the right sends `Cv` back to the command's
-value, so `Cf0` enters the delete scan in `F1d`. -/
-theorem deleteEntry (ur : List Bool) (l r : List Pr) (b : ℤ) :
-    Rq (zc .Cv b (rP true :: l) (ur.map uP ++ Sp :: r) false)
-      (zc .F1d b (rP true :: l) (ur.map uP ++ Sp :: r) false) := by
-  cases ur <;> simp only [List.map_nil, List.map_cons, List.nil_append, List.cons_append] <;>
-    (stp; stp; exact Rq.refl _)
-
 /-- Delete, data stays nonempty. -/
 theorem mDel (A0 : List Pr) (j : ℕ) (rd ur : List Bool)
-    (hp : (rd ++ true :: ur).getLast? = some false)
+    (hp : (rd ++ false :: ur).getLast? = some false)
     (com : List Bool) (hcom : com = [] ∨ com.head? = some false)
     (d : ℕ) (x y : Bool) (D : List Bool) (m : ℕ) (b : ℤ) :
-    Rq (CurC A0 j rd (true :: ur) (Rr com d (x :: y :: D) m) b)
-      (Nx A0 j (rd ++ [true]) ur (Rr com (d + 1) (y :: D) m) b) := by
+    Rq (CurC A0 j rd (false :: ur) (Rr com d (x :: y :: D) m) b)
+      (Nx A0 j (rd ++ [false]) ur (Rr com (d + 1) (y :: D) m) b) := by
   unfold CurC Rr
   stp; stp
-  refine (deleteEntry ur _ _ b).trans ?_
   refine Rq.of_r (r' := (ur.map uP ++ [Sp]) ++ ((com.map rP ++ rP false :: List.replicate d fuelP) ++
     (uP x :: uP y :: (D.map uP ++ List.replicate m fuelP)))) ?_ (by simp)
   refine walkF (ur.map uP) .F1d _ _ (.inl rfl) (by fa) ?_
@@ -121,22 +112,21 @@ theorem mDel (A0 : List Pr) (j : ℕ) (rd ur : List Bool)
     (by decide) (by simp) (by fa) ?_
   stp; stp
   refine Rq.of_l (l' := ((com.map rP ++ rP false :: List.replicate d fuelP) ++ [fuelP]).reverse ++
-    Sp :: ((ur.map uP).reverse ++ ((rd ++ [true]).map rP).reverse ++ (Lft A0 j).reverse)) ?_
+    Sp :: ((ur.map uP).reverse ++ ((rd ++ [false]).map rP).reverse ++ (Lft A0 j).reverse)) ?_
     (by simp [Function.comp_def, rep_cons])
-  exact backB (by rfl) (by decide) A0 j (rd ++ [true]) ur (by simpa using hp) (by simp) _ _ _ (.inr ⟨rfl, by simp⟩)
+  exact backB (by rfl) (by decide) A0 j (rd ++ [false]) ur (by simpa using hp) (by simp) _ _ _ (.inr ⟨rfl, by simp⟩)
     (by fa) (by simpa using hdc hcom (List.replicate d fuelP ++ [fuelP]))
     (by simp [List.replicate_succ']) b
 
 /-- Delete the last data bit: the guest halts; next code start. -/
 theorem mHalt (A0 : List Pr) (j : ℕ) (rd ur : List Bool)
     (com : List Bool) (d : ℕ) (x : Bool) (m : ℕ) (b : ℤ) :
-    Rq (CurC A0 j rd (true :: ur) (Rr com d [x] m) b)
+    Rq (CurC A0 j rd (false :: ur) (Rr com d [x] m) b)
       (zc .PlRv b (((com.map rP ++ rP false :: List.replicate (d + 1) fuelP).reverse ++
-        Sp :: ((ur.map uP).reverse ++ ((rd ++ [true]).map rP).reverse ++ (Lft A0 j).reverse)))
+        Sp :: ((ur.map uP).reverse ++ ((rd ++ [false]).map rP).reverse ++ (Lft A0 j).reverse)))
         (List.replicate m fuelP) true) := by
   unfold CurC Rr
   stp; stp
-  refine (deleteEntry ur _ _ b).trans ?_
   refine Rq.of_r (r' := (ur.map uP ++ [Sp]) ++ ((com.map rP ++ rP false :: List.replicate d fuelP) ++
     (uP x :: List.replicate m fuelP))) ?_ (by simp)
   refine walkF (ur.map uP) .F1d _ _ (.inl rfl) (by fa) ?_
@@ -153,24 +143,24 @@ theorem mHalt (A0 : List Pr) (j : ℕ) (rd ur : List Bool)
 
 /-- v18: front bit 1 after `F2a0` (`Pa0` deleted): `PlDv` -> `PlDw` -> `Ga0v` (one pair left)
 -> `Ga0` -> `Ga0v` -> `Ga0` on the next pair. -/
-theorem pa0 {b : ℤ} {L r : List Pr} (hL : L ≠ []) {c : GCfg (Fin 63)}
+theorem pa0 {b : ℤ} {L r : List Pr} (hL : L ≠ []) {c : GCfg (Fin 62)}
     (k : Rq (zc .Ga0 b ((true, true) :: L) r false) c) :
     Rq (zc .PlDv b L ((true, true) :: r) true) c := by
   obtain ⟨p', l, rfl⟩ := List.exists_cons_of_ne_nil hL
   stp; stp; stp; stp; stp; exact k
 
-theorem pa1 {b : ℤ} {L r : List Pr} {c : GCfg (Fin 63)}
+theorem pa1 {b : ℤ} {L r : List Pr} {c : GCfg (Fin 62)}
     (k : Rq (zc .Ga1 b ((true, true) :: L) r false) c) :
     Rq (zc .Pa1 b L ((true, true) :: r) true) c := by
   stp; exact k
 
-/-- `0` with front `0`: nothing appended. -/
+/-- `1` with front `0`: nothing appended. -/
 theorem mSkip (A0 : List Pr) (j : ℕ) (rd ur : List Bool)
-    (hp : (rd ++ false :: ur).getLast? = some false)
+    (hp : (rd ++ true :: ur).getLast? = some false)
     (com : List Bool) (hcom : com = [] ∨ com.head? = some false)
     (d : ℕ) (D : List Bool) (m : ℕ) (b : ℤ) :
-    Rq (CurC A0 j rd (false :: ur) (Rr com d (false :: D) m) b)
-      (Nx A0 j (rd ++ [false]) ur (Rr com d (false :: D) m) b) := by
+    Rq (CurC A0 j rd (true :: ur) (Rr com d (false :: D) m) b)
+      (Nx A0 j (rd ++ [true]) ur (Rr com d (false :: D) m) b) := by
   unfold CurC Rr
   stp; stp
   refine Rq.of_r (r' := ((ur.map uP ++ [Sp]) ++ ((com.map rP ++ rP false ::
@@ -181,18 +171,18 @@ theorem mSkip (A0 : List Pr) (j : ℕ) (rd ur : List Bool)
   · simp only [Bool.false_eq_true, ite_false, ite_true]
     stp; stp
     refine Rq.of_l (l' := (com.map rP ++ rP false :: List.replicate d fuelP).reverse ++
-      Sp :: ((ur.map uP).reverse ++ ((rd ++ [false]).map rP).reverse ++ (Lft A0 j).reverse)) ?_
+      Sp :: ((ur.map uP).reverse ++ ((rd ++ [true]).map rP).reverse ++ (Lft A0 j).reverse)) ?_
       (by simp)
     exact backB (by rfl) (by decide) A0 j _ ur (by simpa using hp) (by simp) _ _ _ (.inr ⟨rfl, by simp⟩)
       (by fa) (by simpa using hdc hcom (List.replicate d fuelP)) (by simp) b
 
-/-- `0` with front `1` and a free pair: append the deletion-count parity bit. -/
+/-- `1` with front `1` and a free pair: append the deletion-count parity bit. -/
 theorem mApp (A0 : List Pr) (j : ℕ) (rd ur : List Bool)
-    (hp : (rd ++ false :: ur).getLast? = some false)
+    (hp : (rd ++ true :: ur).getLast? = some false)
     (com : List Bool) (hcom : com = [] ∨ com.head? = some false)
     (d : ℕ) (D : List Bool) (m : ℕ) (b : ℤ) :
-    Rq (CurC A0 j rd (false :: ur) (Rr com d (true :: D) (m + 1)) b)
-      (Nx A0 j (rd ++ [false]) ur (Rr com d (true :: (D ++ [decBit d])) m) b) := by
+    Rq (CurC A0 j rd (true :: ur) (Rr com d (true :: D) (m + 1)) b)
+      (Nx A0 j (rd ++ [true]) ur (Rr com d (true :: (D ++ [decBit d])) m) b) := by
   obtain ⟨Y0', q2, hY0, hY0'⟩ := y0_split com d
   have hT : ∀ T, com.map rP ++ (false, false) :: (List.replicate d (false, true) ++ T) =
       Y0' ++ (false, q2) :: T := by
@@ -213,7 +203,7 @@ theorem mApp (A0 : List Pr) (j : ℕ) (rd ur : List Bool)
     -- v23: appending 1 ends Ea1 -> Ef -> Dn -> B2v (two more steps); appending 0 ends Ga1v -> Dn
     try (show Rq (zc .Ef _ _ _ _) _; stp; stp)
     refine Rq.of_l (l' := (D.map uP).reverse.reverse.reverse ++ [uP true] ++ (false, q2) ::
-      (Y0'.reverse ++ Sp :: ((ur.map uP).reverse ++ ((rd ++ [false]).map rP).reverse ++
+      (Y0'.reverse ++ Sp :: ((ur.map uP).reverse ++ ((rd ++ [true]).map rP).reverse ++
         (Lft A0 j).reverse))) ?_ (by rw [hY0]; simp)
     refine kD (by rfl) (by decide) (by simp) (by fa) ?_
     refine walkZ Y0'.reverse (false, q2) Sp _ _ .B2v (.inr rfl)
@@ -232,7 +222,7 @@ theorem mApp (A0 : List Pr) (j : ℕ) (rd ur : List Bool)
 also has value `1`. This tells the machine that the `00` it reached marks the current
 guest, so it starts the next placement. -/
 theorem rbEnd (com : List Bool) (hc : com = [] ∨ com.getLast? = some true)
-    (l r : List Pr) {b : ℤ} {c : GCfg (Fin 63)}
+    (l r : List Pr) {b : ℤ} {c : GCfg (Fin 62)}
     (k : Rq (zc .PlRv b ((com.map rP).reverse ++ Sp :: l) (fuelP :: r) true) c) :
     Rq (zc .RbV b ((com.map rP).reverse ++ Sp :: l) (rP false :: r) true) c := by
   have h : ∃ x t, (com.map rP).reverse ++ Sp :: l = (x, true) :: t := by
@@ -247,12 +237,12 @@ theorem rbEnd (com : List Bool) (hc : com = [] ∨ com.getLast? = some true)
   stp; stp; stp; stp
   exact k
 
-/-- `0` with front `1` and no free pair: rollback, next code start (rollback flag). -/
+/-- `1` with front `1` and no free pair: rollback, next code start (rollback flag). -/
 theorem mExh (A0 : List Pr) (j : ℕ) (rd ur : List Bool)
     (com : List Bool) (hc : com = [] ∨ com.getLast? = some true) (d : ℕ) (D : List Bool) (b : ℤ) :
-    Rq (CurC A0 j rd (false :: ur) (Rr com d (true :: D) 0) b)
+    Rq (CurC A0 j rd (true :: ur) (Rr com d (true :: D) 0) b)
       (zc .PlRv b ((com.map rP).reverse ++ Sp :: ((ur.map uP).reverse ++
-        ((rd ++ [false]).map rP).reverse ++ (Lft A0 j).reverse))
+        ((rd ++ [true]).map rP).reverse ++ (Lft A0 j).reverse))
         (List.replicate (d + 2 + D.length) fuelP) true) := by
   unfold CurC Rr
   stp; stp
@@ -268,7 +258,7 @@ theorem mExh (A0 : List Pr) (j : ℕ) (rd ur : List Bool)
     rw [zc_blank]; stp; stp
     refine Rq.of_l (l' := ((D.map uP).reverse ++ [uP true] ++ List.replicate d fuelP) ++
       rP false :: ((com.map rP).reverse ++ Sp :: ((ur.map uP).reverse ++
-        ((rd ++ [false]).map rP).reverse ++ (Lft A0 j).reverse))) ?_ (by simp)
+        ((rd ++ [true]).map rP).reverse ++ (Lft A0 j).reverse))) ?_ (by simp)
     refine kRB _ _ _ _ (by rfl) (by decide) ?_ ?_
     · rw [← List.map_reverse, List.append_assoc, List.singleton_append]
       exact safeRB_data (safeRB_ones (fun p hp => by rw [List.eq_of_mem_replicate hp])) _

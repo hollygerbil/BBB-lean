@@ -4,7 +4,7 @@ import BBB.SubGuest
 # sub100: round semantics and the threshold theorem
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 63-state construction by Codex (OpenAI).
+Adapted for the 62-state construction by Codex (OpenAI).
 
 The functions `fstep` and `istep` describe one code in a round with fuel `f` and the
 ideal round without fuel. The state records the rename flag, unary counter `C`,
@@ -108,50 +108,12 @@ theorem ofBits_inj : ∀ {a b : List Bool}, a.length = b.length → ofBits a = o
     subst hx
     rw [ofBits_inj h (by omega)]
 
-theorem halts_del (t : List Bool) : HaltsWith (true :: t) 0 :=
+theorem halts_del (t : List Bool) : HaltsWith (false :: t) 0 :=
   ⟨0, bs0, rfl, by simp [bstep, bs0], rfl⟩
 
-/-- Programs of value zero have no delete instruction. -/
-theorem hr_zeros {p : List Bool} (hp : ofBits p = 0) : hr p = none := by
-  have hz : ∀ i, p.getD i false = false := by
-    intro i
-    induction p generalizing i with
-    | nil => simp
-    | cons b p ih =>
-      cases b
-      · cases i
-        · simp
-        · simpa using ih (by simp at hp; omega) _
-      · simp at hp
-  have live : ∀ n s, bN p n = some s → s.D ≠ [] := by
-    intro n
-    induction n with
-    | zero =>
-      intro s hs
-      simp [bN, bRun] at hs
-      subst s; simp [bs0]
-    | succ n ih =>
-      intro s hs
-      rw [bN, bRun_add, ← bN] at hs
-      rcases h : bN p n with _ | t
-      · simp [h] at hs
-      have ht := ih _ h
-      rcases hd : t.D with _ | ⟨b, d⟩
-      · contradiction
-      cases b <;> simp only [h, Option.bind_some, bRun, bstep, hz, hd] at hs <;> simp at hs <;> subst s <;> simp
-  rcases he : hr p with _ | r
-  · rfl
-  obtain ⟨n, s, h, hs, -⟩ := hr_some he
-  have := live n s h
-  rcases hd : s.D with _ | ⟨b, d⟩
-  · contradiction
-  cases b <;> simp only [bstep, hz, hd] at hs <;> simp at hs
-
-/-- The decrements from three and six select an immediate delete.
-From three down, only programs with value zero or one occur. -/
+/-- The decrements from one and two select a word of zeros. -/
 theorem dec_small : ∀ {P P' w : List Bool}, dec P = some (P', w) →
-    (ofBits P = 3 ∨ ofBits P = 6 → ofBits w = 1) ∧
-    (ofBits P ≤ 3 → ofBits w = 0 ∨ ofBits w = 1)
+    ofBits P ≤ 2 → ofBits w = 0
   | [], _, _, h => by simp [dec] at h
   | true :: t, _, _, h => by
     simp only [dec, Option.some.injEq, Prod.mk.injEq] at h
@@ -160,32 +122,24 @@ theorem dec_small : ∀ {P P' w : List Bool}, dec P = some (P', w) →
   | false :: t, _, _, h => by
     simp only [dec, Option.map_eq_some_iff, Prod.mk.injEq] at h
     obtain ⟨⟨a, b⟩, hd, rfl, rfl⟩ := h
-    have := dec_small hd
-    simp; omega
+    intro hv
+    exact dec_small hd (by simp at hv; omega)
 
+/-- A zero command deletes the seed immediately. For an empty word
+the trailing zero serves as that command. -/
 theorem smallProgram {P P' w : List Bool} (hd : dec P = some (P', w))
-    (h : ofBits P = 3 ∨ ofBits P = 6) : hr (w ++ [false]) = some 0 := by
-  have hw := (dec_small hd).1 h
-  cases w with
-  | nil => simp at hw
-  | cons x xs =>
-    cases x
-    · simp at hw
-    · exact hr_eq (halts_del (xs ++ [false]))
+    (h : ofBits P ≤ 2) : hr (w ++ [false]) = some 0 := by
+  have hw := dec_small hd h
+  rcases w with _ | ⟨_ | _, t⟩
+  · exact hr_eq (halts_del [])
+  · exact hr_eq (halts_del (t ++ [false]))
+  · simp at hw
 
-/-- Positive append cost is impossible in the final three decrements. -/
+/-- No positive append cost occurs in the final two decrements. -/
 theorem no_late_append {P P' w : List Bool} {r : ℕ} (hd : dec P = some (P', w))
-    (h : ofBits P ≤ 3) (hh : hr (w ++ [false]) = some r) : r = 0 := by
-  rcases (dec_small hd).2 h with hw | hw
-  · rw [hr_zeros (by rw [ofBits_append_single]; simp [hw])] at hh
-    contradiction
-  · cases w with
-    | nil => simp at hw
-    | cons x xs =>
-      cases x
-      · simp at hw
-      · rw [show hr ((true :: xs) ++ [false]) = some 0 from hr_eq (halts_del (xs ++ [false]))] at hh
-        exact (Option.some.inj hh).symm
+    (h : ofBits P ≤ 2) (hh : hr (w ++ [false]) = some r) : r = 0 := by
+  rw [smallProgram hd h] at hh
+  exact (Option.some.inj hh).symm
 
 /-! ## States and steps -/
 
@@ -342,10 +296,10 @@ theorem quiet_of {s : St} {T : ℕ} (h : IReach s T) : ∀ f, T ≤ f → FEnd f
     intro f hf
     exact .next (follow h (by omega)) (ih _ (by omega))
 
-/-- The programs at values three and six commit and require a fresh
+/-- The programs at values one and two commit and require a fresh
 placement afterwards, even when a preceding rollback made this one free. -/
 theorem countdown_cost {s : St} {T : ℕ} (h : IReach s T) :
-    s.need + 2 * min 2 (ofBits s.P / 3) ≤ T := by
+    s.need + 2 * min 2 (ofBits s.P) ≤ T := by
   induction h with
   | quiet h =>
     rename_i s c
@@ -363,7 +317,7 @@ theorem countdown_cost {s : St} {T : ℕ} (h : IReach s T) :
       unfold istep at h
       simp only [hd] at h
       rcases hh : hr (w ++ [false]) with _ | r
-      · have hp : ¬(ofBits s.P = 3 ∨ ofBits s.P = 6) := by
+      · have hp : ¬ofBits s.P ≤ 2 := by
           intro hlt
           rw [smallProgram hd hlt] at hh
           contradiction
@@ -378,7 +332,7 @@ theorem countdown_cost {s : St} {T : ℕ} (h : IReach s T) :
 
 /-- A shortfall of at most four pairs forces a failed placement. Every
 positive append cost in the ideal run is followed by at least four pairs
-of consumption, including the placement after the delete at three. -/
+of consumption, including the placements after the final deletes. -/
 theorem beep_short {s : St} {T k : ℕ} (h : IReach s T) (hk : 1 ≤ k) (hk' : k ≤ 4)
     (hT : k ≤ T) : FEnd (T - k) s true := by
   induction h with
@@ -494,7 +448,7 @@ theorem fterm : ∀ (s : St) (f : ℕ), ∃ b, FEnd f s b := by
       exact ⟨b, .next hs hb⟩
 
 /-- The start of every round. -/
-def s0 : St := ⟨false, [true, true, true, true, true], [true, true], [], false⟩
+def s0 : St := ⟨false, [true, true, true, true, true], [], [], false⟩
 
 end Sub
 end BBB

@@ -8,8 +8,8 @@ Adapted for the parity guest by Codex (OpenAI).
 
 `exhaust`: for every nonempty program and fuel `F`, either the run halts with at most `F`
 appends, or it reaches a configuration with `F` appends whose next command is an append
-(command `0`, front `1`). Proof: otherwise the run is infinite with at most `F` appends. The
-program counter follows a data-independent periodic orbit; if the orbit has no `1` command the
+(command `1`, front `1`). Proof: otherwise the run is infinite with at most `F` appends. The
+program counter follows a data-independent periodic orbit; if the orbit has no `0` command the
 front stays `1` and every step appends; otherwise `|D| - appends` drops every period.
 -/
 
@@ -31,22 +31,22 @@ theorem nx_lt {p : List Bool} (hp : p ≠ []) (q : ℕ) : nx p q < p.length := b
 theorem bstep_facts {p : List Bool} {s s' : BS} (h : bstep p s = some s') :
     s'.pc = nextPc p s.pc ∧
     s'.D.length + s.app ≤ s.D.length + s'.app ∧
-    (p.getD s.pc false = true → s'.D.length + s.app + 1 ≤ s.D.length + s'.app) ∧
-    (s'.app = s.app ∨ (s'.app = s.app + 1 ∧ p.getD s.pc false = false ∧ s.D.head? = some true)) ∧
+    (p.getD s.pc false = false → s'.D.length + s.app + 1 ≤ s.D.length + s'.app) ∧
+    (s'.app = s.app ∨ (s'.app = s.app + 1 ∧ p.getD s.pc false = true ∧ s.D.head? = some true)) ∧
     s'.D ≠ [] ∧ (s.D.length ≤ 1 + s.app → s'.D.length ≤ 1 + s'.app) := by
   obtain ⟨pc, D, app⟩ := s
   unfold bstep at h
   rcases hc : p.getD pc false with _ | _ <;> simp only [hc] at h
+  · rcases D with _ | ⟨x, _ | ⟨y, D⟩⟩ <;> simp at h
+    subst h
+    refine ⟨rfl, by simp, fun _ => by simp, .inl rfl, by simp, ?_⟩
+    simp; omega
   · rcases D with _ | ⟨x, D⟩
     · simp at h
     · cases x <;> simp at h <;> subst h
       · refine ⟨rfl, by simp, by simp [hc], .inl rfl, by simp, by simp⟩
       · refine ⟨rfl, by simp; omega, by simp [hc], .inr ⟨rfl, rfl, rfl⟩, by simp,
           by simp; omega⟩
-  · rcases D with _ | ⟨x, _ | ⟨y, D⟩⟩ <;> simp at h
-    subst h
-    refine ⟨rfl, by simp, fun _ => by simp, .inl rfl, by simp, ?_⟩
-    simp; omega
 
 theorem bN_succ (p : List Bool) (n : ℕ) : bN p (n + 1) = (bN p n).bind (bstep p) := by
   unfold bN
@@ -88,7 +88,7 @@ theorem ret {p : List Bool} : ∀ m q, p.length - q = m → q < p.length →
 /-- **A bounded-fuel run halts or exhausts.** -/
 theorem exhaust (p : List Bool) (hp : p ≠ []) (F : ℕ) :
     (∃ r, r ≤ F ∧ HaltsWith p r) ∨
-    (∃ n s, bN p n = some s ∧ s.app = F ∧ p.getD s.pc false = false ∧ s.D.head? = some true) := by
+    (∃ n s, bN p n = some s ∧ s.app = F ∧ p.getD s.pc false = true ∧ s.D.head? = some true) := by
   by_contra hcon
   push_neg at hcon
   obtain ⟨hA, hB⟩ := hcon
@@ -121,7 +121,7 @@ theorem exhaust (p : List Bool) (hp : p ≠ []) (F : ℕ) :
     | zero => rw [hS0]; rfl
     | succ n ih =>
       rw [(bstep_facts (hstep n)).1, ih, Function.iterate_succ_apply']
-  by_cases hall : ∀ n, p.getD ((nextPc p)^[n] 0) false = false
+  by_cases hall : ∀ n, p.getD ((nextPc p)^[n] 0) false = true
   · -- no delete on the orbit: the front stays 1, every step appends
     have key : ∀ n, (S n).app = n ∧ (S n).D.head? = some true := by
       intro n
@@ -166,7 +166,7 @@ theorem exhaust (p : List Bool) (hp : p ≠ []) (F : ℕ) :
     have strict : ∀ i, Ψ (m + i * L + 1) < Ψ (m + i * L) := by
       intro i
       obtain ⟨-, -, f3, -⟩ := bstep_facts (hstep (m + i * L))
-      have hc : p.getD (S (m + i * L)).pc false = true := by rw [hpc, hper]; simpa using hm
+      have hc : p.getD (S (m + i * L)).pc false = false := by rw [hpc, hper]; simpa using hm
       have := f3 hc
       have := hSF (m + i * L); have := hSF (m + i * L + 1)
       simp only [Ψ]; omega
