@@ -4,7 +4,7 @@ import BBB.SubGuest
 # sub100: round semantics and the threshold theorem
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 46-state construction by Codex (OpenAI).
+Adapted for the 45-state construction by Codex (OpenAI).
 
 A round uses a unary counter and a binary program counter. Each successful
 guest extends the program counter by the number of pairs it consumes. A
@@ -138,16 +138,14 @@ theorem guestWord_split (t : ℕ) (v : List Bool) :
   simp [guestWord, hh.1, hh.2]
 
 inductive Phase
-  | init | mid | last
+  | init | last
 deriving DecidableEq
 
 def Phase.next : Phase → Phase
-  | .init => .mid
   | _ => .last
 
 def Phase.rank : Phase → ℕ
-  | .init => 2
-  | .mid => 1
+  | .init => 1
   | .last => 0
 
 structure St where
@@ -155,21 +153,21 @@ structure St where
   C : ℕ
   P : List Bool
 
-abbrev St.need (_ : St) : ℕ := 2
+abbrev St.need (_ : St) : ℕ := 1
 
-def merged (s : St) : List Bool := List.replicate (s.P.length + 1) true
+def merged (s : St) : List Bool := false :: List.replicate s.P.length true
 
-/-- Merging one unary pair starts a countdown with every bit set.
-At the first unary underflow, all program pairs become unary pairs. -/
+/-- Merging one unary pair starts a countdown with only the low bit clear.
+At the first unary underflow, the program supplies the new unary counter. -/
 def qend (s : St) : Option St :=
   match s.C with
   | k + 1 => some ⟨s.flag, k, merged s⟩
-  | 0 => if s.flag = .last then none else some ⟨s.flag.next, s.P.length, [true, true]⟩
+  | 0 => if s.flag = .last then none else some ⟨s.flag.next, s.P.length - 2, [true]⟩
 
-def qcost (s : St) : ℕ := if s.C = 0 then 2 else 0
+def qcost (s : St) : ℕ := if s.C = 0 then 1 else 0
 
 def commit (s : St) (P' : List Bool) (r : ℕ) : St :=
-  ⟨s.flag, s.C, P' ++ List.replicate (r + 2) false⟩
+  ⟨s.flag, s.C, P' ++ List.replicate (r + 1) false⟩
 
 def rollback (s : St) (P' : List Bool) : St := ⟨s.flag, s.C, P' ++ [false]⟩
 
@@ -200,8 +198,8 @@ inductive FR
   | quiet
   | beep
 
-/-- Fuel includes the two pairs holding the record boundary and the seed.
-A budget of one leaves a zero seed, which fails at the first delete. -/
+/-- Fuel includes the seed. An exact fit leaves a zero budget,
+which signals a beep before the next record. -/
 noncomputable def fstep (f : ℕ) (s : St) : FR :=
   if f = 0 then .beep else
   match dec s.P with
@@ -273,7 +271,7 @@ inductive FEnd : ℕ → St → Bool → Prop
   | quiet {f : ℕ} {s : St} : fstep f s = .quiet → FEnd f s false
   | next {f f' : ℕ} {s s' : St} {b : Bool} : fstep f s = .next s' f' → FEnd f' s' b → FEnd f s b
 
-theorem need_le {s : St} {T : ℕ} (h : IReach s T) : 2 ≤ T := by
+theorem need_le {s : St} {T : ℕ} (h : IReach s T) : 1 ≤ T := by
   induction h with
   | quiet h => rw [quiet_c h]
   | next => omega
@@ -368,7 +366,7 @@ theorem fterm : ∀ (s : St) (f : ℕ), ∃ b, FEnd f s b := by
       exact ⟨b, .next hs hb⟩
 
 /-- The start of every round. -/
-def s0 : St := ⟨.init, 1, [true, true]⟩
+def s0 : St := ⟨.init, 2, [true, false, true, true, true, true]⟩
 
 end Sub
 end BBB

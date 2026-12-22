@@ -2,9 +2,9 @@ import BBB.SubLay
 import BBB.SubRound
 
 /-!
-# Canonical configurations of the 46-state machine
+# Canonical configurations of the 45-state machine
 
-A four-pair phase marker precedes a unary counter. After the 01 delimiter
+In the last phase a four-pair marker precedes the unary counter. After the 01 delimiter
 the program pairs store the logical countdown bits directly, low bit first.
 -/
 
@@ -12,15 +12,14 @@ namespace BBB.Sub
 
 /-- The phase marker, nearest pair first. -/
 def marker : Phase → List Pr
-  | .init => [Sp, uP false, Sp, fuelP]
-  | .mid => [Sp, fuelP, Sp, fuelP]
-  | .last => [Sp, blank, Sp, fuelP]
+  | .init => []
+  | .last => [blank, Sp, Sp, fuelP]
 
 def leftPart (p : Phase) (c : ℕ) : List Pr :=
-  List.replicate c (uP false) ++ marker p
+  Sp :: (List.replicate c Sp ++ marker p)
 
 def ready (p : Phase) (c : ℕ) (P : List Bool) (x : Bool)
-    (F : ℕ) (b : ℤ) : GCfg (Fin 46) :=
+    (F : ℕ) (b : ℤ) : GCfg (Fin 45) :=
   zc .O b (fuelP :: leftPart p c)
     (P.map uP ++ blank :: uP x :: List.replicate F fuelP) false
 

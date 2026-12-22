@@ -1,11 +1,19 @@
 # The beeping machines
 
 Machines from Alon Yuval's construction. Claude (Anthropic) exported the earlier machines.
-The reductions from 74 to 46 were developed with Codex (OpenAI).
+The reductions from 74 to 45 were developed with Codex (OpenAI).
+
+## The 45-state machine (`bbb45.*`)
+
+[`bbb45.txt`](bbb45.txt) is the witness in `BBB.Sub.BBB_gt_iterBB_45` for
+`45 ≤ N ≤ 400`. It starts in `A` on blank tape and beeps in **`AO`** (index 40).
+States run from `A` to `AS`. The 90 transitions are listed in input order 0, 1.
+See the [annotated table](bbb45.pdf), [state names](bbb45.names)
+and [design and checks](../notes/proof-45.md).
 
 ## The 46-state machine (`bbb46.*`)
 
-[`bbb46.txt`](bbb46.txt) is the witness in `BBB.Sub.BBB_gt_iterBB_46` for
+[`bbb46.txt`](bbb46.txt) was the witness in `BBB.Sub.BBB_gt_iterBB_46` for
 `46 ≤ N ≤ 400`. It starts in `A` on blank tape and beeps in **`AP`** (index 41).
 States run from `A` to `AT`. The 92 transitions are listed in input order 0, 1.
 See the [annotated table](bbb46.pdf), [state names](bbb46.names)

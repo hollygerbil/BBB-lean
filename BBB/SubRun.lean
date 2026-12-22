@@ -30,12 +30,12 @@ private theorem cycle_step {p : List Bool} {pc : ℕ} {x : Bool} {xs : List Bool
   · have he : pc + 1 = p.length := by omega
     simp [he]
 
-private def AtCommand (A : List Pr) (P : List Bool) (b : ℤ) (start : GCfg (Fin 46))
+private def AtCommand (A : List Pr) (P : List Bool) (b : ℤ) (start : GCfg (Fin 45))
     (w : List Bool) (Rt : List Pr) : Prop :=
   ∃ rd x ur, P.reverse.map Bool.not = rd ++ x :: ur ∧
     w = x :: (ur ++ rd) ∧ Rq start (CurC A rd (x :: ur) Rt b)
 
-private theorem atNext {A : List Pr} {P : List Bool} {b : ℤ} {start : GCfg (Fin 46)}
+private theorem atNext {A : List Pr} {P : List Bool} {b : ℤ} {start : GCfg (Fin 45)}
     {w rd ur : List Bool} {Rt : List Pr}
     (hr : rd ≠ []) (hp : P.reverse.map Bool.not = rd ++ ur) (hw : w = ur ++ rd)
     (h : Rq start (Nx A rd ur Rt b)) : AtCommand A P b start w Rt := by
@@ -182,7 +182,7 @@ theorem run_exh (A : List Pr) (P : List Bool) (F : ℕ) (b : ℤ)
     (hn : ∀ r, r ≤ F → ¬ HaltsWith (guest P) r) :
     ∃ rd ur, P.reverse.map Bool.not = rd ++ true :: ur ∧
       Rq (Tstart A (P.map Bool.not) (Sp :: List.replicate F fuelP) b)
-        (zc .D b (blank :: cmdTape A rd true ur) (Dtail (F+2)) true) := by
+        (zc .D b (fuelP :: blank :: cmdTape A rd true ur) (Dtail (F+1)) true) := by
   have hz : ofBits P ≠ 0 := by
     intro h
     apply hn 0 (Nat.zero_le _)
@@ -204,37 +204,7 @@ theorem run_exh (A : List Pr) (P : List Bool) (F : ℕ) (b : ℤ)
   subst y
   simp only [List.length_cons] at i3
   have h := mExh A rd ur (1 + F - (D.length + 1)) D b
-  rw [show 1 + F - (D.length + 1) + 2 + D.length = F + 2 by omega] at h
+  rw [show 1 + F - (D.length + 1) + 1 + D.length = F + 1 by omega] at h
   simpa [rightTape] using h
-
-private theorem skipOnes (A : List Pr) (P : List Bool) (b : ℤ) (c : GCfg (Fin 46)) :
-    ∀ n (w : List Bool),
-      AtCommand A P b c (List.replicate n true ++ false :: w) (Rr 0 [false] 0) →
-      ∃ rd v ur, P.reverse.map Bool.not = rd ++ v :: ur ∧
-        Rq c (zc .D b (fuelP :: blank :: cmdTape A rd v ur) (Dtail 0) true)
-  | 0, _, ⟨rd, x, ur, hp, hw, ht⟩ => by
-    have : x = false := (List.cons.inj hw.symm).1
-    subst x
-    exact ⟨rd, false, ur, hp, ht.trans (mHalt A rd ur 0 false 0 b)⟩
-  | n+1, w, ⟨rd, x, ur, hp, hw, ht⟩ => by
-    rw [List.replicate_succ, List.cons_append] at hw
-    obtain ⟨rfl, hw2⟩ := List.cons.inj hw.symm
-    refine skipOnes A P b c n (w ++ [true]) ?_
-    refine atNext (rd := rd ++ [true]) (ur := ur) (by simp) (by simpa using hp) ?_
-      (ht.trans (mSkip A rd ur 0 [] 0 b))
-    rw [← List.append_assoc, hw2, List.append_assoc, List.cons_append]
-
-/-- With only one pair for placement the initial live value is zero.
-The first delete therefore ends the guest, with no intervening append. -/
-theorem run_short (A : List Pr) (P : List Bool) (b : ℤ) (hP : P ≠ []) :
-    ∃ rd v ur, P.reverse.map Bool.not = rd ++ v :: ur ∧
-      Rq (Tstart A (P.map Bool.not) [uP false] b)
-        (zc .D b (fuelP :: blank :: cmdTape A rd v ur) (Dtail 0) true) := by
-  by_cases hz : ofBits P = 0
-  · exact run_zero A P false 0 b hz hP
-  have h := firstCommand A P false 0 b hz
-  obtain ⟨n, w, e⟩ := first_zero (guest P) (by simp [guest, hz, guestWord])
-  rw [e] at h
-  exact skipOnes A P b _ n w h
 
 end BBB.Sub

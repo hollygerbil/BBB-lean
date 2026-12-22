@@ -1,15 +1,14 @@
 import BBB.SubChain
 
 /-!
-# The three passes and the number of Busy Beaver iterations
+# The two passes and the number of Busy Beaver iterations
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
 Adapted for the unary counter by Codex (OpenAI).
 
-The initial merge gives at least six unary pairs for the middle pass.
-Its first three merges give lengths at least 6, 70 and `2 ^ 70`.
-The middle pass ends with enough unary pairs for two merges per
-iteration of `BB` in the last pass.
+The first two merges give widths at least 68 and `2 ^ 68`.
+The next query supplies enough unary pairs for four initial merges
+in the last pass followed by two merges per iteration of `BB`.
 -/
 
 namespace BBB
@@ -29,27 +28,36 @@ theorem After.trans {a b c : St} {k l : ℕ} (h1 : After a b k) (h2 : After b c 
     omega⟩
 
 theorem one {s : St} (hq : QS s) (hC : s.C ≠ 0) :
-    ∃ s', After s s' 1 ∧ s.P.length + 2 ^ s.P.length ≤ s'.P.length ∧
-      (∀ m, Lb69 m < s.P.length → s.P.length + 3 + 2 * BB m ≤ s'.P.length) := by
+    ∃ s', After s s' 1 ∧ s.P.length + 2 ^ s.P.length ≤ s'.P.length + 2 ∧
+      (∀ m, Lb69 m < s.P.length → s.P.length + 2 + 2 * BB m ≤ s'.P.length) := by
   obtain ⟨s', h1, h2, h3, h4, h5⟩ := query hq hC
   refine ⟨s', ⟨h1, h2, h3, h4⟩, by have := G_grow hq; omega, ?_⟩
   intro m hm
   have := G_BB hq hm
   omega
 
-theorem three {s : St} (hP : s.P = [true, true]) (hC : 3 ≤ s.C) :
-    ∃ s', After s s' 3 ∧ 2 ^ 70 ≤ s'.P.length := by
-  obtain ⟨s1, a1, l1, -⟩ := one (s := s) (by simp [QS, hP]) (by omega)
-  rw [hP] at l1
-  have h1 : 6 ≤ s1.P.length := l1
-  obtain ⟨s2, a2, l2, -⟩ := one a1.2.1 (by have := a1.2.2.2; omega)
-  have h2 : 70 ≤ s2.P.length := by
-    have : 2 ^ 6 ≤ 2 ^ s1.P.length := Nat.pow_le_pow_right (by decide) h1
+/-- The last pass starts with only the low bit set. The first query
+has at least one guest. The next three grow exponentially. -/
+theorem four {s : St} (hq : QS s) (hP : s.P = [true]) (hC : 4 ≤ s.C) :
+    ∃ s', After s s' 4 ∧ 2 ^ 14 ≤ s'.P.length := by
+  obtain ⟨s1, p, q, hf, hc, hl⟩ := query hq (by omega)
+  have a1 : After s s1 1 := ⟨p, q, hf, hc⟩
+  have h1 : 3 ≤ s1.P.length := by
+    have hG : 1 ≤ G s.P := G_ge 1 s.P (by rw [hP]; rfl)
+    have hlen : s.P.length = 1 := by rw [hP]; rfl
     omega
-  obtain ⟨s3, a3, l3, -⟩ := one a2.2.1 (by have := a1.2.2.2; have := a2.2.2.2; omega)
-  refine ⟨s3, (a1.trans a2).trans a3, ?_⟩
-  have : 2 ^ 70 ≤ 2 ^ s2.P.length := Nat.pow_le_pow_right (by decide) h2
-  omega
+  obtain ⟨s2, a2, l2, -⟩ := one q (by omega)
+  have h2 : 9 ≤ s2.P.length := by
+    have : 2 ^ 3 ≤ 2 ^ s1.P.length := Nat.pow_le_pow_right (by decide) h1
+    omega
+  obtain ⟨s3, a3, l3, -⟩ := one a2.2.1 (by have := a2.2.2.2; omega)
+  have h3 : 14 ≤ s3.P.length := by
+    have : 2 ^ 9 ≤ 2 ^ s2.P.length := Nat.pow_le_pow_right (by decide) h2
+    omega
+  have a := (a1.trans a2).trans a3
+  obtain ⟨s4, a4, l4, -⟩ := one a3.2.1 (by have := a.2.2.2; omega)
+  have : 2 ^ 14 ≤ 2 ^ s3.P.length := Nat.pow_le_pow_right (by decide) h3
+  exact ⟨s4, a.trans a4, by omega⟩
 
 theorem two {s : St} (hq : QS s) (hC : 2 ≤ s.C) (hx : 2 ^ 14 ≤ s.P.length)
     {y : ℕ} (hy : y ≤ s.P.length) :
@@ -59,7 +67,7 @@ theorem two {s : St} (hq : QS s) (hC : 2 ≤ s.C) (hx : 2 ^ 14 ≤ s.P.length)
     have := Lb69_le4 s.P.length (by omega)
     have := Lb69_mono hy
     omega
-  obtain ⟨s2, a2, b2, d2⟩ := one a1.2.1 (by have := a1.2.2.2; omega)
+  obtain ⟨s2, a2, -, d2⟩ := one a1.2.1 (by have := a1.2.2.2; omega)
   have := d2 y hL
   have := Nat.one_le_two_pow (n := s.P.length)
   exact ⟨s2, a1.trans a2, by omega, by omega⟩
@@ -78,32 +86,31 @@ theorem finish_counter : ∀ n (s : St), QS s → s.C = n →
     ∃ s', After s s' n ∧ s.P.length ≤ s'.P.length
   | 0, s, hq, _ => ⟨s, ⟨.refl s, hq, rfl, rfl⟩, le_rfl⟩
   | n + 1, s, hq, hc => by
-    obtain ⟨t, a, ht, -⟩ := one hq (by omega)
+    obtain ⟨t, p, q, hf, hC, ht⟩ := query hq (by omega)
+    have a : After s t 1 := ⟨p, q, hf, hC⟩
     obtain ⟨u, b, hu⟩ := finish_counter n t a.2.1 (by have := a.2.2.2; omega)
-    have := Nat.one_le_two_pow (n := s.P.length)
     exact ⟨u, by simpa [Nat.add_comm] using a.trans b, by omega⟩
 
 theorem Tstar_bounds {N : ℕ} (hN : N ≤ 400) :
     ∃ s, Final s ∧ BB^[BB N] N ≤ s.P.length ∧ 2 ^ 14 ≤ s.P.length := by
-  obtain ⟨a₀, h₀, l₀, -⟩ := one (s := s0) rfl (by decide)
-  have c₀ : a₀.C = 0 := by have : a₀.C + 1 = 1 := h₀.2.2.2; omega
-  have f₀ : a₀.flag = .init := h₀.2.2.1
-  obtain ⟨u₀, p₀, _, g₀, hu₀, e₀⟩ := query_rn h₀.2.1 c₀ (by simp [f₀])
-  have l₀ : 6 ≤ a₀.P.length := l₀
-  have b₀ : u₀.flag = .mid := by rw [g₀, f₀]; rfl
-  obtain ⟨s3, a3, x3⟩ := three hu₀ (by omega)
-  obtain ⟨s, a, x⟩ := finish_counter _ s3 a3.2.1 rfl
-  have hc : s.C = 0 := by have := a.2.2.2; omega
-  have hf : s.flag = .mid := a.2.2.1.trans (a3.2.2.1.trans b₀)
-  obtain ⟨u, pu, _, fu, heu, hu⟩ := query_rn a.2.1 hc (by simp [hf])
-  have lb : Lb69 400 < 2 ^ 70 := by norm_num [Lb69, nS]
-  have hG := G_BB a.2.1 ((Lb69_mono hN).trans_lt (lb.trans_le (x3.trans x)))
-  have v : 2 * BB N + 3 ≤ u.C := by omega
-  obtain ⟨t, at', xt⟩ := three heu (by omega)
+  obtain ⟨a₀, h₀, l₀, -⟩ := one qs0 (by decide)
+  have c₀ : a₀.C = 1 := by have : a₀.C + 1 = 2 := h₀.2.2.2; omega
+  change 70 ≤ a₀.P.length + 2 at l₀
+  obtain ⟨a, ha, la, -⟩ := one h₀.2.1 (by omega)
+  have h := h₀.trans ha
+  have hc : a.C = 0 := by have := ha.2.2.2; omega
+  have hf : a.flag = .init := h.2.2.1
+  have x : 2 ^ 68 ≤ a.P.length := by
+    have : 2 ^ 68 ≤ 2 ^ a₀.P.length := Nat.pow_le_pow_right (by decide) (by omega)
+    omega
+  obtain ⟨u, pu, qu, fu, heu, hu⟩ := query_rn ha.2.1 hc (by simp [hf])
+  have lb : Lb69 400 < 2 ^ 68 := by norm_num [Lb69, nS]
+  have hG := G_BB ha.2.1 ((Lb69_mono hN).trans_lt (lb.trans_le x))
+  have v : 2 * BB N + 4 ≤ u.C := by omega
+  obtain ⟨t, at', xt⟩ := four qu heu (by omega)
   obtain ⟨s', a', b', hx⟩ :=
-    iter N (BB N) t at'.2.1 (by have := at'.2.2.2; omega) (by omega) (by omega)
-  have path : IPath s0 s' :=
-    (h₀.1.trans p₀).trans ((((a3.1.trans a.1).trans pu).trans at'.1).trans a'.1)
+    iter N (BB N) t at'.2.1 (by have := at'.2.2.2; omega) xt (by omega)
+  have path : IPath s0 s' := ((h.1.trans pu).trans at'.1).trans a'.1
   obtain ⟨z, az, hz⟩ := finish_counter _ s' a'.2.1 rfl
   have hzflag : z.flag = .last := by rw [az.2.2.1, a'.2.2.1, at'.2.2.1, fu, hf]; rfl
   have hc : z.C = 0 := by have := az.2.2.2; omega

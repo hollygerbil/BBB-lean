@@ -39,16 +39,19 @@ theorem positive_of_dec {P P' w : List Bool} (h : dec P = some (P', w)) : P' ≠
   obtain ⟨j,_,e⟩ := dec_inv h
   simp [e]
 
+/-- The first unary underflow writes the marker four cells to the left. -/
+def base (p : Phase) (b : ℤ) : ℤ :=
+  if p = .last then b - 4 else b
+
 def prelay (p : Phase) (c : ℕ) (P : List Bool) (f : ℕ) (b : ℤ) :=
-  ready p c P (decide (2 ≤ f)) (f - 2) b
+  ready p c P true (f - 1) (base p b)
 
 abbrev layout (s : St) := prelay s.flag s.C s.P
 
-/-- On exact exhaustion the beep is made at placement, after which
-the next guest runs with one nominal pair and a zero seed. -/
+/-- On exact exhaustion the machine beeps and continues with one live pair. -/
 def Arrived (p : Phase) (c : ℕ) (P : List Bool) (f : ℕ)
-    (b : ℤ) (a : GCfg (Fin 46)) : Prop :=
-  if f = 0 then Ring (c + P.length) a (prelay p c P 1 b)
+    (b : ℤ) (a : GCfg (Fin 45)) : Prop :=
+  if f = 0 then Ring (c + P.length + 3) a (prelay p c P 1 b)
   else a = prelay p c P f b
 
 abbrev Located (s : St) := Arrived s.flag s.C s.P
@@ -63,38 +66,30 @@ theorem decrement (p : Phase) (c : ℕ) (x : Bool) (F : ℕ) (b : ℤ)
 
 theorem failed (p : Phase) (c : ℕ) (P rd ur : List Bool) (v : Bool)
     (n : ℕ) (b : ℤ) (hp : P.reverse.map Bool.not = rd ++ v :: ur) :
-    Ring (c + (P ++ List.replicate (n+1) false).length)
-      (zc .D b (List.replicate n fuelP ++ blank :: cmdTape (leftPart p c) rd v ur) [uP false] true)
+    Ring (c + (P ++ List.replicate (n+1) false).length + 3)
+      (zc .D (base p b) (fuelP :: (List.replicate n fuelP ++ blank ::
+        cmdTape (leftPart p c) rd v ur)) [uP false] true)
       (prelay p c (P ++ List.replicate (n+1) false) 1 b) := by
   have hl := congrArg List.length hp
   simp only [List.length_append, List.length_cons, List.length_reverse, List.length_map] at hl
-  have h := placed p c P rd ur v n false 0 b hp
-  rw [List.replicate_zero] at h
-  refine (failD _ _ _ ?_).after (by rw [← zc_blank2]; exact h.ra)
-  let l := List.replicate n fuelP ++ blank :: (rd.map rP ++ uP v ::
-      (ur.map uP ++ fuelP :: List.replicate c (uP false)))
-  obtain ⟨xs, ys, eq⟩ : ∃ xs ys, marker p = xs ++ Sp :: ys := by
-    cases p <;> exact ⟨[], _, rfl⟩
-  refine ⟨l ++ xs, Sp, ys, ?_, rfl, ?_⟩
-  · simp [l, leftPart, eq, cmdTape, List.append_assoc]
+  have h := placed p c P rd ur v n 0 (base p b) hp
+  refine (failD _ _ _ ?_).after h.ra
+  let l := fuelP :: (List.replicate n fuelP ++ blank :: (rd.map rP ++ uP v ::
+    (ur.map uP ++ fuelP :: List.replicate c Sp)))
+  refine ⟨l, Sp, marker p, ?_, rfl, ?_⟩
+  · simp [l, leftPart, cmdTape, List.append_assoc, rep_cons]
   · simp [l]
     omega
 
 theorem nextRecord (p : Phase) (c : ℕ) (P rd ur : List Bool) (v : Bool)
     (n f : ℕ) (b : ℤ)
     (hp : P.reverse.map Bool.not = rd ++ v :: ur) :
-    ∃ a, Rq (zc .D b (List.replicate n fuelP ++ blank ::
-        cmdTape (leftPart p c) rd v ur) (Dtail f) true) a ∧
+    ∃ a, Rq (zc .D (base p b) (fuelP :: (List.replicate n fuelP ++ blank ::
+        cmdTape (leftPart p c) rd v ur)) (Dtail f) true) a ∧
       Arrived p c (P ++ List.replicate (n+1) false) f b a := by
-  rcases f with _ | _ | f
-  · exact ⟨_, Rq.refl _, failed p c P rd ur v n b hp⟩
-  · refine ⟨prelay p c (P ++ List.replicate (n+1) false) 1 b, ?_, by simp [Arrived]⟩
-    rw [← zc_blank2]
-    exact placed p c P rd ur v n false 0 b hp
-  · refine ⟨prelay p c (P ++ List.replicate (n+1) false) (f+2) b, ?_, by simp [Arrived]⟩
-    rw [Dtail, Nat.add_sub_cancel, List.replicate_succ]
-    unfold prelay
-    rw [decide_eq_true (by omega : 2 ≤ f + 2), Nat.add_sub_cancel]
-    exact placed p c P rd ur v n true f b hp
+  cases f with
+  | zero => exact ⟨_, Rq.refl _, failed p c P rd ur v n b hp⟩
+  | succ f =>
+    exact ⟨_, placed p c P rd ur v n f (base p b) hp, by simp [Arrived, prelay]⟩
 
 end BBB.Sub

@@ -1,14 +1,14 @@
-# BBB(N) > BB^[BB(N)](N) for every N ≥ 46 — a Lean 4 formalization
+# BBB(N) > BB^[BB(N)](N) for every N ≥ 45 — a Lean 4 formalization
 
 By **Alon Yuval**. The original formalization was written with Claude (Anthropic).
-The reduction from 74 to 46 was developed with Codex (OpenAI).
+The reduction from 74 to 45 was developed with Codex (OpenAI).
 
 Short overview, credits and who did what: [SUMMARY.md](SUMMARY.md).
 
 This repository proves, in Lean 4 with Mathlib, that the **Beeping Busy Beaver** function
 dominates Busy Beaver iterated Busy-Beaver-many times, with an **explicit threshold**:
 
-> For every N ≥ 46:  BBB(N) > BB(BB(⋯BB(N)⋯)), with BB applied BB(N) times.
+> For every N ≥ 45:  BBB(N) > BB(BB(⋯BB(N)⋯)), with BB applied BB(N) times.
 
 The qualitative fact (BBB eventually dominates every function computable with a BB / halting
 oracle) is known (Aaronson, *The Busy Beaver Frontier*, 2020). What is new here, as far as we
@@ -23,16 +23,16 @@ know, is a machine-checked proof and an explicit, small threshold.
   (≈ 100 lines, imports only Mathlib, definitions only). It defines Turing machines, BB and
   BBB by transliterating the definitions of the Coq/Rocq development
   [carrino/Coq-BBB4](https://github.com/carrino/Coq-BBB4) (in which BBB(2) = 6, BBB(3) = 55,
-  BBB(4) = 32,779,478 were proved), and states `MainStatement` at 46.
+  BBB(4) = 32,779,478 were proved), and states `MainStatement` at 45.
   [`BBB.Coq.main : MainStatement`](BBB/Coq.lean) proves it.
-  Run `lake env lean tools/sub100/Ax46.lean` to inspect the statement and axioms.
-* The state counts of the constructed machines are checked by the kernel: the 46-state machine
-  is a Lean machine on `Fin 46`, and the 400-state family's count is computed by
+  Run `lake env lean tools/sub100/Ax45.lean` to inspect the statement and axioms.
+* The state counts of the constructed machines are checked by the kernel: the 45-state machine
+  is a Lean machine on `Fin 45`, and the 400-state family's count is computed by
   `decide +kernel`, not by trusted evaluation.
-* The 46-state machine: [`machine/bbb46.pdf`](machine/bbb46.pdf) (annotated transition table)
-  and [`machine/bbb46.txt`](machine/bbb46.txt) (bbchallenge text format, beep state `AP`).
-  The [design note](notes/proof-46.md) explains the changes and how to run the simulator.
-  The earlier 47-, 48-, 49-, 50-, 52-, 53-, 54-, 55-, 56-, 57-, 58-, 60-, 61-, 62-, 63-, 64-, 65-, 67-, 68-, 71-, 74- and 84-state machines remain in `machine/`.
+* The 45-state machine: [`machine/bbb45.pdf`](machine/bbb45.pdf) (annotated transition table)
+  and [`machine/bbb45.txt`](machine/bbb45.txt) (bbchallenge text format, beep state `AO`).
+  The [design note](notes/proof-45.md) explains the changes and how to run the simulator.
+  The earlier 46-, 47-, 48-, 49-, 50-, 52-, 53-, 54-, 55-, 56-, 57-, 58-, 60-, 61-, 62-, 63-, 64-, 65-, 67-, 68-, 71-, 74- and 84-state machines remain in `machine/`.
 
 Conventions (same as the bbchallenge wiki and the Coq development): 2 symbols, one
 bi-infinite tape, start in state 0 on a blank tape; the step that reads an undefined
@@ -55,13 +55,13 @@ The Lean toolchain also ships independent checkers (`leanchecker`, and `leanexpo
 
 ## How the proof works
 
-The final theorem (`BBB.Sub.BBB_gt_iterBB_46`, `BBB/SubTop.lean`) has two cases:
+The final theorem (`BBB.Sub.BBB_gt_iterBB_45`, `BBB/SubTop.lean`) has two cases:
 
 * **N > 400:** the earlier theorem `BBB_gt_iterBB_400` (sections 1–3 below): a family of
   machines that reads N from its writer.
-* **46 ≤ N ≤ 400:** one fixed 46-state machine whose last beep comes after more than
+* **45 ≤ N ≤ 400:** one fixed 45-state machine whose last beep comes after more than
   `BB^[BB N] N` steps for every N ≤ 400 (section 5). Unreachable padding states make it count
-  for every N ≥ 46 (BBB is monotone).
+  for every N ≥ 45 (BBB is monotone).
 
 ### 1. The idea (see also [`proof.md`](proof.md))
 
@@ -151,11 +151,11 @@ The first fixed machine of this kind (242 states, `V2Final`) simulates small cyc
 instead of all k-state Turing machines. Its guest library stays in use: `V2Embed*`, `V2TM*`
 show that guests simulate Turing machines (2-tag systems after Cook, then cyclic tag), so
 `BB(y) ≤ Γ(y)` for y ≥ 64, where Γ(x) is the largest halting time of a code m < 2^(2^x)
-(`V2Chain`, `V2Dom`). The 46-state machine reuses this chain for its guests.
+(`V2Chain`, `V2Dom`). The 45-state machine reuses this chain for its guests.
 
-### 5. The 46-state machine (files `Sub*`)
+### 5. The 45-state machine (files `Sub*`)
 
-The machine is written directly as a transition table. See [the 46-state design](notes/proof-46.md)
+The machine is written directly as a transition table. See [the 45-state design](notes/proof-45.md)
 for the new tape layout and proof. The [original paper proof](notes/paper-proof-sub100.md)
 and [Lean file map](notes/proof-84.md) describe the earlier 84-state version.
 
@@ -169,36 +169,38 @@ and [Lean file map](notes/proof-84.md) describe the earlier 84-state version.
   Decrementing leaves the complement of the new value. The guest reads that
   word from the high end, starting just after the first zero. An all-ones
   word executes one delete. A guest that halts after r appends extends P by
-  r + 2 high zeros. A timeout restores the budget and adds one high zero.
-* **Three passes.** Each begins with P = 3. The first starts with one
-  unary pair. When P reaches zero, a unary pair starts a new countdown
-  one bit wider, with all bits set. At unary underflow the final program
-  width gives the next pass its unary counter. In the last pass the machine
-  instead resets for a new round. [SubTstar](BBB/SubTstar.lean) proves that
-  the final ideal query has width w above the required iterate for N ≤ 400.
-* **Late beep.** Let c be the ideal cost before that last countdown. Its initial
-  programs delete immediately, so budgets from c + 2 through
-  c + 2·2^(w−2) − 2 beep. The seed becomes zero on exhaustion,
-  so every subsequent decrement in the round beeps.
-  [SubProgress](BBB/SubProgress.lean) shows that each round gains at least
-  two fuel pairs by reusing the tape and moving one cell left.
+  r + 1 high zeros. A timeout restores the budget and adds one high zero.
+* **Two passes.** Regular rounds begin with two unary counter units and
+  P = 61. When P reaches zero, a unary unit starts a new countdown one
+  bit wider with all but its low bit set. The first unary underflow turns
+  a program of width n into a counter of n − 2 units and starts P at 1.
+  The second underflow resets the machine for the next round.
+  [SubTstar](BBB/SubTstar.lean) proves that the last ideal countdown has
+  width w at least the required iterate for N ≤ 400.
+* **Late beep.** Let c be the ideal cost before that last countdown. Its
+  initial programs delete immediately, so budgets from c + 2 through
+  c + 2^(w−2) − 3 beep. After fuel runs out, some guests time out,
+  but the final decrement always deletes the seed and beeps again if needed.
+  [SubProgress](BBB/SubProgress.lean) accounts for a gain of at least
+  eight fuel pairs per regular round.
   [SubTop](BBB/SubTop.lean) considers the first budget above c + w. If the
   preceding round beeped, the tape at its last beep was already wide enough
   to give the bound. If it was quiet, [SubWidth](BBB/SubWidth.lean) and
   [SubBudget](BBB/SubBudget.lean) show the new budget is in the beeping
   interval. Once the entire ideal search fits, every round is quiet.
-* **The machine.** The [generator](tools/sub100/m_46.py) gives the complete
-  [Lean table](BBB/SubMach.lean). The first round has budget one. The writer
-  reuses the transitions for placement, rollback and the change of pass.
+* **The machine.** The [generator](tools/sub100/m_45.py) gives the complete
+  [Lean table](BBB/SubMach.lean). The first 306 steps place a four-bit
+  program on the blank tape. Its first two decrements use all free pairs.
+  This shortened first round supplies a beep and the first regular round.
 
 ## Repository map
 
 Current chain (used by the final theorem): `Spec, Coq, TM, GTM, Frag, Rounds, Bits, Lit,
 IPT, IPTC, IPTM, IPTG, IPSmall` (N ≥ 400), `V2Guest, V2Embed*, V2TM*, V2Family,
-V2Query, V2Chain, V2Dom` (guests and the chain), and for the 46-state
+V2Query, V2Chain, V2Dom` (guests and the chain), and for the 45-state
 machine `SubGuest, SubWalk, SubRound, SubChain, SubTstar, SubMach, SubZip, SubLay, SubPh1–4, SubExh,
 SubRun, SubWriter, SubFail, SubExit, SubPrep, SubProgress, SubCode, SubWidth, SubBudget, SubTop` with `BeepBound` (some earlier files supply small lemmas). The final
-theorem uses the 46-state machine and the 400-state family.
+theorem uses the 45-state machine and the 400-state family.
 
 Earlier stages, kept because they are correct and document the history (each proves its
 own version of the theorem):
@@ -215,7 +217,7 @@ own version of the theorem):
 | `Small6` | writer pre-loads the init constants: N₀ = 4,312 |
 | `IPT`, `IPTC`, `IPTM`, `IPSmall` | instruction-pointer backend: N₀ = 400 (first 539, then 507, 468, 432, 425, 405) |
 | `V2*` | guests instead of Turing machines, one fixed machine for N ≤ 399: N₀ = 242 |
-| `Sub*` | native machine, cyclic tag guests, space budget, beep by failure. **N₀ = 46** (first 84, then 82, 81, 79, 78, 77, 76, 74, 71, 70, 69, 68, 67, 65, 64, 63, 62, 61, 60, 58, 57, 56, 55, 54, 53, 52, 50, 49, 48, 47) |
+| `Sub*` | native machine, cyclic tag guests, space budget, beep by failure. **N₀ = 45** (first 84, then 82, 81, 79, 78, 77, 76, 74, 71, 70, 69, 68, 67, 65, 64, 63, 62, 61, 60, 58, 57, 56, 55, 54, 53, 52, 50, 49, 48, 47, 46) |
 
 ## History: how the number came down
 
@@ -266,6 +268,7 @@ own version of the theorem):
 | continue after a beep | **48** | reuse the last spent pair to supply a zero seed and finish the round ([details](notes/proof-48.md)) |
 | remove the permanent zero | **47** | execute a synthetic delete and recover the restart cost from three nonhalting programs ([details](notes/proof-47.md)) |
 | Move the start left on each restart | **46** | Recover either high bit and reuse the full old tape ([details](notes/proof-46.md)) |
+| Share the return sweep | **45** | Use the last spent pair as the separator and count in two passes ([details](notes/proof-45.md)) |
 
 The threshold is an upper bound. The least possible threshold remains open.
 
@@ -277,7 +280,7 @@ Rust). See `CHECKS.md` for the commands and results.
 
 ## Maintenance notes
 
-* See [CHECKS.md](CHECKS.md) for the independent checks at N₀ = 46.
+* See [CHECKS.md](CHECKS.md) for the independent checks at N₀ = 45.
 * The trusted statement was moved into `BBB/Spec.lean` (imports only Mathlib, definitions
   only) so that a reviewer reads one short file; `BBB.Coq.main : MainStatement` proves it.
 * The proof was re-checked by two independent checkers (`leanchecker`, and the external

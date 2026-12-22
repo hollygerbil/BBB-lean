@@ -2,7 +2,7 @@ import BBB.SubWalk
 import BBB.SubGuest
 
 /-!
-# Queue operations on the 46-state machine
+# Queue operations on the 45-state machine
 
 The queue starts immediately after a zero separator. A delete converts
 the first live pair to a spent pair. An append converts the first free
@@ -53,7 +53,7 @@ theorem toFront (A : List Pr) (rd : List Bool) (op : Bool) (ur : List Bool)
 
 /-- Both sweeps complement each live value they cross. The mode only
 changes the behavior at the end of the queue. -/
-theorem flipScan {b : ℤ} : ∀ (D : List Bool) (t : Bool) (l r : List Pr) {c : GCfg (Fin 46)},
+theorem flipScan {b : ℤ} : ∀ (D : List Bool) (t : Bool) (l r : List Pr) {c : GCfg (Fin 45)},
     Rq (zc (if t then .BA else .AW) b
         (((D.map Bool.not).map uP).reverse ++ l) r false) c →
     Rq (zc (if t then .BA else .AW) b l (D.map uP ++ r) false) c
@@ -116,7 +116,7 @@ theorem map_const_rev (L : List Pr) (a : Pr) :
 /-- An attempted append on a blank pair makes a fresh fuel pair before
 rolling back. -/
 theorem noSpace {b : ℤ} (ys : List Pr) (q : Pr) (l : List Pr)
-    (h : SafeRB ys) {c : GCfg (Fin 46)}
+    (h : SafeRB ys) {c : GCfg (Fin 45)}
     (k : Rq (zc .BQ b l (q :: (ys.map (fun _ => fuelP)).reverse ++ [fuelP]) true) c) :
     Rq (zc .AW b (ys ++ q :: l) [] false) c := by
   rw [zc_blank, ← zc_blank2]
@@ -157,16 +157,16 @@ theorem mApp (A : List Pr) (rd ur : List Bool) (d : ℕ) (D : List Bool) (f : �
 /-- At the separator, the rollback sweep restores both zero cells
 and marks the next pair. No program bit is read. -/
 theorem rbEnd (l r : List Pr) (b : ℤ) :
-    Rq (zc .BQ b l (blank :: fuelP :: r) true)
-      (zc .D b (blank :: l) (Sp :: r) true) := by
-  iterate 4 stp
+    Rq (zc .BQ b l (blank :: fuelP :: fuelP :: r) true)
+      (zc .D b (fuelP :: blank :: l) (Sp :: r) true) := by
+  iterate 8 stp
   exact Rq.refl _
 
 /-- No free pairs remain. Recover the entire queue, including its spent pairs. -/
 theorem mExh (A : List Pr) (rd ur : List Bool) (d : ℕ) (D : List Bool) (b : ℤ) :
     Rq (CurC A rd (true :: ur) (Rr d (true :: D) 0) b)
-      (zc .D b (blank :: cmdTape A rd true ur)
-        (Dtail (d + 2 + D.length)) true) := by
+      (zc .D b (fuelP :: blank :: cmdTape A rd true ur)
+        (Dtail (d + 1 + D.length)) true) := by
   refine (toFront A rd true ur d (true :: D) 0 b).trans ?_
   simp only [ite_true, mask, List.map_cons, List.cons_append, List.replicate_zero]
   stp; stp
@@ -179,11 +179,12 @@ theorem mExh (A : List Pr) (rd ur : List Bool) (d : ℕ) (D : List Bool) (b : �
   · rw [← List.map_reverse, List.append_assoc, List.singleton_append]
     exact safeRB_data (safeRB_ones (fun p hp => by rw [List.eq_of_mem_replicate hp])) _
   rw [map_const_rev, List.cons_append, ← List.replicate_succ', List.replicate_succ]
+  rw [List.length_append, List.length_append, List.length_singleton, Nat.add_right_comm,
+    List.replicate_succ]
   refine (rbEnd _ _ b).trans ?_
   refine Rq.fin rfl ?_
-  simp only [List.length_append, List.length_reverse, List.length_map, mask_length,
-    List.length_cons, List.length_replicate, List.length_nil]
-  rw [Dtail, decide_eq_true (by omega : 0 < d + 2 + D.length)]
+  simp only [List.length_reverse, List.length_map, mask_length, List.length_replicate]
+  rw [Dtail, decide_eq_true (by omega : 0 < d + 1 + D.length)]
   congr 2
   omega
 

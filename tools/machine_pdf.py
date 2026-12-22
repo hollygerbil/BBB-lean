@@ -26,6 +26,7 @@ MACHINES = {
     52: ('U', 54, 'm43'),
     50: ('AU', 50, 'm44'),
     49: ('AU', 49, 'm45'),
+    45: ('AO', 45, 'm_45'),
     46: ('AP', 46, 'm_46'),
     47: ('AR', 47, 'm47'),
     48: ('AU', 48, 'm46'),
@@ -457,7 +458,7 @@ def render_shared():
             HG='Restore the boundary or a record',
             M='Find the left program delimiter',
             Z1='Start a carry or enter the writer')
-    if n == 46:
+    if n <= 46:
         del roles['AG']
         roles.update(
             D='Start on blank tape, place a seed or signal failure',
@@ -472,8 +473,24 @@ def render_shared():
             A='Find a boundary or start a merge',
             BN='Enter placement or start a new round',
             WW='Write the initial prefix or convert a pass')
+    if n == 45:
+        del roles['Q']
+        roles.update(
+            E='Clear the value of the last spent pair',
+            H='Inspect a value on the shared return sweep',
+            HG='Set a high bit or cross the old separator',
+            J='Complement a command value',
+            A='Prepare a delete after a timeout',
+            BN='Write or erase a run in the marker',
+            BO='Enter recovery or clear the old boundary',
+            X='Extend the marker or mark its end',
+            RNv='Test for another unary counter pair',
+            NN='Cross the program to the separator',
+            WW='Write the initial prefix',
+            Z1='Finish the delimiter or return to the marker',
+            O='Borrow, test for zero or enter restoration')
     assert len(roles) == n and set(roles) == set(names.values())
-    assert names['A'] == ('D' if n == 46 else 'AW' if n == 47 else 'BQ') and names[BEEP] == 'y'
+    assert names['A'] == ('D' if n <= 46 else 'AW' if n == 47 else 'BQ') and names[BEEP] == 'y'
     assert all(t[2:] in names for row in T for t in row)
     rows = []
     for i, (zero, one) in enumerate(T):
@@ -558,6 +575,24 @@ with g fuel pairs ends with width plus fuel at least g + 3. The restart loses on
 so the next round has at least g + 2.</p>
 <p>A finite interval of budgets forces a late beep. Once the ideal search fits, all
 rounds are quiet. This machine covers N ≤ 400. Larger N use the earlier family.</p>"""
+    if n == 45:
+        intro = """<p>State D starts on blank tape. At step 306 the first program has
+value 13. Regular rounds start with C = 2 and P = 61.</p>
+<div class="tape"><span>marker</span><span>C+1</span><span>01</span><span class="wide">P</span>
+<span>00</span><span class="wide active">queue</span><span class="active">fuel</span></div>
+<p><b>Countdown.</b> P stores its low bit first. A decrement leaves the complement of
+the new value. The guest reads from the high end, starting just after the first zero.
+An all-ones word executes a delete.</p>
+<p><b>Records.</b> Halting with r appends extends P by r + 1 high zeros.
+The last spent pair becomes the separator. A timeout adds one high zero and
+restores the fuel.</p>
+<p><b>Passes.</b> Each unary pair starts a wider countdown. The first underflow
+writes a marker and converts the program to a counter. The second starts a new round.</p>"""
+        proof = """<p>After a beep the machine continues with just the seed. The last
+decrement of the last countdown deletes this seed, giving a beep late enough to
+bound the next budget.</p>
+<p>Regular rounds gain at least eight pairs each. Once the ideal search fits,
+all rounds are quiet. This machine covers N ≤ 400. Larger N use the earlier family.</p>"""
     note = f"Each row in <code>tools/sub100/{RAWF}.py</code> has a distinct state here."
     return document(intro, proof, note, rows, wrapped)
 
@@ -648,7 +683,7 @@ and the beep state to the Lean machine.</p>
 </body></html>"""
 
 
-if N in (46, 47, 48, 49, 50, 52, 53, 54, 55, 56, 57, 58, 60, 61, 62, 63, 64):
+if N in (45, 46, 47, 48, 49, 50, 52, 53, 54, 55, 56, 57, 58, 60, 61, 62, 63, 64):
     with open(sys.argv[2], 'w', encoding='utf-8') as output:
         output.write(render_shared() if N <= 50 else render_guide())
     print('rows', n)

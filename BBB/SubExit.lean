@@ -10,15 +10,15 @@ namespace BBB.Sub
 the boundary to 10, complements command bits, restores their flags, and finds the left
 delimiter. It enters state Z1 on its value. -/
 private theorem toLeft (A : List Pr) (rd ur : List Bool) (v : Bool)
-    (n : ℕ) (x : Bool) (r : List Pr) (b : ℤ) :
-    Rq (zc .D b (List.replicate n fuelP ++ blank :: (rd.map rP ++
-      uP v :: (ur.map uP ++ fuelP :: A))) (Sp :: rP x :: r) true)
+    (n : ℕ) (r : List Pr) (b : ℤ) :
+    Rq (zc .D b (fuelP :: (List.replicate n fuelP ++ blank :: (rd.map rP ++
+      uP v :: (ur.map uP ++ fuelP :: A)))) (Sp :: r) true)
     (zc .Z1 b A (blank :: ((rd ++ v :: ur).reverse.map (fun p => uP (!p)) ++
-      List.replicate (n+1) (uP false) ++ blank :: uP x :: r)) true) := by
+      List.replicate (n+1) (uP false) ++ blank :: Sp :: r)) true) := by
   stp; stp; stp
   refine kL (Xv := .H) (X := fun _ => .HD) (fun _ => uP false) (by decide)
     (fun _ => by decide) (by rfl) (by decide) (by fa) ?_
-  stp
+  stp; stp; stp
   refine kL (Xv := .J) (X := fun _ => .K) (fun p => uP (!p.2)) (by decide)
     (fun _ => by decide) (by rfl) (by decide) (by fa) ?_
   refine cVL (q' := .K) (w := !v) (by cases v <;> rfl) (by decide) ?_
@@ -30,13 +30,13 @@ private theorem toLeft (A : List Pr) (rd ur : List Bool) (v : Bool)
       List.append_assoc, rep_cons])
 
 theorem placed (flag : Phase) (c : ℕ) (P rd ur : List Bool) (v : Bool)
-    (n : ℕ) (x : Bool) (F : ℕ) (b : ℤ)
+    (n : ℕ) (F : ℕ) (b : ℤ)
     (hp : P.reverse.map Bool.not = rd ++ v :: ur) :
-    Rq (zc .D b (List.replicate n fuelP ++ blank :: (rd.map rP ++
-      uP v :: (ur.map uP ++ fuelP :: leftPart flag c)))
-      (Sp :: rP x :: List.replicate F fuelP) true)
-      (ready flag c (P ++ List.replicate (n+1) false) x F b) := by
-  refine (toLeft _ rd ur v n x _ b).trans ?_
+    Rq (zc .D b (fuelP :: (List.replicate n fuelP ++ blank :: (rd.map rP ++
+      uP v :: (ur.map uP ++ fuelP :: leftPart flag c))))
+      (Sp :: List.replicate F fuelP) true)
+      (ready flag c (P ++ List.replicate (n+1) false) true F b) := by
+  refine (toLeft _ rd ur v n _ b).trans ?_
   rw [← hp]
   simp only [List.map_reverse, List.reverse_reverse, List.map_map, List.append_assoc]
   stp

@@ -4,7 +4,7 @@ import BBB.SubRound
 # Growth of the ideal countdown
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 46-state construction by Codex (OpenAI).
+Adapted for the 45-state construction by Codex (OpenAI).
 
 Each guest appends logical zeros to the counter. The next guest therefore
 sees a longer block of padding ones at the end of its cyclic program.
@@ -17,7 +17,7 @@ namespace Sub
 
 open V2
 
-def Φ (s : St) : ℕ := s.C + s.P.length
+def Φ (s : St) : ℕ := s.C + s.P.length + (if s.flag = .last then 2 else 0)
 
 inductive IPath : St → St → Prop
   | refl (s : St) : IPath s s
@@ -28,7 +28,8 @@ theorem IPath.trans {a b c : St} (h1 : IPath a b) (h2 : IPath b c) : IPath a c :
   | refl => exact h2
   | step h _ ih => exact .step h (ih h2)
 
-def QS (s : St) : Prop := s.P = List.replicate s.P.length true
+def QS (s : St) : Prop :=
+  s.P.getLast? = some true ∧ 2 ^ s.P.length ≤ ofBits s.P + 3
 
 def Final (s : St) : Prop := IPath s0 s ∧ QS s ∧ s.flag = .last ∧ s.C = 0
 
@@ -40,15 +41,30 @@ theorem full_val (n : ℕ) : ofBits (List.replicate n true) + 1 = 2 ^ n := by
     simp only [↓reduceIte]
     omega
 
-theorem QS.val {s : St} (hs : QS s) : ofBits s.P + 1 = 2 ^ s.P.length := by
-  have := full_val s.P.length
-  exact (congrArg (fun p => ofBits p + 1) hs).trans this
+theorem QS.val {s : St} (hs : QS s) : 2 ^ s.P.length ≤ ofBits s.P + 3 := hs.2
+
+theorem qs0 : QS s0 := by unfold QS; decide
+
+theorem qsOne (p : Phase) (k : ℕ) : QS ⟨p,k,[true]⟩ := by
+  exact ⟨rfl, by change 2 ^ 1 ≤ ofBits [true] + 3; decide⟩
+
+theorem qsMerged {p : Phase} {k : ℕ} {s : St} (h : 0 < s.P.length) :
+    QS ⟨p,k,merged s⟩ := by
+  constructor
+  · obtain ⟨m, hm⟩ := Nat.exists_eq_succ_of_ne_zero h.ne'
+    change (false :: List.replicate s.P.length true).getLast? = some true
+    rw [hm, List.replicate_succ', ← List.cons_append]
+    exact (show ∀ xs : List Bool, (xs ++ [true]).getLast? = some true by intro xs; simp) _
+  · simp only [merged, List.length_cons, List.length_replicate, ofBits_cons, pow_succ]
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    have := full_val s.P.length
+    omega
 
 /-! ## The countdown of one query -/
 
 noncomputable def usage (P : List Bool) : ℕ :=
   match hr (guest P) with
-  | some r => r + 2
+  | some r => r + 1
   | none => 1
 
 noncomputable def nextP (P : List Bool) : List Bool := P ++ List.replicate (usage P) false
@@ -103,7 +119,7 @@ theorem G_ge : ∀ n (P : List Bool), ofBits P = n → n ≤ G P
     unfold usage
     split <;> omega
 
-theorem G_grow {s : St} (hq : QS s) : 2 ^ s.P.length ≤ G s.P + 1 := by
+theorem G_grow {s : St} (hq : QS s) : 2 ^ s.P.length ≤ G s.P + 3 := by
   have := hq.val
   have := G_ge _ s.P rfl
   omega
@@ -116,16 +132,20 @@ theorem query {s : St} (_hq : QS s) (hC : s.C ≠ 0) :
   let u : St := ⟨t.flag, k, merged t⟩
   have h : istep t = .next u 0 := by simp [istep, hd, qend, qcost, hc, hk, u]
   refine ⟨u, hp.trans (.step h (.refl _)), ?_, hf, hk.symm, ?_⟩
-  · simp [QS, u, merged]
+  · have hn : 0 < s.P.length := by
+      by_contra! hz
+      have hx := _hq.1
+      simp [List.length_eq_zero_iff.mp (Nat.eq_zero_of_le_zero hz)] at hx
+    exact qsMerged (by omega)
   · simp [u, merged, hw]; omega
 
 theorem query_rn {s : St} (_hq : QS s) (hC : s.C = 0) (hf : s.flag ≠ .last) :
-    ∃ s', IPath s s' ∧ QS s' ∧ s'.flag = s.flag.next ∧ s'.P = [true, true] ∧
-      s'.C = s.P.length + G s.P := by
+    ∃ s', IPath s s' ∧ QS s' ∧ s'.flag = s.flag.next ∧ s'.P = [true] ∧
+      s'.C = s.P.length + G s.P - 2 := by
   obtain ⟨t, hp, hd, ht, hc, hw⟩ := countdown _ s rfl
-  let u : St := ⟨s.flag.next, t.P.length, [true, true]⟩
-  have h : istep t = .next u 2 := by simp [istep, hd, qend, qcost, hc, hC, ht, hf, u]
-  exact ⟨u, hp.trans (.step h (.refl _)), rfl, rfl, rfl, by simp [u, hw]⟩
+  let u : St := ⟨s.flag.next, t.P.length - 2, [true]⟩
+  have h : istep t = .next u 1 := by simp [istep, hd, qend, qcost, hc, hC, ht, hf, u]
+  exact ⟨u, hp.trans (.step h (.refl _)), qsOne _ _, rfl, rfl, by simp [u, hw]⟩
 
 /-! ## A prescribed program occurs with some amount of padding -/
 
@@ -165,7 +185,7 @@ theorem guest_code (v : List Bool) (t : ℕ) :
   exact guestWord_split _ _
 
 theorem G_BB {s : St} (hs : QS s) {m : ℕ} (hm : Lb69 m < s.P.length) :
-    2 * BB m + 2 ≤ G s.P := by
+    2 * BB m + 1 ≤ G s.P := by
   classical
   have hmem : BB m ∈ rtsTM m := Finset.max'_mem _ (rtsTM_nonempty m)
   obtain ⟨M, hM, hrt⟩ := Finset.mem_image.mp hmem
@@ -177,6 +197,9 @@ theorem G_BB {s : St} (hs : QS s) {m : ℕ} (hm : Lb69 m < s.P.length) :
     have := hs.val
     have ht : 2 ^ (q.length + 1) ≤ 2 ^ s.P.length := Nat.pow_le_pow_right (by decide) hq
     rw [pow_succ] at ht
+    have h4 : 4 ≤ s.P.length := (show 4 ≤ Lb69 0 by decide).trans
+      ((Lb69_mono (Nat.zero_le m)).trans hm.le)
+    have : 2 ^ 4 ≤ 2 ^ s.P.length := Nat.pow_le_pow_right (by decide) h4
     omega
   refine G_contains q _ ?_ _ _ rfl hv hq.le
   intro t
@@ -184,7 +207,7 @@ theorem G_BB {s : St} (hs : QS s) {m : ℕ} (hm : Lb69 m < s.P.length) :
   unfold q usage
   unfold Parity.ones at hh'
   rw [guest_code, hr_eq hh']
-  change 2 * BB m + 2 ≤ r + 2; rw [← hrt]; omega
+  change 2 * BB m + 1 ≤ r + 1; rw [← hrt]; omega
 
 /-- `n`-bit binary representation, LSB first. -/
 def bitsN : ℕ → ℕ → List Bool
@@ -275,16 +298,13 @@ theorem immediate {m : ℕ} {P : List Bool} (hl : m + 2 ≤ P.length)
   exact hr_eq (halts_del _)
 
 theorem beep_initial (m : ℕ) : ∀ f (s : St), m + 2 ≤ s.P.length →
-    ofBits s.P ≤ 4 * 2 ^ m → f + 2 * (3 * 2 ^ m) ≤ 2 * ofBits s.P → FEnd f s true
+    ofBits s.P ≤ 4 * 2 ^ m → f + 3 * 2 ^ m ≤ ofBits s.P → FEnd f s true
   | 0, s, _, _, _ => .beep (by simp [fstep])
-  | 1, s, _, _, h => by
-    obtain ⟨P', w, hd⟩ := dec_some_of (show ofBits s.P ≠ 0 by omega)
-    exact .beep (by simp [fstep, hd, St.need])
-  | f + 2, s, hl, hhi, h => by
+  | f + 1, s, hl, hhi, h => by
     obtain ⟨P', w, hd⟩ := dec_some_of (show ofBits s.P ≠ 0 by omega)
     obtain ⟨hv, hn⟩ := dec_val hd
     have hh := immediate (m := m) (P := P') (by omega) (by omega) (by omega)
-    have hs : fstep (f + 2) s = .next (commit s P' 0) f := by
+    have hs : fstep (f + 1) s = .next (commit s P' 0) f := by
       simp [fstep, St.need, hd, hh]
     refine .next hs (beep_initial m f _ ?_ ?_ ?_)
     · simp [commit, hn]; omega
@@ -292,13 +312,14 @@ theorem beep_initial (m : ℕ) : ∀ f (s : St), m + 2 ≤ s.P.length →
     · rw [commit_val]; omega
 
 theorem Final.interval {z : St} (hz : Final z) (hw : 2 ≤ z.P.length) :
-    ∃ t, ICost s0 z t ∧ ∀ f, t + 2 ≤ f → f + 2 ≤ t + 2 * 2 ^ (z.P.length - 2) →
+    ∃ t, ICost s0 z t ∧ ∀ f, t + 2 ≤ f → f + 3 ≤ t + 2 ^ (z.P.length - 2) →
       FEnd f s0 true := by
   obtain ⟨t, ht⟩ := hz.1.cost
   refine ⟨t, ht, ?_⟩
   intro f hf h
   apply ht.follow hf
   have he := hz.2.1.val
+  have := ofBits_lt z.P
   have hp : 2 ^ z.P.length = 4 * 2 ^ (z.P.length - 2) := by
     conv_lhs => rw [show z.P.length = 2 + (z.P.length - 2) by omega, pow_add]
     rfl
