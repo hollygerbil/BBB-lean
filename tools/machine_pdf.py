@@ -1,8 +1,8 @@
 """Render tools/sub100/bbbN.txt (+ .names) as an HTML page for printing to PDF (local tool).
 
 Written by Claude (Anthropic) under Alon Yuval's direction.
-60-, 61-, 62-, 63- and 64-state guides and tables by Codex (OpenAI).
-Usage: python tools/machine_pdf.py N OUT.html      (N = 84, 74, 71, 68, 67, 64, 63, 62, 61 or 60)
+58-, 60-, 61-, 62-, 63- and 64-state guides and tables by Codex (OpenAI).
+Usage: python tools/machine_pdf.py N OUT.html      (N = 84, 74, 71, 68, 67, 64, 63, 62, 61, 60 or 58)
 """
 import html, re, sys
 
@@ -17,6 +17,7 @@ MACHINES = {
     62: ('Z', 64, 'm34'),
     61: ('Y', 63, 'm35'),
     60: ('W', 62, 'm36'),
+    58: ('W', 60, 'm37'),
 }
 N = int(sys.argv[1])
 BEEP, RAWN, RAWF = MACHINES[N]
@@ -138,9 +139,9 @@ NOTES64 = {
 def render_guide():
     """Put the explanation and complete transition table on separate pages."""
     notes = NOTES64.copy()
-    counter = 'four' if n == 60 else 'five'
-    delete, append = (0, 1) if n in (60, 61, 62) else (1, 0)
-    if n in (60, 61, 62, 63):
+    counter = 'four' if n in (58, 60) else 'five'
+    delete, append = (0, 1) if n in (58, 60, 61, 62) else (1, 0)
+    if n in (58, 60, 61, 62, 63):
         del notes['RnWv']
         notes.update({
             'Ff4': 'Start here. Write the layout or return to placement.',
@@ -155,7 +156,7 @@ def render_guide():
             'RbF0': 'Stop at the first 00 or return to the writer.',
         })
         start, shared, program = 'Ff4', 'AL', 'three (11)'
-        if n in (60, 61, 62):
+        if n in (58, 60, 61, 62):
             del notes['Fv1']
             notes.update({
                 'Wc2f': 'Continue the writer or return to cleanup.',
@@ -174,7 +175,7 @@ def render_guide():
         budget = ('The first round starts with one fuel pair. A quiet round adds three pairs '
                   'to the next budget. A beeping round adds three or four.')
         shortfall = 'four'
-        if n == 60:
+        if n in (58, 60):
             del notes['Wc2f'], notes['RbF1']
             notes.update({
                 'Kq': 'Start here. Restore a fuel pair on rollback.',
@@ -192,6 +193,18 @@ def render_guide():
                 'RbF0': 'Stop at a 00 pair or continue restoring fuel.',
             })
             start, shared, program = 'Kq', 'AI', 'two (bits 01, low bit first)'
+        if n == 58:
+            del notes['F2a0'], notes['F2a1v']
+            shared = 'AH'
+            notes.update({
+                'F2a0v': 'Pass a record or spent value without changing it.',
+                'F2a1': 'Seek the first live pair.',
+                'Pa1': 'Test the front. On 1, start with output bit 0.',
+                'Ga0': 'Check for the end of the tail with output bit 0.',
+                'Ga0v': 'Flip the current bit and set the output to 1.',
+                'Ga1': 'Check for the end of the tail with output bit 1.',
+                'Gx': 'Flip the current bit and set the output to 0.',
+            })
         if n == 61:
             del notes['RnWf']
             notes.update({
@@ -231,6 +244,13 @@ def render_guide():
         )
     # Break only between complete rows. The underscores are part of the format.
     wrapped = '_\n'.join('_'.join(rows_txt[i:i+10]) for i in range(0, n, 10))
+    parity = """ The output bit starts at one and toggles on every deletion.</p>
+<p><b>Parity on the tape.</b> Each deletion leaves a spent <code>01</code> pair. On the way to the queue,
+the last <code>00</code> resets the output to one. Each spent pair then toggles it once, even across cycles.</p>"""
+    if n == 58:
+        parity = """ It flips the rest of the queue and appends 1 if the old tail length was odd, 0 otherwise.</p>
+<p><b>Two appends.</b> The second flip restores the old tail. The two new bits are equal, both 1
+if the original tail length was even. Compiled guests issue appends in even groups.</p>"""
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Beeping Busy Beaver · The {n}-state machine</title>
@@ -303,9 +323,7 @@ a final zero command.</p>
 above the first one, followed by Z. These commands repeat cyclically on a queue
 that starts with a single one.</p>
 <p><b>Queue operations.</b> A <code>{delete}</code> deletes the front bit. An empty queue ends the run.
-A <code>{append}</code> appends only if the front bit is one. The output bit starts at one and toggles on every deletion.</p>
-<p><b>Parity on the tape.</b> Each deletion leaves a spent <code>01</code> pair. On the way to the queue,
-the last <code>00</code> resets the output to one. Each spent pair then toggles it once, even across cycles.</p>
+A <code>{append}</code> appends only if the front bit is one.{parity}
 <p><b>Space.</b> Each append costs one pair. A halted guest leaves a record. An overflow rolls back its run.
 When P runs out, one unit of C lets the machine fold the records into a larger P.
 {rename}</p>
@@ -339,7 +357,7 @@ The generator <code>tools/sub100/{RAWF}.py</code> merges three of its {RAWN} sym
 </body></html>"""
 
 
-if N in (60, 61, 62, 63, 64):
+if N in (58, 60, 61, 62, 63, 64):
     with open(sys.argv[2], 'w', encoding='utf-8') as output:
         output.write(render_guide())
     print('rows', n)

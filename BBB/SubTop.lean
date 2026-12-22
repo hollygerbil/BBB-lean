@@ -7,7 +7,7 @@ import BBB.IPSmall
 # sub100: rounds, the pre-round, and the main theorem for `N ≤ 2^14`
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 60-state construction by Codex (OpenAI).
+Adapted for the 58-state construction by Codex (OpenAI).
 
 Round `g` starts at `Kst g b` (one `00` and `g + 8` fuel pairs), writes `pre s0 0`, and
 runs the abstract round `FEnd g s0 e`: a beep round visits the beep state, a quiet round does not.
@@ -62,10 +62,10 @@ theorem rounds {f : ℕ} {s : St} {e : Bool} (h : FEnd f s e) : ∀ (k : ℕ) (b
       obtain ⟨a, h2⟩ := i2 he
       exact ⟨a, h1.trans h2⟩
 
-def Kst (g : ℕ) (b : ℤ) : GCfg (Fin 60) := K (g + 8) b
+def Kst (g : ℕ) (b : ℤ) : GCfg (Fin 58) := K (g + 8) b
 
 /-- A single transition moves the head by at most one cell. -/
-theorem head_le (c : GCfg (Fin 60)) (n : ℕ) :
+theorem head_le (c : GCfg (Fin 58)) (n : ℕ) :
     (Mm.step^[n] c).head ≤ c.head + n := by
   induction n with
   | zero => simp
@@ -182,8 +182,8 @@ theorem quiet_after {T : ℕ} (hT : IReach s0 T) : ∀ j g t b, T ≤ g →
       have := quiet_after hT j (g + 3) (n + t) a (by omega) hs' (τ - n) (by omega)
       rwa [show τ - n + (n + t) = τ + t by omega] at this
 
-/-- **The 60-state machine beats `BB^[BB N] N` for `60 ≤ N ≤ 2^14`.** -/
-theorem BBB_gt_iterBB_sub {N : ℕ} (hN : 60 ≤ N) (hN' : N ≤ 2 ^ 14) : BB^[BB N] N < BBB N := by
+/-- **The 58-state machine beats `BB^[BB N] N` for `58 ≤ N ≤ 2^14`.** -/
+theorem BBB_gt_iterBB_sub {N : ℕ} (hN : 58 ≤ N) (hN' : N ≤ 2 ^ 14) : BB^[BB N] N < BBB N := by
   obtain ⟨T, hT⟩ := iterm s0
   obtain ⟨hTs, hT2⟩ := Tstar_bounds hN' hT
   obtain ⟨gT, tT, bT, hgT, -, -, hsT⟩ := starts T (by omega)
@@ -207,21 +207,21 @@ theorem BBB_gt_iterBB_sub {N : ℕ} (hN : 60 ≤ N) (hN' : N ≤ 2 ^ 14) : BB^[B
   have := le_BBB_of_beep Mm qb hfin h0 (N := N) (by simp; omega)
   omega
 
-/-- **Main result: `BB^[BB N] N < BBB N` for every `N ≥ 60`.** -/
-theorem BBB_gt_iterBB_60 : ∀ N ≥ 60, BB^[BB N] N < BBB N := fun N hN => by
+/-- **Main result: `BB^[BB N] N < BBB N` for every `N ≥ 58`.** -/
+theorem BBB_gt_iterBB_58 : ∀ N ≥ 58, BB^[BB N] N < BBB N := fun N hN => by
   by_cases h : N ≤ 2 ^ 14
   · exact BBB_gt_iterBB_sub hN h
   · exact BBB_gt_iterBB_400 N (by omega)
 
 /-- The same in the literature convention (one-based last-beep score). -/
-theorem BBBlit_gt_iterBB_60 : ∀ N ≥ 60, BB^[BB N] N < BBBlit N := fun N hN =>
-  lt_of_lt_of_le (BBB_gt_iterBB_60 N hN) (BBB_le_BBBlit N)
+theorem BBBlit_gt_iterBB_58 : ∀ N ≥ 58, BB^[BB N] N < BBBlit N := fun N hN =>
+  lt_of_lt_of_le (BBB_gt_iterBB_58 N hN) (BBB_le_BBBlit N)
 
 theorem BBB_gt_iterBB_63 : ∀ N ≥ 63, BB^[BB N] N < BBB N := fun N hN =>
-  BBB_gt_iterBB_60 N (by omega)
+  BBB_gt_iterBB_58 N (by omega)
 
 theorem BBBlit_gt_iterBB_63 : ∀ N ≥ 63, BB^[BB N] N < BBBlit N := fun N hN =>
-  BBBlit_gt_iterBB_60 N (by omega)
+  BBBlit_gt_iterBB_58 N (by omega)
 
 theorem BBB_gt_iterBB_64 : ∀ N ≥ 64, BB^[BB N] N < BBB N := fun N hN =>
   BBB_gt_iterBB_63 N (by omega)

@@ -4,7 +4,7 @@ import BBB.SubGuest
 # sub100: round semantics and the threshold theorem
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 60-state construction by Codex (OpenAI).
+Adapted for the 58-state construction by Codex (OpenAI).
 
 The functions `fstep` and `istep` describe one code in a round with fuel `f` and the
 ideal round without fuel. The state records the rename flag, unary counter `C`,

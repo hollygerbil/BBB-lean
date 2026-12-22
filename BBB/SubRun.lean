@@ -17,7 +17,7 @@ namespace Sub
 
 open V2
 
-def CurB (A0 : List Pr) (j : ℕ) (p com : List Bool) (F : ℕ) (b : ℤ) (s : BS) : GCfg (Fin 60) :=
+def CurB (A0 : List Pr) (j : ℕ) (p com : List Bool) (F : ℕ) (b : ℤ) (s : BS) : GCfg (Fin 58) :=
   CurC A0 j (p.take s.pc) (p.drop s.pc) (Rr com (1 + s.app - s.D.length) s.D (F - s.app)) b
 
 theorem split1 {p : List Bool} {pc : ℕ} (h : pc < p.length) :
@@ -104,7 +104,7 @@ theorem micro (A0 : List Pr) (j : ℕ) {p : List Bool} (hl : p.getLast? = some f
       simp only [List.length_cons] at hf
       exact mSkip A0 j (p.take pc) (p.drop (pc + 1)) hpl com hcom _ (by omega) D (F - app) b
     · -- front 1: append
-      simp only [List.length_cons, List.length_append, List.length_nil] at i3 hF ⊢
+      simp only [List.length_cons, List.length_append, List.length_map, List.length_nil] at i3 hF ⊢
       rw [hp2, ← Nx_eq A0 j p (pc + 1) (by omega), take1 i1, hc,
         show F - app = (F - (app + 1)) + 1 by omega,
         show 1 + (app + 1) - (D.length + 1 + 1) = 1 + app - (D.length + 1) by omega]
