@@ -3,7 +3,8 @@ import BBB.SubRound
 /-!
 # sub100: size of the ideal consumption `T*`
 
-Designed by Claude (Anthropic) under Alon Yuval's direction.
+Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
+Adapted for the 71-state construction by Codex (OpenAI).
 
 The potential `Φ` (pairs in C, P, committed, plus a reusable placement) grows by exactly the
 consumption of each ideal step, so `T* ≥ |P| - 3` for every state of the ideal run. A query from
@@ -34,8 +35,8 @@ theorem Φ_istep {s s' : St} {c : ℕ} (h : istep s = .next s' c) : Φ s' = Φ s
       · simp only [hc] at hq
         split_ifs at hq
         cases hq
-        simp only [Φ, merged, St.need, List.length_append, List.length_replicate,
-          List.length_dropLast, List.length_cons, List.length_nil, Bool.false_eq_true, ↓reduceIte]
+        simp only [Φ, St.need, List.length_replicate, List.length_drop, List.length_nil,
+          Bool.false_eq_true, ↓reduceIte]
         split_ifs <;> omega
       · simp only [hc, Option.some.injEq] at hq
         subst hq
@@ -176,26 +177,31 @@ theorem query {s : St} (hq : QS s) (hC : ofBits s.C.reverse ≠ 0) :
       List.length_nil]
     rw [h5, h6, hq.1]; simp <;> omega
 
-/-- **The query that renames** (first underflow of `C`). -/
+/-- At the first underflow of `C`, renaming retains at least the length of the
+old `P` in new counter bits. Dropping the first committed pair leaves a valid `P`. -/
 theorem query_rn {s : St} (hq : QS s) (hC : ofBits s.C.reverse = 0) (hf : s.flag = false) :
     ∃ s'', IPath s s'' ∧ QS s'' ∧ s''.flag = true ∧
-      s''.C.length = s.C.length + s.P.length + 2 + G s.P ∧ s''.C.head? = some true := by
-  obtain ⟨s', h1, h2, h3, h4, h5, h6, h7⟩ := countdown _ s rfl (by rw [hq.1]; left; rfl)
+      s.C.length + s.P.length + 2 ≤ s''.C.length ∧ s''.C.head? = some true := by
+  obtain ⟨s', h1, h2, h3, h4, h5, -, h7⟩ := countdown _ s rfl (by rw [hq.1]; left; rfl)
   have hc : dec s'.C.reverse = none := by rw [h4]; exact dec_none_iff.mpr hC
-  have hq' : qend s' = some ⟨true, List.replicate (s'.C.length + 1) true ++ (merged s').dropLast,
-      [], [], false⟩ := by
-    unfold qend; rw [hc]; simp [h3, hf]
-  have hs : istep s' = .next ⟨true, List.replicate (s'.C.length + 1) true ++ (merged s').dropLast,
-      [], [], false⟩ s'.need := by
+  let next : St := ⟨true,
+    List.replicate (s'.C.length + s'.P.length + 2 + min 1 s'.com.length) true,
+    s'.com.drop 1, [], false⟩
+  have hq' : qend s' = some next := by
+    unfold qend; rw [hc]; simp [h3, hf, next]
+  have hs : istep s' = .next next s'.need := by
     unfold istep; simp [h2, hq']
-  refine ⟨_, h1.trans (.step hs (.refl _)), ⟨rfl, Or.inl rfl⟩, rfl, ?_, ?_⟩
-  · show (List.replicate (s'.C.length + 1) true ++ (merged s').dropLast).length =
-      s.C.length + s.P.length + 2 + G s.P
-    simp only [merged, List.length_append, List.length_replicate, List.length_dropLast,
-      List.length_cons, List.length_nil]
-    rw [h4, h5, h6, hq.1]; simp <;> omega
-  · show (List.replicate (s'.C.length + 1) true ++ (merged s').dropLast).head? = some true
-    simp [List.replicate_succ]
+  refine ⟨_, h1.trans (.step hs (.refl _)), ⟨rfl, ?_⟩, rfl, ?_, ?_⟩
+  · change s'.com.drop 1 = [] ∨ (s'.com.drop 1).getLast? = some true
+    by_cases hl : s'.com.length ≤ 1
+    · exact Or.inl (List.drop_eq_nil_of_le hl)
+    · right
+      rw [List.getLast?_drop, if_neg hl]
+      rcases h7 with he | ⟨he, -⟩
+      · simp [he] at hl
+      · exact he
+  · simp [next, h4, h5]
+  · simp [next, List.head?_replicate]
 
 /-! ## Lower bounds on `G` -/
 

@@ -1,13 +1,14 @@
 """Render tools/sub100/bbbN.txt (+ .names) as an HTML page for printing to PDF (local tool).
 
 Written by Claude (Anthropic) under Alon Yuval's direction.
-Usage: python tools/machine_pdf.py N OUT.html      (N = 84 or 74)
+Usage: python tools/machine_pdf.py N OUT.html      (N = 84, 74 or 71)
 """
 import html, re, sys
 
 MACHINES = {
     84: ('AN', 100, 'm11'),
     74: ('AI', 91, 'm23'),
+    71: ('AC', 77, 'm26'),
 }
 N = int(sys.argv[1])
 BEEP, RAWN, RAWF = MACHINES[N]
@@ -73,6 +74,18 @@ for i in range(n):
 std = rows_txt
 std_wrapped = '_<wbr>'.join(std)
 nmerged = sum(1 for v in names.values() if '|' in v)
+if n == 71:
+    credit = "Alon Yuval’s construction, originally formalized with Claude and reduced to 71 states with Codex."
+    rounds = "The writer uses a blank pair on the left for W and sets C = 110. The free fuel budgets are 0, 2, 4, …"
+    rename = "the first committed separator becomes the boundary for the second pass."
+    late = "the largest even budget below T* beeps"
+    score = "is at least"
+else:
+    credit = "Machine design and Lean proof by Claude (Anthropic) under Alon Yuval's direction."
+    rounds = "Round g starts with g free fuel pairs; the writer lays out W, C = 111, LB1, Z, S."
+    rename = "a rename starts a second pass."
+    late = "round T*−1 beeps"
+    score = "exceeds"
 page = f"""<!doctype html><html><head><meta charset='utf-8'><title>BBB {n}-state machine</title>
 <style>
 @page {{ size: A4; margin: 14mm 12mm; }}
@@ -81,7 +94,7 @@ h1 {{ font-size: 18pt; margin: 0 0 4px; }}
 h2 {{ font-size: 12pt; margin: 16px 0 6px; }}
 .sub {{ color: #555; margin-bottom: 10px; }}
 table {{ border-collapse: collapse; width: 100%; }}
-th, td {{ border-bottom: 1px solid #ddd; padding: 2px 6px; text-align: left; }}
+th, td {{ border-bottom: 1px solid #ddd; padding: {1 if n == 71 else 2}px 6px; text-align: left; }}
 th {{ background: #24324a; color: #fff; font-weight: 600; }}
 thead {{ display: table-header-group; }}
 tr {{ page-break-inside: avoid; }}
@@ -96,7 +109,7 @@ tr.rb td.nm {{ color: #a83232; }} tr.qend td.nm {{ color: #b35c00; }} tr.fwalk t
 td.tobeep {{ background: #ffd54a; font-weight: 700; }}
 tr.beep {{ background: #fff3c4; }}
 .legend span {{ display: inline-block; margin-right: 12px; font-weight: 600; }}
-.std {{ font-family: Consolas, monospace; font-size: 7.5pt; word-break: break-all; line-height: 1.35;
+.std {{ font-family: Consolas, monospace; font-size: 7.5pt; overflow-wrap: anywhere; line-height: 1.35;
         background: #f4f5f7; padding: 8px; border-radius: 4px; }}
 ul {{ margin: 4px 0; padding-left: 18px; }}
 code {{ font-size: 9pt; }}
@@ -104,11 +117,11 @@ code {{ font-size: 9pt; }}
 <h1>The {n}-state beeping Turing machine</h1>
 <div class='sub'>Machine of the theorem <b>BBB(N) &gt; BB<sup>BB(N)</sup>(N) for all N ≥ {n}</b>
 (<code>BBB.Sub.BBB_gt_iterBB_{n}</code>, BBB/SubTop.lean; trusted statement <code>BBB.Coq.main</code>).
-Machine design and Lean proof by Claude (Anthropic) under Alon Yuval's direction.</div>
+{credit}</div>
 <ul>
 <li>{n} states, 2 symbols, no halting transitions (the machine never halts). Start state <b>A</b>, blank tape.</li>
-<li>Beep state: <b>{BEEP}</b> (index {[letters(i) for i in range(n)].index(BEEP)}). The machine beeps at every step at which it is in this state;
-it is visited only in rounds that run out of space, and the last beep comes after more than BB<sup>BB(2<sup>14</sup>)</sup>(2<sup>14</sup>) steps.</li>
+<li>Beep state: <b>{BEEP}</b> (index {[letters(i) for i in range(n)].index(BEEP)}). Each visit counts as a beep.
+After startup, visits occur only in rounds that run out of space. The last beep comes after more than BB<sup>BB(2<sup>14</sup>)</sup>(2<sup>14</sup>) steps.</li>
 <li>Transition <code>1RB</code> = write 1, move right, go to state B. States are named A … Z, AA, AB, … (bijective base 26).</li>
 <li>Obtained from a {RAWN}-state raw machine (<code>tools/sub100/{RAWF}.py</code>) by merging states with compatible rows: {nmerged} states
 hold more than one raw state (column "raw states").</li>
@@ -120,14 +133,14 @@ Proof checked by Lean, leanchecker and nanoda; axioms propext, Classical.choice,
 <ul>
 <li><b>Tape in pairs</b> (f, v): f marks the region or read/unread, v carries the data. Layout:
 W (flag) | C (counter bits) | LB1 | P (program counter, read/unread marks) | Z | S | committed cells | current guest run | fuel pairs 01 … | blank.</li>
-<li><b>Rounds.</b> Round g starts with g free fuel pairs; the writer lays out W, C = 111, LB1, Z, S.</li>
+<li><b>Rounds.</b> {rounds}</li>
 <li><b>Guest:</b> binary cyclic tag. Command 0 deletes the front data bit, command 1x appends x if the front bit is 1;
 the program is read cyclically and halts when the data is empty. Programs are enumerated by counting P down.</li>
 <li><b>Space budget:</b> every append uses a fuel pair; a run that halts is committed, a run that runs out is rolled back.
-Committed runs are merged into the next P (tower growth); C counts the queries; a rename starts a second pass.</li>
+Committed runs are merged into the next P (tower growth); C counts the queries; {rename}</li>
 <li><b>Beep:</b> a placement that finds fewer than 2 free pairs walks back to W through the beep state.
-With T* the space used by the ideal computation, rounds g ≥ T* are quiet and round T*−1 beeps, so the beep set is finite
-and its last element exceeds T* > BB<sup>BB(N)</sup>(N) for every N ≤ 2<sup>14</sup>.</li>
+With T* the space used by the ideal computation, rounds g ≥ T* are quiet and {late}, so the beep set is finite
+and its last element {score} T* > BB<sup>BB(N)</sup>(N) for every N ≤ 2<sup>14</sup>.</li>
 </ul>
 <h2>Transition table</h2>
 <div class='legend'><span style='color:#1d7a3a'>■ writer</span><span style='color:#1f5fa8'>■ placement / normalise / decrement</span>

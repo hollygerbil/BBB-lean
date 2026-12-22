@@ -1,6 +1,19 @@
 # The beeping machines
 
-Machines of the proofs by Alon Yuval; exported by Claude (Anthropic) at the author's request.
+Machines from Alon Yuval's construction. Claude (Anthropic) exported the earlier machines.
+The 71-state reduction was developed with Codex (OpenAI).
+
+## The 71-state machine (`bbb71.*`)
+
+[`bbb71.txt`](bbb71.txt) is the machine used by `BBB.Sub.BBB_gt_iterBB_71` for
+`71 ≤ N ≤ 2^14`. It starts in `A` on a blank tape and beeps in **`AC`** (index 28).
+The states run from `A` to `BS`. Each row gives the actions for reading 0 and 1,
+in that order. All 142 transitions are defined.
+
+The [annotated table](bbb71.pdf) and [state names](bbb71.names) show how 77 raw states
+merge into 71. The [design note](../notes/proof-71.md) explains how to regenerate
+the table, simulate the machine and compare it with the Lean definition `BBB.Sub.Mm`.
+The older tables below correspond to previous versions of that definition.
 
 ## The 74-state machine (`bbb74.*`)
 

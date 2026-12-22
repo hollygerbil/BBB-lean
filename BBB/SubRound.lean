@@ -3,15 +3,16 @@ import BBB.SubGuest
 /-!
 # sub100: round semantics and the threshold theorem
 
-Designed by Claude (Anthropic) under Alon Yuval's direction.
+Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
+Adapted for the 71-state construction by Codex (OpenAI).
 
-A round with fuel `f` (`fstep`) and the ideal round without fuel (`istep`), code by code, as in
-tools/sub100/ref6.py. State: rename flag, counter `C` (tape order, LSB last), program counter `P`
-(LSB first), committed bits `com`, `rb` = the previous code was rolled back (its placement is
-reused, so the next placement is free).
+The functions `fstep` and `istep` describe one code in a round with fuel `f` and the
+ideal round without fuel. The state records the rename flag, counter `C` (LSB last),
+program counter `P` (LSB first), committed bits `com` and rollback flag `rb`. After a
+rollback, the next placement reuses the previous one at no cost.
 
 Threshold: if the ideal round consumes `T` pairs, every round with fuel `≥ T` ends quietly
-(`quiet_of`) and the round with fuel `T - 1` beeps (`beep_of`).
+(`quiet_of`). A shortfall of one or two pairs causes a beep (`beep_short`).
 -/
 
 namespace BBB
@@ -120,12 +121,17 @@ def St.need (s : St) : ℕ := if s.rb then 0 else 2
 
 def merged (s : St) : List Bool := List.replicate s.P.length true ++ [true, true] ++ s.com
 
-/-- Query end (`P` exhausted): `none` = quiet round end. -/
+/-- When `P` is exhausted, a successful decrement of `C` merges all the pairs into `P`.
+On the first underflow, the first committed pair becomes the separator between
+the enlarged counter `C` and the remaining pairs, which form the next `P`. The `min`
+also defines the step on states without committed pairs. The second underflow ends
+the round quietly. -/
 def qend (s : St) : Option St :=
   match dec s.C.reverse with
   | some (C', _) => some ⟨s.flag, C'.reverse, merged s, [], false⟩
   | none => if s.flag then none else
-      some ⟨true, List.replicate (s.C.length + 1) true ++ (merged s).dropLast, [], [], false⟩
+      some ⟨true, List.replicate (s.C.length + s.P.length + 2 + min 1 s.com.length) true,
+        s.com.drop 1, [], false⟩
 
 def commit (s : St) (P' : List Bool) (r : ℕ) : St :=
   ⟨s.flag, s.C, P', s.com ++ false :: List.replicate (r + 1) true, false⟩
@@ -258,34 +264,38 @@ theorem quiet_of {s : St} {T : ℕ} (h : IReach s T) : ∀ f, T ≤ f → FEnd f
     intro f hf
     exact .next (follow h (by omega)) (ih _ (by omega))
 
-/-- **One pair short: beep.** -/
-theorem beep_of {s : St} {T : ℕ} (h : IReach s T) (hT : 1 ≤ T) : FEnd (T - 1) s true := by
+/-- A shortfall of one or two pairs forces a failed placement. If fewer than `k`
+pairs remain after the current ideal step, the next placement is free. That can
+only follow a rollback, so the whole cost of this step is its placement. -/
+theorem beep_short {s : St} {T k : ℕ} (h : IReach s T) (hk : 1 ≤ k) (hk' : k ≤ 2)
+    (hT : k ≤ T) : FEnd (T - k) s true := by
   induction h with
   | quiet h =>
-    rename_i s c
     have hc := quiet_c h
     refine .beep ?_
     unfold fstep
-    rw [if_pos]
-    unfold St.need at hc ⊢; split_ifs at hc ⊢ <;> omega
+    rw [if_pos (by omega)]
   | next h h2 ih =>
     rename_i s s' c T
-    by_cases hT' : 1 ≤ T
-    · rw [show c + T - 1 = c + (T - 1) by omega]
-      exact .next (follow h (by omega)) (by rw [show c + (T - 1) - c = T - 1 by omega]; exact ih hT')
-    · have hT0 : T = 0 := by omega
-      have hn := need_le h2
-      rw [hT0] at hn
+    by_cases hT' : k ≤ T
+    · rw [show c + T - k = c + (T - k) by omega]
+      exact .next (follow h (by omega)) (by rw [Nat.add_sub_cancel_left]; exact ih hT')
+    · have hn := need_le h2
       have hrb : s'.rb = true := by
-        unfold St.need at hn; split_ifs at hn with hb
+        unfold St.need at hn
+        split_ifs at hn with hb
         · exact hb
         · omega
       have hc := rb_c h hrb
       refine .beep ?_
       unfold fstep
-      rw [if_pos]
-      rw [hT0] at hT
-      unfold St.need at hc ⊢; split_ifs at hc ⊢ <;> omega
+      rw [if_pos (by omega)]
+
+theorem beep_of {s : St} {T : ℕ} (h : IReach s T) (hT : 1 ≤ T) : FEnd (T - 1) s true :=
+  beep_short h le_rfl (by decide) hT
+
+theorem beep_of_two {s : St} {T : ℕ} (h : IReach s T) (hT : 2 ≤ T) : FEnd (T - 2) s true :=
+  beep_short h (by decide) le_rfl hT
 
 /-! ## Termination -/
 
@@ -369,7 +379,7 @@ theorem fterm : ∀ (s : St) (f : ℕ), ∃ b, FEnd f s b := by
       exact ⟨b, .next hs hb⟩
 
 /-- The start of every round. -/
-def s0 : St := ⟨false, [true, true, true], [], [], false⟩
+def s0 : St := ⟨false, [true, true, false], [], [], false⟩
 
 end Sub
 end BBB

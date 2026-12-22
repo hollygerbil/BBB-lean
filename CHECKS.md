@@ -1,7 +1,7 @@
 # Independent checks
 
 All run with the toolchain `leanprover/lean4:v4.36.0` (the checkers ship with it).
-Latest full run: 2026-12-17, at N₀ = 74 (`BBB.Sub.BBB_gt_iterBB_74`, BBB/SubTop.lean); see the last section. Sections 1-3 below were first written on 2026-12-08 at N₀ = 84; the commands are unchanged. Previous: 2026-11-30 at N₀ = 400 (BProg10). (Earlier runs: 2026-11-29 at N₀ = 4608, 2026-11-30 at N₀ = 539, 468, 432, 425 and 405.)
+The [latest checks](#the-71-state-machine-2026-12-22) were run at N₀ = 71. Sections 1-3 below were first written on 2026-12-08 at N₀ = 84; the commands are unchanged. Previous: 2026-11-30 at N₀ = 400 (BProg10). (Earlier runs: 2026-11-29 at N₀ = 4608, 2026-11-30 at N₀ = 539, 468, 432, 425 and 405.)
 
 ## 1. Lean build
 
@@ -248,3 +248,18 @@ single style notes.
   `BBBlit_gt_iterBB_74`: propext, Classical.choice, Quot.sound; MainStatement printed with `74 ≤ N`.
 - `leanchecker BBB.Coq`: exit 0 (34 s). nanoda on `leanexport BBB.Coq -- BBB.Coq.main`:
   "Checked 12955 declarations with no errors".
+
+## The 71-state machine (2026-12-22)
+
+- `lake build` completed successfully (18,430 jobs). The only edits to `BBB/Spec.lean` replace
+  74 with 71. The Lean sources under `BBB/` contain no `sorry` or `native_decide`.
+- `lake env lean tools/sub100/Ax71.lean` prints the current `MainStatement` with
+  `71 ≤ N`. The theorems `BBB.Coq.main`, `BBB.Coq.main_coq`, `BBB.Sub.BBB_gt_iterBB_71`
+  and `BBB.Sub.BBBlit_gt_iterBB_71` depend only on `propext`,
+  `Classical.choice` and `Quot.sound`.
+- `lake env leanchecker BBB.Coq` exited successfully. Running nanoda as in section 3
+  on the new export of `BBB.Coq.main` reported “Checked 12959 declarations with no errors”.
+- The [reproduction commands](notes/proof-71.md#reproduction) compare the exported text
+  with a fresh Lean dump. All 71 states and all 142 transitions matched. State 28 maps to
+  `AC`. The blank-tape simulation reached budget 52 after 582,050 steps. The 235 separate
+  round tests included 219 beeping rounds and 16 quiet rounds. These are finite tests.

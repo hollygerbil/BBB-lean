@@ -3,11 +3,13 @@ import BBB.SubChain
 /-!
 # sub100: `T* > BB^[BB N] N` for `N ≤ 2 ^ 14`
 
-Designed by Claude (Anthropic) under Alon Yuval's direction.
+Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
+Adapted for the 71-state construction by Codex (OpenAI).
 
-Pass 1 (`C = 111`): five merges give `|P| ≥ 2 ^ 14`, two more `|P| ≥ BB N + 2`; the eighth query
-renames, so pass 2 has `≥ 2 ^ (BB N + 6)` merges. Pass 2: five merges, then `BB N` times two
-merges (`two`: `|P| ≥ y ⇒` two merges later `|P| ≥ BB y`), then two more.
+The first pass starts with `C = 110`. Five merges give `|P| ≥ 2 ^ 64 ≥ Lb N`
+and the sixth gives `|P| ≥ BB N + 2`. The seventh query renames, so the second
+pass has at least `2 ^ (BB N + 6)` merges. Five merges suffice to start the
+iteration. Each step then takes two merges, with two more to spare.
 -/
 
 namespace BBB
@@ -42,7 +44,7 @@ theorem After.trans {a b c : St} {k l : ℕ} (h1 : After a b k) (h2 : After b c 
 
 theorem one {s : St} (hq : QS s) (hC : ofBits s.C.reverse ≠ 0) :
     ∃ s'', After s s'' 1 ∧ s.P.length + 2 ≤ s''.P.length ∧
-      (3 ≤ s.P.length → 2 ^ (s.P.length - 2) ≤ s''.P.length) ∧
+      (3 ≤ s.P.length → s.P.length + 2 + 2 ^ (s.P.length - 2) ≤ s''.P.length) ∧
       (∀ m, Lb m ≤ s.P.length → BB m + 2 ≤ s''.P.length) := by
   obtain ⟨s'', h1, h2, h3, h4, h5, h6⟩ := query hq hC
   refine ⟨s'', ⟨h1, h2, h3, h4, h5⟩, by omega, ?_, ?_⟩
@@ -57,23 +59,29 @@ theorem one {s : St} (hq : QS s) (hC : ofBits s.C.reverse ≠ 0) :
       simp at hm; omega
     · have := G_BB h hm; omega
 
+/-- Keeping both summands in the growth bound gives lengths at least
+2, 4, 10, 256 and `2 ^ 64` after five merges. -/
 theorem five {s : St} (hq : QS s) (hC : 5 ≤ ofBits s.C.reverse) :
-    ∃ s', After s s' 5 ∧ 2 ^ 14 ≤ s'.P.length := by
+    ∃ s', After s s' 5 ∧ 2 ^ 64 ≤ s'.P.length := by
   obtain ⟨s1, a1, b1, -, -⟩ := one hq (by omega)
   obtain ⟨s2, a2, b2, -, -⟩ := one a1.2.1 (by have := a1.2.2.2.1; omega)
-  obtain ⟨s3, a3, b3, -, -⟩ := one a2.2.1 (by have := a1.2.2.2.1; have := a2.2.2.2.1; omega)
+  obtain ⟨s3, a3, -, c3, -⟩ := one a2.2.1 (by have := a1.2.2.2.1; have := a2.2.2.2.1; omega)
   obtain ⟨s4, a4, -, c4, -⟩ := one a3.2.1 (by
     have := a1.2.2.2.1; have := a2.2.2.2.1; have := a3.2.2.2.1; omega)
   obtain ⟨s5, a5, -, c5, -⟩ := one a4.2.1 (by
     have := a1.2.2.2.1; have := a2.2.2.2.1; have := a3.2.2.2.1; have := a4.2.2.2.1; omega)
   refine ⟨s5, ((((a1.trans a2).trans a3).trans a4).trans a5), ?_⟩
-  have h4 : 16 ≤ s4.P.length := by
+  have h3 : 10 ≤ s3.P.length := by
+    have := c3 (by omega)
+    have : 2 ^ 2 ≤ 2 ^ (s2.P.length - 2) := Nat.pow_le_pow_right (by decide) (by omega)
+    omega
+  have h4 : 256 ≤ s4.P.length := by
     have := c4 (by omega)
-    exact le_trans (by
-      have : 2 ^ 4 ≤ 2 ^ (s3.P.length - 2) := Nat.pow_le_pow_right (by norm_num) (by omega)
-      simpa using this) this
+    have : 2 ^ 8 ≤ 2 ^ (s3.P.length - 2) := Nat.pow_le_pow_right (by decide) (by omega)
+    omega
   have := c5 (by omega)
-  exact le_trans (Nat.pow_le_pow_right (by norm_num) (by omega)) this
+  have : 2 ^ 64 ≤ 2 ^ (s4.P.length - 2) := Nat.pow_le_pow_right (by decide) (by omega)
+  omega
 
 theorem two {s : St} (hq : QS s) (hC : 2 ≤ ofBits s.C.reverse) (hx : 2 ^ 14 ≤ s.P.length)
     {y : ℕ} (hy : y ≤ s.P.length) :
@@ -110,30 +118,33 @@ theorem head_bit {l : List Bool} (h : l.head? = some true) :
 theorem Tstar_gt {N : ℕ} (hN : N ≤ 2 ^ 14) {T : ℕ} (hT : IReach s0 T) :
     BB^[BB N] N + 1 ≤ T := by
   have q0 : QS s0 := ⟨rfl, Or.inl rfl⟩
-  have v0 : ofBits s0.C.reverse = 7 := by decide
+  have v0 : ofBits s0.C.reverse = 6 := by decide
   -- pass 1
   obtain ⟨s5, a5, x5⟩ := five q0 (by omega)
-  obtain ⟨s7, a7, x7, -⟩ := two a5.2.1 (by have := a5.2.2.2.1; omega) x5 (le_trans hN x5)
-  have v7 : ofBits s7.C.reverse = 0 := by have := a5.2.2.2.1; have := a7.2.2.2.1; omega
-  have f7 : s7.flag = false := by rw [a7.2.2.1, a5.2.2.1]; rfl
-  obtain ⟨s8, p8, q8, f8, l8, h8⟩ := query_rn a7.2.1 v7 f7
+  obtain ⟨s6, a6, -, -, d6⟩ := one a5.2.1 (by have := a5.2.2.2.1; omega)
+  have hL : Lb (2 ^ 14) ≤ 2 ^ 64 := by norm_num [Lb, nS]
+  have x6 := d6 N ((Lb_mono hN).trans (hL.trans x5))
+  have v6 : ofBits s6.C.reverse = 0 := by have := a5.2.2.2.1; have := a6.2.2.2.1; omega
+  have f6 : s6.flag = false := by rw [a6.2.2.1, a5.2.2.1]; rfl
+  obtain ⟨s7, p7, q7, f7, l7, h7⟩ := query_rn a6.2.1 v6 f6
   -- pass 2
-  have v8 : 2 * BB N + 7 ≤ ofBits s8.C.reverse := by
-    have h1 := head_bit h8
-    have h2 : BB N + 6 ≤ s8.C.length - 1 := by
-      have := a7.2.2.2.2; have := a5.2.2.2.2; have : s0.C.length = 3 := rfl; omega
-    have h3 : 2 ^ (BB N + 6) ≤ 2 ^ (s8.C.length - 1) := Nat.pow_le_pow_right (by norm_num) h2
+  have v7 : 2 * BB N + 7 ≤ ofBits s7.C.reverse := by
+    have h1 := head_bit h7
+    have h2 : BB N + 6 ≤ s7.C.length - 1 := by
+      have := a6.2.2.2.2; have := a5.2.2.2.2; have : s0.C.length = 3 := rfl; omega
+    have h3 : 2 ^ (BB N + 6) ≤ 2 ^ (s7.C.length - 1) := Nat.pow_le_pow_right (by norm_num) h2
     have h4 : BB N < 2 ^ BB N := Nat.lt_two_pow_self
     have h5 : 2 ^ (BB N + 6) = 64 * 2 ^ BB N := by rw [pow_add]; ring
     omega
-  obtain ⟨s13, a13, x13⟩ := five q8 (by omega)
-  obtain ⟨s', a', b', c'⟩ := iter N (BB N) s13 a13.2.1 (by have := a13.2.2.2.1; omega) x13
-    (le_trans hN x13)
-  obtain ⟨u1, e1, f1, -, -⟩ := one a'.2.1 (by have := a13.2.2.2.1; have := a'.2.2.2.1; omega)
+  obtain ⟨s12, a12, x12⟩ := five q7 (by omega)
+  have x12' : 2 ^ 14 ≤ s12.P.length := by omega
+  obtain ⟨s', a', b', c'⟩ := iter N (BB N) s12 a12.2.1 (by have := a12.2.2.2.1; omega) x12'
+    (le_trans hN x12')
+  obtain ⟨u1, e1, f1, -, -⟩ := one a'.2.1 (by have := a12.2.2.2.1; have := a'.2.2.2.1; omega)
   obtain ⟨u2, e2, f2, -, -⟩ := one e1.2.1 (by
-    have := a13.2.2.2.1; have := a'.2.2.2.1; have := e1.2.2.2.1; omega)
+    have := a12.2.2.2.1; have := a'.2.2.2.1; have := e1.2.2.2.1; omega)
   have path : IPath s0 u2 :=
-    ((a5.1.trans a7.1).trans p8).trans (((a13.1.trans a'.1).trans e1.1).trans e2.1)
+    ((a5.1.trans a6.1).trans p7).trans (((a12.1.trans a'.1).trans e1.1).trans e2.1)
   obtain ⟨T', -, hT'⟩ := reach_path path hT
   have : Φ s0 = 3 := rfl
   have : u2.P.length ≤ Φ u2 := by unfold Φ; omega
