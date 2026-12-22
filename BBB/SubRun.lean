@@ -5,7 +5,7 @@ import BBB.SubExh
 # sub100: the machine runs the guest
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 54-state construction by Codex (OpenAI).
+Adapted for the 53-state construction by Codex (OpenAI).
 
 `CurB ... s`: the cursor configuration of the guest state `s` (program `p`, `F` fuel pairs at the
 start of the run, `1 + app - |D|` dead pairs, `F - app` fuel pairs left).
@@ -18,7 +18,7 @@ namespace Sub
 
 open V2
 
-def CurB (A0 : List Pr) (p : List Bool) (com : ℕ) (F : ℕ) (b : ℤ) (s : BS) : GCfg (Fin 54) :=
+def CurB (A0 : List Pr) (p : List Bool) (com : ℕ) (F : ℕ) (b : ℤ) (s : BS) : GCfg (Fin 53) :=
   CurC A0 (p.take s.pc) (p.drop s.pc) (Rr com (1 + s.app - s.D.length) s.D (F - s.app)) b
 
 theorem split1 {p : List Bool} {pc : ℕ} (h : pc < p.length) :

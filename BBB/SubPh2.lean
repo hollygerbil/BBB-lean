@@ -28,13 +28,13 @@ def cmdTape (A : List Pr) (rd : List Bool) (x : Bool) (ur : List Bool) :=
 
 /-- Dispatch the current command from its value cell. Only a nonempty suffix
 is used in a guest run. -/
-def CurC (A : List Pr) (rd ur : List Bool) (Rt : List Pr) (b : ℤ) : GCfg (Fin 54) :=
+def CurC (A : List Pr) (rd ur : List Bool) (Rt : List Pr) (b : ℤ) : GCfg (Fin 53) :=
   match ur with
-  | [] => zc .Mv b (cmdLeft A rd []) (Sp :: Rt) true
-  | x :: xs => zc .Mv b (cmdLeft A rd xs)
+  | [] => zc .B3v b (cmdLeft A rd []) (Sp :: Rt) true
+  | x :: xs => zc .B3v b (cmdLeft A rd xs)
       (rP x :: ((afterOp rd xs).map uP ++ Sp :: Rt)) true
 
-def Nx (A : List Pr) (rd ur : List Bool) (Rt : List Pr) (b : ℤ) : GCfg (Fin 54) :=
+def Nx (A : List Pr) (rd ur : List Bool) (Rt : List Pr) (b : ℤ) : GCfg (Fin 53) :=
   if ur = [] then CurC A [] rd Rt b else CurC A rd ur Rt b
 
 theorem cmd_split {P rd ur : List Bool} {x : Bool}
@@ -58,7 +58,7 @@ theorem cmd_split {P rd ur : List Bool} {x : Bool}
 the state `WM` at the right separator. -/
 theorem toSeparator {b : ℤ} :
     ∀ (w : List Bool) (M : Q) (l r : List Pr), (M = .WM ∨ M = .F2a1) →
-    ∀ {c : GCfg (Fin 54)},
+    ∀ {c : GCfg (Fin 53)},
       Rq (zc .WM b (rP false :: ((w.map rP).reverse ++ l)) r false) c →
       Rq (zc M b l (w.map rP ++ rP false :: r) false) c
   | [], M, l, r, hM, c, k => by
@@ -74,25 +74,25 @@ command is the unmarked pair on its left. -/
 theorem seekNext (Y : Q) (hY : Y = .WM ∨ Y = .WL) (ys : List Bool) (x : Bool)
     (z : Pr) (l r : List Pr) (b : ℤ) :
     Rq (zc Y b (((ys.map uP).reverse) ++ rP x :: z :: l) (Sp :: r) false)
-      (zc .B3f b l (z :: uP x :: (ys.map uP ++ Sp :: r)) false) := by
+      (zc .B3v b l (z :: uP x :: (ys.map uP ++ Sp :: r)) true) := by
   refine kL (Xv := .B4v) (X := fun _ => .B4f) id (by decide)
     (fun _ => by decide) (by rcases hY with rfl|rfl <;> rfl)
     (by rcases hY with rfl|rfl <;> decide) (by fa) ?_
-  stp; stp; stp
+  stp; stp
   exact Rq.fin rfl (by simp)
 
 /-- Reset all flags, including the separator. At the first zero flag
 after the separator, reverse direction and restore just the separator. -/
 theorem wrapEnd (A : List Pr) (rd : List Bool) (Rt : List Pr) (b : ℤ)
     (h : ∃ v t, Rt = rP v :: t) :
-    Rq (zc .B3f b A.reverse (Sp :: ((rd.reverse ++ [false]).map uP ++ Sp :: Rt)) false)
+    Rq (zc .B3v b A.reverse (Sp :: ((rd.reverse ++ [false]).map uP ++ Sp :: Rt)) true)
       (CurC A rd [false] Rt b) := by
   obtain ⟨v, t, rfl⟩ := h
-  stp; stp
+  stp; stp; stp
   refine kR (Xv := .WMv) (fun p => (false, p.2)) (by decide) (by decide) (by fa) ?_
   refine Rq.of_l (l' := rP false :: (rd.map rP ++ Sp :: A.reverse)) ?_
     (by simp [Function.comp_def])
-  iterate 7 stp
+  iterate 5 stp
   exact Rq.fin rfl rfl
 
 /-- Starting from the unmarked program at the beginning of a cycle. -/
@@ -105,7 +105,6 @@ theorem startCycle (Y : Q) (hY : Y = .WM ∨ Y = .WL) (A : List Pr) (p : List Bo
     exact (seekNext Y hY [] false Sp A.reverse Rt b).trans (wrapEnd A [] Rt b h)
   | cons x p =>
     refine (seekNext Y hY [] false (rP x) (p.map rP ++ Sp :: A.reverse) Rt b).trans ?_
-    stp
     simp only [List.cons_append, CurC]
     exact Rq.fin (by simp [cmdLeft, beforeOp]) (by simp [afterOp])
 
@@ -145,7 +144,6 @@ theorem nextCommand (A : List Pr) (rd : List Bool) (x : Bool) (ur : List Bool)
     | cons z zs =>
       refine (seekNext .WL (.inr rfl) (rd.reverse ++ [false]) x (rP y)
         (cmdLeft A (rd ++ [x]) (z :: zs)) Rt b).trans ?_
-      stp
       unfold CurC
       exact Rq.fin rfl (by simp [afterOp])
 
@@ -175,7 +173,7 @@ theorem safeRB_data {ys : List Pr} (h : SafeRB ys) :
 /-- Both rollback and cleanup turn the scanned pairs into fuel. -/
 theorem kRB {b : ℤ} (rys : List Pr) {Y : Q} {z : Pr} {w : Bool} (q : Pr) (l r : List Pr)
     (hY : δr Y z.1 = some (w, false, .RbV)) (hYq : Y ≠ .Ff1) (hx : SafeRB rys)
-    {c : GCfg (Fin 54)}
+    {c : GCfg (Fin 53)}
     (k : Rq (zc .RbV b l (q :: (rys.map (fun _ => fuelP)).reverse ++ (w, z.2) :: r) true) c) :
     Rq (zc Y b (rys ++ q :: l) (z :: r) false) c := by
   induction hx generalizing Y z w r with

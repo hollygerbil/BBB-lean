@@ -4,7 +4,7 @@ import BBB.SubRound
 # sub100: size of the ideal consumption `T*`
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 54-state construction by Codex (OpenAI).
+Adapted for the 53-state construction by Codex (OpenAI).
 
 We count the total number of committed pairs. This can exceed the fuel
 consumed, since a timeout commits a pair while returning all its fuel.

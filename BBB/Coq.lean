@@ -203,9 +203,9 @@ theorem BB_is_BB : BB_is h (BB n) := by
     rw [← this]; exact rt_le_BB _ hH
 
 /-- The main explicit result, stated with the Coq-style BBB value. -/
-theorem iterBB_lt_coqBBB : ∀ N (hN : 54 ≤ N), ∃ B, @BBB_is N (Nat.lt_of_lt_of_le (Nat.succ_pos 53) hN) B ∧
+theorem iterBB_lt_coqBBB : ∀ N (hN : 53 ≤ N), ∃ B, @BBB_is N (Nat.lt_of_lt_of_le (Nat.succ_pos 52) hN) B ∧
     BB^[BB N] N < B := fun N hN =>
-  ⟨BBBlit N, BBBlit_is (by omega), Sub.BBBlit_gt_iterBB_54 N hN⟩
+  ⟨BBBlit N, BBBlit_is (by omega), Sub.BBBlit_gt_iterBB_53 N hN⟩
 
 theorem BBB_is_unique {B B' : ℕ} (h1 : BBB_is h B) (h2 : BBB_is h B') : B = B' := by
   obtain ⟨⟨tm, ha⟩, hle⟩ := h1
@@ -230,9 +230,9 @@ theorem one_le_BB (k : ℕ) (hk : 0 < k) : 1 ≤ BB k := by
   rw [← hrt]; exact rt_le_BB _ hH
 
 /-- **Main result, stated purely with the definitions of `BBB/Spec.lean`.** -/
-theorem main_54 :
-    ∀ (N : ℕ) (hN : 54 ≤ N) (bb : ℕ → ℕ), (∀ k (hk : 0 < k), BB_is hk (bb k)) →
-      ∀ B : ℕ, BBB_is (lt_of_lt_of_le (by decide : 0 < 54) hN) B → bb^[bb N] N < B := by
+theorem main_53 :
+    ∀ (N : ℕ) (hN : 53 ≤ N) (bb : ℕ → ℕ), (∀ k (hk : 0 < k), BB_is hk (bb k)) →
+      ∀ B : ℕ, BBB_is (lt_of_lt_of_le (by decide : 0 < 53) hN) B → bb^[bb N] N < B := by
   intro N hN bb hbb B hB
   have e : ∀ k, 0 < k → bb k = BB k := fun k hk => BB_is_unique hk (hbb k hk) (BB_is_BB hk)
   have it : ∀ j x, 0 < x → bb^[j] x = BB^[j] x := by
@@ -243,66 +243,71 @@ theorem main_54 :
       rw [Function.iterate_succ_apply, Function.iterate_succ_apply, e x hx]
       exact ih _ (lt_of_lt_of_le Nat.zero_lt_one (one_le_BB x hx))
   rw [e N (by omega), it _ _ (by omega), BBB_is_unique (by omega) hB (BBBlit_is (by omega))]
-  exact Sub.BBBlit_gt_iterBB_54 N hN
+  exact Sub.BBBlit_gt_iterBB_53 N hN
+
+theorem main_54 :
+    ∀ (N : ℕ) (hN : 54 ≤ N) (bb : ℕ → ℕ), (∀ k (hk : 0 < k), BB_is hk (bb k)) →
+      ∀ B : ℕ, BBB_is (lt_of_lt_of_le (by decide : 0 < 54) hN) B → bb^[bb N] N < B :=
+  fun N hN => main_53 N (by omega)
 
 theorem main_55 :
     ∀ (N : ℕ) (hN : 55 ≤ N) (bb : ℕ → ℕ), (∀ k (hk : 0 < k), BB_is hk (bb k)) →
       ∀ B : ℕ, BBB_is (lt_of_lt_of_le (by decide : 0 < 55) hN) B → bb^[bb N] N < B :=
-  fun N hN => main_54 N (by omega)
+  fun N hN => main_53 N (by omega)
 
 theorem main_56 :
     ∀ (N : ℕ) (hN : 56 ≤ N) (bb : ℕ → ℕ), (∀ k (hk : 0 < k), BB_is hk (bb k)) →
       ∀ B : ℕ, BBB_is (lt_of_lt_of_le (by decide : 0 < 56) hN) B → bb^[bb N] N < B :=
-  fun N hN => main_54 N (by omega)
+  fun N hN => main_53 N (by omega)
 
 theorem main_57 :
     ∀ (N : ℕ) (hN : 57 ≤ N) (bb : ℕ → ℕ), (∀ k (hk : 0 < k), BB_is hk (bb k)) →
       ∀ B : ℕ, BBB_is (lt_of_lt_of_le (by decide : 0 < 57) hN) B → bb^[bb N] N < B :=
-  fun N hN => main_54 N (by omega)
+  fun N hN => main_53 N (by omega)
 
 theorem main_58 :
     ∀ (N : ℕ) (hN : 58 ≤ N) (bb : ℕ → ℕ), (∀ k (hk : 0 < k), BB_is hk (bb k)) →
       ∀ B : ℕ, BBB_is (lt_of_lt_of_le (by decide : 0 < 58) hN) B → bb^[bb N] N < B :=
-  fun N hN => main_54 N (by omega)
+  fun N hN => main_53 N (by omega)
 
 theorem main_60 :
     ∀ (N : ℕ) (hN : 60 ≤ N) (bb : ℕ → ℕ), (∀ k (hk : 0 < k), BB_is hk (bb k)) →
       ∀ B : ℕ, BBB_is (lt_of_lt_of_le (by decide : 0 < 60) hN) B → bb^[bb N] N < B :=
-  fun N hN => main_54 N (by omega)
+  fun N hN => main_53 N (by omega)
 
 theorem main_61 :
     ∀ (N : ℕ) (hN : 61 ≤ N) (bb : ℕ → ℕ), (∀ k (hk : 0 < k), BB_is hk (bb k)) →
       ∀ B : ℕ, BBB_is (lt_of_lt_of_le (by decide : 0 < 61) hN) B → bb^[bb N] N < B :=
-  fun N hN => main_54 N (by omega)
+  fun N hN => main_53 N (by omega)
 
 theorem main_62 :
     ∀ (N : ℕ) (hN : 62 ≤ N) (bb : ℕ → ℕ), (∀ k (hk : 0 < k), BB_is hk (bb k)) →
       ∀ B : ℕ, BBB_is (lt_of_lt_of_le (by decide : 0 < 62) hN) B → bb^[bb N] N < B :=
-  fun N hN => main_54 N (by omega)
+  fun N hN => main_53 N (by omega)
 
 theorem main_63 :
     ∀ (N : ℕ) (hN : 63 ≤ N) (bb : ℕ → ℕ), (∀ k (hk : 0 < k), BB_is hk (bb k)) →
       ∀ B : ℕ, BBB_is (lt_of_lt_of_le (by decide : 0 < 63) hN) B → bb^[bb N] N < B :=
-  fun N hN => main_54 N (by omega)
+  fun N hN => main_53 N (by omega)
 
 theorem main_64 :
     ∀ (N : ℕ) (hN : 64 ≤ N) (bb : ℕ → ℕ), (∀ k (hk : 0 < k), BB_is hk (bb k)) →
       ∀ B : ℕ, BBB_is (lt_of_lt_of_le (by decide : 0 < 64) hN) B → bb^[bb N] N < B :=
-  fun N hN => main_54 N (by omega)
+  fun N hN => main_53 N (by omega)
 
 theorem main_65 :
     ∀ (N : ℕ) (hN : 65 ≤ N) (bb : ℕ → ℕ), (∀ k (hk : 0 < k), BB_is hk (bb k)) →
       ∀ B : ℕ, BBB_is (lt_of_lt_of_le (by decide : 0 < 65) hN) B → bb^[bb N] N < B :=
-  fun N hN => main_54 N (by omega)
+  fun N hN => main_53 N (by omega)
 
 /-- The theorem in the trusted specification. -/
-theorem main : MainStatement := main_54
+theorem main : MainStatement := main_53
 
 /-- The stronger bound, with the hypotheses spelled out. -/
-theorem main_coq (N : ℕ) (hN : 54 ≤ N) (bb : ℕ → ℕ)
-    (hbb : ∀ k (hk : 0 < k), BB_is hk (bb k)) (B : ℕ) (hB : @BBB_is N (Nat.lt_of_lt_of_le (Nat.succ_pos 53) hN) B) :
+theorem main_coq (N : ℕ) (hN : 53 ≤ N) (bb : ℕ → ℕ)
+    (hbb : ∀ k (hk : 0 < k), BB_is hk (bb k)) (B : ℕ) (hB : @BBB_is N (Nat.lt_of_lt_of_le (Nat.succ_pos 52) hN) B) :
     bb^[bb N] N < B :=
-  main_54 N hN bb hbb B hB
+  main_53 N hN bb hbb B hB
 
 end Coq
 end BBB

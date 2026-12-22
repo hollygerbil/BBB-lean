@@ -1,7 +1,7 @@
 import BBB.SubPh1
 
 /-!
-# The two command sweeps of the 54-state machine
+# The two command sweeps of the 53-state machine
 
 The command value selects a forward walk. Both walks skip marked
 instructions through the separator, then cross committed pairs and
@@ -31,9 +31,10 @@ private theorem walkMarked {b : ℤ} (op : Bool) (ys : List Bool) (l r : List Pr
     cases op <;> cases x <;> stp <;> exact ih _ (by decide) (by rfl)
 
 /-- From the value of the selected command to the flag of the front
-live bit. The old records and the spent queue occupy m and d pairs. -/
+live bit. A zero value rules out the left separator, so it needs no
+flag check. A one value first moves left to check the flag. -/
 theorem walkFront (l r : List Pr) (ys : List Bool) (m d : ℕ) (op : Bool) (b : ℤ) :
-    Rq (zc .Mv b l (rP op :: (ys.map uP ++ Sp :: (List.replicate m fuelP ++
+    Rq (zc .B3v b l (rP op :: (ys.map uP ++ Sp :: (List.replicate m fuelP ++
         blank :: (List.replicate d fuelP ++ r)))) true)
       (zc (if op then .F2a1 else .F2d) b (List.replicate d fuelP ++ blank ::
         (List.replicate m fuelP ++ Sp :: ((ys.map uP).reverse ++ rP op :: l))) r false) := by
@@ -44,7 +45,7 @@ theorem walkFront (l r : List Pr) (ys : List Bool) (m d : ℕ) (op : Bool) (b : 
     stp; stp
     refine kR (X := .F2d) (Xv := .Bk1f) id (by decide) (by decide) (by fa) ?_
     exact Rq.fin (by simp [blank]) rfl
-  · stp
+  · stp; stp; stp
     refine (walkMarked true ys _ _ (by decide) (by rfl)).trans ?_
     refine kR (X := .F1a0) (Xv := .F2a0v) id (by decide) (by decide) (by fa) ?_
     stp; stp

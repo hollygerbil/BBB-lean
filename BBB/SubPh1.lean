@@ -5,7 +5,7 @@ import BBB.SubRound
 # sub100: configurations of a round; writer, placement, normalisation, decrement
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 54-state construction by Codex (OpenAI).
+Adapted for the 53-state construction by Codex (OpenAI).
 
 `K (m+1) b`: the round start (state `Ff4` on the second cell of `00`, then `11`
 and `m` fuel pairs `01`).
@@ -22,10 +22,10 @@ def marks (L : List Bool) (k : ℕ) : List Pr :=
 def pre (s : St) (k : ℕ) : List Pr :=
   (false, s.flag) :: s.C.map uP ++ Sp :: marks (s.P ++ [false]) k ++ Sp :: s.com.map rP
 
-def K (m : ℕ) (b : ℤ) : GCfg (Fin 54) :=
+def K (m : ℕ) (b : ℤ) : GCfg (Fin 53) :=
   zc .Ff4 b [] (blank :: Sp :: List.replicate (m - 1) fuelP) true
 
-def CS (s : St) (k fu : ℕ) (b : ℤ) : GCfg (Fin 54) :=
+def CS (s : St) (k fu : ℕ) (b : ℤ) : GCfg (Fin 53) :=
   zc .PlRv b (pre s k).reverse (List.replicate fu fuelP) true
 
 theorem pre_s0 : pre s0 0 =
@@ -42,7 +42,7 @@ theorem writer (g : ℕ) (b : ℤ) : Rq (K (g + 24) b) (CS s0 0 g (b - 4)) := by
   rw [pre_s0, zc_rebase, zc_rebase2, show b - 4 = b - 2 - 2 by omega]
   rw [show g + 24 - 1 = 23 + g by omega, List.replicate_add]
   simp only [List.cons_append, List.replicate_succ, List.replicate_zero, List.nil_append]
-  iterate 807 stp
+  iterate 789 stp
   cases g <;> simp only [List.replicate_zero, List.replicate_succ, zc_blank] <;> stp
   all_goals exact Rq.fin (by simp [blank]) rfl
 

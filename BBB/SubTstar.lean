@@ -1,7 +1,7 @@
 import BBB.SubChain
 
 /-!
-# The 54-state machine satisfies `T* > BB^[BB N] N` for `N ≤ 2 ^ 14`
+# The 53-state machine satisfies `T* > BB^[BB N] N` for `N ≤ 2 ^ 14`
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
 Adapted for the unary counter by Codex (OpenAI).
