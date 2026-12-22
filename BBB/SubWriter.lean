@@ -3,10 +3,10 @@ import BBB.SubPh1
 /-!
 # Startup and the initial program
 
-The machine first builds a marker followed by nine fuel pairs on a blank
-tape. On each subsequent start it uses two pairs to its left and the
-first eight fuel pairs to write the first program. The remaining fuel is
-untouched.
+On blank tape the machine writes a four-pair counter and an empty program.
+The initial round begins with the zero seed. On subsequent starts the
+machine uses the marker, the next eight fuel pairs and two pairs to the
+left to write the initial configuration. The remaining fuel is untouched.
 -/
 
 namespace BBB.Sub
@@ -19,24 +19,20 @@ local macro "bootStep" : tactic => `(tactic| first
   | refine Ra.trans ⟨1, _, sVL (by rfl)⟩ ?_)
 
 private theorem blankStart : Mm.init =
-    zc .BQ (-13) (List.replicate 6 blank) (List.replicate 6 blank) true := by
-  have h (n : ℕ) : tapeOf (-13) (List.replicate n blank) = fun _ => false := by
+    zc .BQ (-16) (List.replicate 8 blank) (List.replicate 4 blank) false := by
+  have h (n : ℕ) : tapeOf (-16) (List.replicate n blank) = fun _ => false := by
     induction n with
     | zero => exact tapeOf_nil _
     | succ n ih => rw [List.replicate_succ', tapeOf_blank, ih]
   rw [zc, List.reverse_replicate, ← List.replicate_add, h]
   rfl
 
-/-- The first 144 steps on blank tape give a round with one unused fuel pair. -/
-theorem preRound : Ra Mm.init (K 10 (-13)) := by
+set_option maxRecDepth 4096 in
+/-- The first 438 steps on blank tape start a round with budget one. -/
+theorem preRound : Ra Mm.init (ready false 4 [] false 0 (-16)) := by
   rw [blankStart]
   simp only [List.replicate_succ, List.replicate_zero]
-  iterate 144 bootStep
-  let r := blank :: Sp :: List.replicate 9 fuelP
-  have h : zc .AG (-13) [] (r ++ [blank]) true = K 10 (-13) := by
-    unfold K zc
-    exact congrArg (fun t => GCfg.mk (some (φ .AG)) t (-12)) (tapeOf_blank (-13) r)
-  rw [← h]
+  iterate 438 bootStep
   exact (Rq.refl _).ra
 
 /-- Write the phase bit and a counter of four. The program is empty. -/

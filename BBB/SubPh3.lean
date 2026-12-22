@@ -2,7 +2,7 @@ import BBB.SubWalk
 import BBB.SubGuest
 
 /-!
-# Queue operations on the 49-state machine
+# Queue operations on the 48-state machine
 
 The queue starts immediately after a zero separator. A delete converts
 the first live pair to a spent pair. An append converts the first free
@@ -53,7 +53,7 @@ theorem toFront (A : List Pr) (rd : List Bool) (op : Bool) (ur : List Bool)
 
 /-- Both sweeps complement each live value they cross. The mode only
 changes the behavior at the end of the queue. -/
-theorem flipScan {b : ℤ} : ∀ (D : List Bool) (t : Bool) (l r : List Pr) {c : GCfg (Fin 49)},
+theorem flipScan {b : ℤ} : ∀ (D : List Bool) (t : Bool) (l r : List Pr) {c : GCfg (Fin 48)},
     Rq (zc (if t then .BA else .AW) b
         (((D.map Bool.not).map uP).reverse ++ l) r false) c →
     Rq (zc (if t then .BA else .AW) b l (D.map uP ++ r) false) c
@@ -116,7 +116,7 @@ theorem map_const_rev (L : List Pr) (a : Pr) :
 /-- An attempted append on a blank pair makes a fresh fuel pair before
 rolling back. -/
 theorem noSpace {b : ℤ} (ys : List Pr) (q : Pr) (l : List Pr)
-    (h : SafeRB ys) {c : GCfg (Fin 49)}
+    (h : SafeRB ys) {c : GCfg (Fin 48)}
     (k : Rq (zc .BQ b l (q :: (ys.map (fun _ => fuelP)).reverse ++ [fuelP]) true) c) :
     Rq (zc .AW b (ys ++ q :: l) [] false) c := by
   rw [zc_blank, ← zc_blank2]

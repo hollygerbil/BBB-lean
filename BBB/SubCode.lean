@@ -6,8 +6,8 @@ import BBB.SubRun
 # Simulation of one step of the bounded search
 
 Every completed record appends at least one zero. After an overflow the
-guest leaves the whole budget available. After an exact fit the failure
-sweep is already under way. The placement predicate covers both cases.
+guest leaves the whole budget available. After an exact fit the next
+seed will be zero. The placement predicate covers both cases.
 -/
 
 namespace BBB.Sub
@@ -61,7 +61,7 @@ private theorem code_qe {s t : St} {f : ℕ} {b : ℤ} (hd : dec s.P = none)
       conv => lhs; rw [hr]
       apply qeR
 
-theorem code_next {s t : St} {f g : ℕ} {b : ℤ} {a : GCfg (Fin 49)}
+theorem code_next {s t : St} {f g : ℕ} {b : ℤ} {a : GCfg (Fin 48)}
     (hg : Good s.P) (hl : Located s f b a) (h : fstep f s = .next t g) :
     Good t.P ∧ ∃ a', Rq a a' ∧ Located t g b a' := by
   unfold fstep at h
@@ -93,33 +93,7 @@ theorem code_next {s t : St} {f g : ℕ} {b : ℤ} {a : GCfg (Fin 49)}
           have := halts_unique (hr_some hh) h''
           omega
 
-theorem code_beep {s : St} {f : ℕ} {b : ℤ} {a : GCfg (Fin 49)}
-    (hl : Located s f b a) (h : fstep f s = .beep) :
-    ∃ d : ℕ, d ≤ 4 ∧ Bp a (K (s.C + s.P.length + f + 6 + d) (b - 4)) := by
-  unfold fstep at h
-  split at h
-  · rename_i hf
-    subst f
-    exact ⟨3, by decide, by simpa [Located] using hl⟩
-  rename_i hf
-  rw [Located, ite_eq_right hf] at hl
-  subst a
-  rcases hd : dec s.P with _ | ⟨P, w⟩ <;> simp only [hd] at h
-  · split at h <;> contradiction
-  · unfold St.need at h
-    split at h
-    · have hf1 : f = 1 := by omega
-      subst f
-      obtain ⟨rd, ur, hp, he⟩ := run_short (leftPart s.flag s.C) P b
-      refine ⟨4, by decide, ((decrement s false 0 b hd).trans he).bp ?_⟩
-      have hk := failed s.flag s.C P rd ur 1 b hp
-      rw [(dec_val hd).2] at hk
-      exact hk
-    · split at h
-      · split at h <;> contradiction
-      · contradiction
-
-theorem code_quiet {s : St} {f : ℕ} {b : ℤ} {a : GCfg (Fin 49)}
+theorem code_quiet {s : St} {f : ℕ} {b : ℤ} {a : GCfg (Fin 48)}
     (hl : Located s f b a) (h : fstep f s = .quiet) :
     Rq a (K (s.C + s.P.length + f + 6 + 1) (b - 4)) := by
   unfold fstep at h
@@ -148,6 +122,72 @@ theorem code_quiet {s : St} {f : ℕ} {b : ℤ} {a : GCfg (Fin 49)}
     · contradiction
   · split at h
     · contradiction
+    · split at h
+      · split at h <;> contradiction
+      · contradiction
+
+
+private theorem short_step {s : St} {P w : List Bool} {b : ℤ}
+    (hd : dec s.P = some (P, w)) :
+    Ring (Φ (rollback s P) + 1) (layout s 1 b) (layout (rollback s P) 1 b) := by
+  obtain ⟨rd, ur, hp, he⟩ := run_short (leftPart s.flag s.C) P b
+  exact (failed s P rd ur 0 b hp).before ((decrement s false 0 b hd).trans he).ra
+
+/-- After the first beep, every decrement beeps again. At a merge
+the total number of counter and program pairs stays the same. -/
+private theorem finish_short (s : St) (b : ℤ) (a : GCfg (Fin 48))
+    (h : Ring (Φ s + 1) a (layout s 1 b)) :
+    ∃ g, Φ s + 1 ≤ g ∧ Ring g a (K (g + 7) (b - 4)) := by
+  induction e : μ s using WellFoundedLT.induction generalizing s with
+  | ind m ih =>
+    rcases hd : dec s.P with _ | ⟨P, w⟩
+    · rcases hq : qend s with _ | t
+      · have hh : fstep 1 s = .quiet := by simp [fstep, hd, hq]
+        have hr := code_quiet (b := b) (a := layout s 1 b) (by simp [Located]) hh
+        exact ⟨Φ s + 1, le_rfl, h.after hr.ra⟩
+      · have he : Φ t = Φ s := by
+          unfold qend at hq
+          split at hq
+          · rename_i k hc
+            cases hq
+            simp [Φ, merged, hc]
+            omega
+          · rename_i hc
+            split at hq
+            · contradiction
+            · cases hq; simp [Φ, hc]
+        rw [← he] at h ⊢
+        exact ih (μ t) (e ▸ μ_qend hq) t (h.after (code_qe hd hq).ra) rfl
+    · have hb := (short_step (b := b) hd).before h.ra
+      obtain ⟨g, hg, hr⟩ := ih _ (e ▸ μ_rollback hd) _ hb rfl
+      have he : Φ (rollback s P) = Φ s + 1 := by
+        simp [Φ, rollback, (dec_val hd).2, Nat.add_assoc]
+      exact ⟨g, by omega, hr⟩
+
+theorem code_beep {s : St} {f : ℕ} {b : ℤ} {a : GCfg (Fin 48)}
+    (hl : Located s f b a) (h : fstep f s = .beep) :
+    ∃ g, Φ s + f ≤ g ∧ Ring g a (K (g + 7) (b - 4)) := by
+  unfold fstep at h
+  split at h
+  · rename_i hf
+    subst f
+    rw [Located, ite_eq_left rfl] at hl
+    obtain ⟨t, ht, hr⟩ := hl
+    rw [Nat.add_zero, ← ht]
+    exact finish_short t b a hr
+  rename_i hf
+  rw [Located, ite_eq_right hf] at hl
+  subst a
+  rcases hd : dec s.P with _ | ⟨P, w⟩ <;> simp only [hd] at h
+  · split at h <;> contradiction
+  · unfold St.need at h
+    split at h
+    · have hf1 : f = 1 := by omega
+      subst f
+      obtain ⟨g, hg, hr⟩ := finish_short _ b _ (short_step hd)
+      have he : Φ (rollback s P) = Φ s + 1 := by
+        simp [Φ, rollback, (dec_val hd).2, Nat.add_assoc]
+      exact ⟨g, by omega, hr⟩
     · split at h
       · split at h <;> contradiction
       · contradiction

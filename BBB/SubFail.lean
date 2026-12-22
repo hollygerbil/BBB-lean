@@ -1,7 +1,7 @@
 import BBB.SubPh1
 
 /-!
-# Cleanup and the failed placement
+# Cleanup at the end of the second pass
 
 The return sweep converts every nonempty pair to fuel. At the first
 empty pair on its left it writes 11 and starts a fresh round.

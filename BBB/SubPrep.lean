@@ -1,6 +1,6 @@
 import BBB.SubExit
 import BBB.SubPh2
-import BBB.SubRound
+import BBB.SubChain
 
 /-!
 # Placement, decrement, and safe recovery
@@ -103,10 +103,11 @@ theorem high_on_timeout {P P' w : List Bool} (hg : Good P) (hd : dec P = some (P
 def layout (s : St) (f : ℕ) (b : ℤ) :=
   ready s.flag s.C s.P (decide (2 ≤ f)) (f - 2) b
 
-/-- A record that exactly used the available tape has already reached
-the failure sweep, before the next guest can be placed. -/
-def Located (s : St) (f : ℕ) (b : ℤ) (a : GCfg (Fin 49)) : Prop :=
-  if f = 0 then Bp a (K (s.C + s.P.length + 9) (b - 4)) else a = layout s f b
+/-- At exact exhaustion the final spent pair is reused as a separator.
+The physical round continues with a zero seed and one nominal pair. -/
+def Located (s : St) (f : ℕ) (b : ℤ) (a : GCfg (Fin 48)) : Prop :=
+  if f = 0 then ∃ t, Φ t + 1 = Φ s ∧ Ring (Φ t + 1) a (layout t 1 b)
+  else a = layout s f b
 
 theorem decrement (s : St) (x : Bool) (F : ℕ) (b : ℤ) {P' w : List Bool}
     (hd : dec s.P = some (P', w)) :
@@ -117,38 +118,41 @@ theorem decrement (s : St) (x : Bool) (F : ℕ) (b : ℤ) {P' w : List Bool}
   simpa using decF (leftPart s.flag s.C) j (w.map Bool.not) (uP x :: List.replicate F fuelP) b
 
 
-theorem failed (flag : Bool) (c : ℕ) (P rd ur : List Bool)
+def afterGuest (s : St) (P : List Bool) (n : ℕ) : St :=
+  ⟨s.flag, s.C, P ++ List.replicate (n+1) false⟩
+
+theorem failed (s : St) (P rd ur : List Bool)
     (n : ℕ) (b : ℤ) (hp : P.reverse.map Bool.not ++ [false] = rd ++ false :: ur) :
-    Bp (zc .D b (List.replicate n fuelP ++ blank ::
-      cmdTape (leftPart flag c) rd false ur) [] true)
-      (K (c + P.length + (n+1) + 9) (b - 4)) := by
-  have hs : ∀ q ∈ ur.map uP ++ fuelP :: leftPart flag c, q ≠ blank := by
-    unfold leftPart
-    simp [blank]
-  have h := failD (List.replicate n true ++ false :: rd)
-    (ur.map uP ++ fuelP :: leftPart flag c) b hs
+    Ring (Φ (afterGuest s P n) + 1)
+      (zc .D b (List.replicate (n+1) fuelP ++ blank ::
+        cmdTape (leftPart s.flag s.C) rd false ur) [] true)
+      (layout (afterGuest s P n) 1 b) := by
   have hl := congrArg List.length hp
   simp only [List.length_append, List.length_cons, List.length_nil, List.length_reverse,
     List.length_map] at hl
-  rw [show (List.replicate n true ++ false :: rd).length +
-       (ur.map uP ++ fuelP :: leftPart flag c).length + 4 = c + P.length + (n+1) + 9 by
-         simp [leftPart]; omega] at h
-  simpa [cmdTape, blank] using h
-
-def afterGuest (s : St) (P : List Bool) (n : ℕ) : St :=
-  ⟨s.flag, s.C, P ++ List.replicate (n+1) false⟩
+  rw [List.replicate_succ, List.cons_append]
+  refine (failD _ _ _ ?_ ?_).after (placed s.flag s.C P rd ur false n false 0 b hp).ra
+  · simp [afterGuest, cmdTape, leftPart, Φ]
+    omega
+  · refine ⟨List.replicate n fuelP ++ blank :: (rd.map rP ++ uP false ::
+      (ur.map uP ++ fuelP :: (List.replicate s.C (uP false) ++ [Sp, uP s.flag, Sp]))), ?_⟩
+    simp [cmdTape, leftPart]
 
 theorem nextRecord (s : St) (P rd ur : List Bool) (v : Bool)
     (n f : ℕ) (b : ℤ)
     (hp : P.reverse.map Bool.not ++ [false] = rd ++ v :: ur)
-    (hn : f = 0 → v = false) :
+    (hn : f = 0 → v = false ∧ n ≠ 0) :
     ∃ a, Rq (zc .D b (List.replicate n fuelP ++ blank ::
         cmdTape (leftPart s.flag s.C) rd v ur) (List.replicate f fuelP) true) a ∧
       Located (afterGuest s P n) f b a := by
   rcases f with _ | _ | f
-  · rw [hn rfl] at hp ⊢
+  · obtain ⟨rfl, hn'⟩ := hn rfl
+    rcases n with _ | n
+    · contradiction
     refine ⟨_, Rq.refl _, ?_⟩
-    simpa [Located, afterGuest, Nat.add_assoc] using failed s.flag s.C P rd ur n b hp
+    rw [Located, ite_eq_left rfl]
+    refine ⟨afterGuest s P n, ?_, failed s P rd ur n b hp⟩
+    simp [Φ, afterGuest, Nat.add_assoc]
   · refine ⟨layout (afterGuest s P n) 1 b, ?_, by simp [Located]⟩
     rw [List.replicate_one, ← zc_blank2]
     exact placed s.flag s.C P rd ur v n false 0 b hp

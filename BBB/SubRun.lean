@@ -28,12 +28,12 @@ private theorem cycle_step {p : List Bool} {pc : ℕ} {x : Bool} {xs : List Bool
   · have he : pc + 1 = p.length := by omega
     simp [he]
 
-private def AtCommand (A : List Pr) (P : List Bool) (b : ℤ) (start : GCfg (Fin 49))
+private def AtCommand (A : List Pr) (P : List Bool) (b : ℤ) (start : GCfg (Fin 48))
     (w : List Bool) (Rt : List Pr) : Prop :=
   ∃ rd x ur, P.reverse.map Bool.not ++ [false] = rd ++ x :: ur ∧
     w = x :: (ur ++ rd) ∧ Rq start (CurC A rd (x :: ur) Rt b)
 
-private theorem atNext {A : List Pr} {P : List Bool} {b : ℤ} {start : GCfg (Fin 49)}
+private theorem atNext {A : List Pr} {P : List Bool} {b : ℤ} {start : GCfg (Fin 48)}
     {w rd ur : List Bool} {Rt : List Pr}
     (hp : P.reverse.map Bool.not ++ [false] = rd ++ ur) (hw : w = ur ++ rd)
     (h : Rq start (Nx A rd ur Rt b)) : AtCommand A P b start w Rt := by

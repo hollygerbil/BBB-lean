@@ -4,7 +4,7 @@ import BBB.SubGuest
 # sub100: round semantics and the threshold theorem
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 49-state construction by Codex (OpenAI).
+Adapted for the 48-state construction by Codex (OpenAI).
 
 A round uses a unary counter and a binary program counter. Each successful
 guest extends the program counter by the number of pairs it consumes. A
@@ -247,7 +247,8 @@ inductive IReach : St → ℕ → Prop
   | quiet {s : St} {c : ℕ} : istep s = .quiet c → IReach s c
   | next {s s' : St} {c T : ℕ} : istep s = .next s' c → IReach s' T → IReach s (c + T)
 
-/-- The round from `s` with `f` free pairs ends with a beep (`true`) or quietly (`false`). -/
+/-- The bounded search reaches its first failure (`true`) or completes quietly (`false`).
+The physical round continues after a failure as proved in `SubCode`. -/
 inductive FEnd : ℕ → St → Bool → Prop
   | beep {f : ℕ} {s : St} : fstep f s = .beep → FEnd f s true
   | quiet {f : ℕ} {s : St} : fstep f s = .quiet → FEnd f s false
