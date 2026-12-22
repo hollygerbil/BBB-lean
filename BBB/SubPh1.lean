@@ -5,7 +5,7 @@ import BBB.SubRound
 # sub100: configurations of a round; writer, placement, normalisation, decrement
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 64-state construction by Codex (OpenAI).
+Adapted for the 63-state construction by Codex (OpenAI).
 
 `K m b`: the round start (state `Ff4` on the second cell of `00`, then `m` fuel pairs `01`).
 `CS s k fu b`: a code start (state `PlRv` on the `v` of the first fuel pair): the layout
@@ -21,32 +21,24 @@ def marks (L : List Bool) (k : ℕ) : List Pr :=
 def pre (s : St) (k : ℕ) : List Pr :=
   (false, s.flag) :: s.C.map uP ++ Sp :: marks (s.P ++ [false]) k ++ Sp :: s.com.map rP
 
-def K (m : ℕ) (b : ℤ) : GCfg (Fin 64) := zc .Ff4 b [] (blank :: List.replicate m fuelP) true
+def K (m : ℕ) (b : ℤ) : GCfg (Fin 63) := zc .Ff4 b [] (blank :: List.replicate m fuelP) true
 
-def CS (s : St) (k fu : ℕ) (b : ℤ) : GCfg (Fin 64) :=
+def CS (s : St) (k fu : ℕ) (b : ℤ) : GCfg (Fin 63) :=
   zc .PlRv b (pre s k).reverse (List.replicate fu fuelP) true
 
-theorem pre_s0 : pre s0 0 = [blank, Sp, Sp, Sp, Sp, Sp, Sp, rP true, rP false, Sp] := rfl
+theorem pre_s0 : pre s0 0 = [blank, Sp, Sp, Sp, Sp, Sp, Sp, rP true, rP true, rP false, Sp] := rfl
 
 /-! ## Writer -/
 
-/-- Starting from a blank pair, write five unary counter bits and one program bit.
-The writer reads the flag cell just beyond the first remaining fuel pair.
-This cell is zero both on fuel and on the blank at the right edge. -/
-theorem writer (g : ℕ) (b : ℤ) (hg : 1 ≤ g) : Rq (K (g + 7) b) (CS s0 0 g (b - 4)) := by
-  obtain ⟨x, r, ht⟩ : ∃ x r, List.replicate g fuelP ++ [(false, false)] =
-      fuelP :: (false, x) :: r := by
-    rcases g with _ | _ | g
-    · omega
-    · exact ⟨false, [], rfl⟩
-    · exact ⟨true, List.replicate g fuelP ++ [(false, false)], by simp [List.replicate_succ]⟩
+/-- The writer uses nine fuel pairs and one blank pair on the left.
+It initializes five unary counter pairs and two program bits. -/
+theorem writer (g : ℕ) (b : ℤ) : Rq (K (g + 9) b) (CS s0 0 g (b - 2)) := by
   unfold K CS
-  rw [pre_s0, zc_rebase, zc_rebase2, show b - 2 - 2 = b - 4 by omega,
-    ← zc_blank2 .Ff4, ← zc_blank2 .PlRv, Nat.add_comm g 7, List.replicate_add]
-  simp only [List.cons_append, ht, List.replicate_succ,
-    List.replicate_zero, List.nil_append]
-  iterate 186 stp
-  exact Rq.fin (by simp) rfl
+  rw [pre_s0, zc_rebase, Nat.add_comm g 9, List.replicate_add]
+  simp only [List.cons_append, List.replicate_succ, List.replicate_zero, List.nil_append]
+  iterate 117 stp
+  cases g <;> simp only [List.replicate_zero, List.replicate_succ, zc_blank] <;> stp
+  all_goals exact Rq.fin (by simp) rfl
 
 /-! ## Placement and normalisation -/
 
@@ -86,7 +78,8 @@ theorem place {s : St} {k fu : ℕ} {b : ℤ} (hk : k ≤ s.P.length) :
   stp
   refine Rq.of_l (l' := (T.map rP).reverse ++ Sp :: ((s.C.map uP).reverse ++
       [(false, s.flag)])) ?_ (by simp)
-  refine kL (Xv := .N3v) (X := fun _ => .N3f) id (by decide) (fun _ => by decide) (by rfl)
+  refine kL (Xv := .N3v) (X := fun x => if x.2 then .N3f else .N3v) id (by decide)
+    (fun x => by split <;> decide) (by rfl)
     (by decide) (by fa) ?_
   -- Clear both cells of the boundary and restore them through the decrement states.
   stp; stp; stp; stp; stp

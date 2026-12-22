@@ -4,14 +4,15 @@ import BBB.SubRound
 # sub100: size of the ideal consumption `T*`
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 67-state construction by Codex (OpenAI).
+Adapted for the 63-state construction by Codex (OpenAI).
 
 The potential `Φ` counts C, P, committed pairs and reusable placement pairs.
-It grows by the consumption of each ideal step, so `T* ≥ |P| - 6`
-for every state of the ideal run. A query from
-`P` (last bit `1`) produces `|P| + 3 + G P` bits, `G P` = total usage of the programs of the
-countdown of `P`; `G P ≥ 2 ^ (|P| - 2)` (programs starting with a delete) and `G P ≥ 2 * BB m + 2`
-when `Lb69 m ≤ |P|` (`Sub.dom`). Two passes of the counter `C` then give
+It grows by the consumption of each ideal step, so `T* ≥ |P| - 7`
+for every state of the ideal run. A query on a program `P` with last bit `1`
+produces `|P| + 3 + G P` bits, where `G P` is the total usage in the countdown.
+Programs starting with a delete give `G P ≥ 2 ^ (|P| - 2)` for `|P| ≥ 3`.
+By `Sub.dom`, we have `G P ≥ 2 * BB m + 2` when `Lb69 m ≤ |P|`.
+Two passes of the counter `C` then give
 `T* > BB^[BB N] N` for every `N ≤ 2 ^ 14` (`Tstar_gt`).
 -/
 
@@ -36,7 +37,7 @@ theorem Φ_istep {s s' : St} {c : ℕ} (h : istep s = .next s' c) : Φ s' = Φ s
       rcases hc : s.C with _ | ⟨x, C'⟩ <;> simp only [hc] at hq
       · split_ifs at hq
         cases hq
-        simp only [Φ, St.need, hc, List.length_replicate, List.length_drop, List.length_nil,
+        simp only [Φ, St.need, hc, List.length_replicate, List.length_nil,
           Bool.false_eq_true, ↓reduceIte]
         split_ifs <;> omega
       · cases hq
@@ -166,31 +167,22 @@ theorem query {s : St} (hq : QS s) (hC : s.C.length ≠ 0) :
   · change (merged s').length = s.P.length + 3 + G s.P
     simp only [merged, List.length_append, List.length_replicate, List.length_cons,
       List.length_nil]
-    rw [h5, h6, hq.1]; simp <;> omega
+    rw [h5, h6, hq.1]; simp
 
 /-- At the first underflow of `C`, renaming retains at least the length of the
-old `P` in new counter bits. Dropping the first committed pair leaves a valid `P`. -/
+old `P` in new counter bits. The committed pairs form a valid new `P`. -/
 theorem query_rn {s : St} (hq : QS s) (hC : s.C.length = 0) (hf : s.flag = false) :
     ∃ s'', IPath s s'' ∧ QS s'' ∧ s''.flag = true ∧
       s.C.length + s.P.length + 2 ≤ s''.C.length ∧ s''.C.head? = some true := by
   obtain ⟨s', h1, h2, h3, h4, h5, -, h7⟩ := countdown _ s rfl (by rw [hq.1]; left; rfl)
   have hc : s'.C = [] := by rw [h4]; exact List.length_eq_zero_iff.mp hC
-  let next : St := ⟨true,
-    List.replicate (s'.P.length + 2 + min 1 s'.com.length) true,
-    s'.com.drop 1, [], false⟩
+  let next : St := ⟨true, List.replicate (s'.P.length + 2) true, s'.com, [], false⟩
   have hq' : qend s' = some next := by
     unfold qend; rw [hc]; simp [h3, hf, next]
   have hs : istep s' = .next next s'.need := by
     unfold istep; simp [h2, hq']
   refine ⟨_, h1.trans (.step hs (.refl _)), ⟨rfl, ?_⟩, rfl, ?_, ?_⟩
-  · change s'.com.drop 1 = [] ∨ (s'.com.drop 1).getLast? = some true
-    by_cases hl : s'.com.length ≤ 1
-    · exact Or.inl (List.drop_eq_nil_of_le hl)
-    · right
-      rw [List.getLast?_drop, if_neg hl]
-      rcases h7 with he | ⟨he, -⟩
-      · simp [he] at hl
-      · exact he
+  · exact Or.imp_right And.left h7
   · simp [next, hC, h5]
   · simp [next, List.head?_replicate]
 

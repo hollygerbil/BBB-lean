@@ -4,7 +4,7 @@ import BBB.SubGuest
 # sub100: round semantics and the threshold theorem
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 65-state construction by Codex (OpenAI).
+Adapted for the 63-state construction by Codex (OpenAI).
 
 The functions `fstep` and `istep` describe one code in a round with fuel `f` and the
 ideal round without fuel. The state records the rename flag, unary counter `C`,
@@ -199,19 +199,17 @@ structure St where
 def St.need (s : St) : ℕ := if s.rb then 0 else 2
 
 def merged (s : St) : List Bool :=
-  List.replicate s.P.length true ++ [true, true, true] ++ s.com
+  List.replicate s.P.length false ++ [false, false, true] ++ s.com
 
 /-- Each merge moves one unary counter pair into the next program.
-At the first underflow, the old program and its separators form a new unary
-counter. The first committed pair becomes the new boundary, and the remaining
-pairs form the next program. The `min` accounts for states without committed
-pairs. The second underflow ends the round quietly. -/
+At the first underflow, the old program and two separators form a new unary
+counter. All committed pairs become the new program. The second underflow
+ends the round quietly. -/
 def qend (s : St) : Option St :=
   match s.C with
   | _ :: C' => some ⟨s.flag, C', merged s, [], false⟩
   | [] => if s.flag then none else
-      some ⟨true, List.replicate (s.P.length + 2 + min 1 s.com.length) true,
-        s.com.drop 1, [], false⟩
+      some ⟨true, List.replicate (s.P.length + 2) true, s.com, [], false⟩
 
 def commit (s : St) (P' : List Bool) (r : ℕ) : St :=
   ⟨s.flag, s.C, P', s.com ++ false :: List.replicate (r + 1) true, false⟩
@@ -496,7 +494,7 @@ theorem fterm : ∀ (s : St) (f : ℕ), ∃ b, FEnd f s b := by
       exact ⟨b, .next hs hb⟩
 
 /-- The start of every round. -/
-def s0 : St := ⟨false, [true, true, true, true, true], [true], [], false⟩
+def s0 : St := ⟨false, [true, true, true, true, true], [true, true], [], false⟩
 
 end Sub
 end BBB

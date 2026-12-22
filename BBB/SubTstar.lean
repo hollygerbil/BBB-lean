@@ -1,16 +1,16 @@
 import BBB.SubChain
 
 /-!
-# The 67-state machine satisfies `T* > BB^[BB N] N` for `N ≤ 2 ^ 14`
+# The 63-state machine satisfies `T* > BB^[BB N] N` for `N ≤ 2 ^ 14`
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
 Adapted for the unary counter by Codex (OpenAI).
 
-The first pass starts with five unary counter pairs and a one-bit program.
+The first pass starts with five unary counter pairs and a two-bit program.
 Four merges bring the program length to at least `2 ^ 128`. The fifth adds
 at least `2 * BB N + 5` pairs. Renaming turns this program into the counter
 for the second pass. After five initial merges, we can spend two merges for
-each iteration of `BB` and still have seven counter pairs left.
+each iteration of `BB` and still have eight counter pairs left.
 -/
 
 namespace BBB
@@ -110,18 +110,18 @@ theorem Tstar_bounds {N : ℕ} (hN : N ≤ 2 ^ 14) {T : ℕ} (hT : IReach s0 T) 
   have x5 := d5 N ((Lb69_mono hN).trans (Lb69_big.trans x4))
   have f5 : s5.flag = false := by rw [a5.2.2.1, a4.2.2.1]; rfl
   obtain ⟨s6, p6, q6, -, l6, -⟩ := query_rn a5.2.1 (by omega) f5
-  have v6 : 2 * BB N + 12 ≤ s6.C.length := by omega
+  have v6 : 2 * BB N + 13 ≤ s6.C.length := by omega
   -- The second pass may start with an empty program.
   obtain ⟨s7, a7, b7, -, -⟩ := one q6 (by omega)
   have := a7.2.2.2
   obtain ⟨s11, a11, x11⟩ := four a7.2.1 (by omega) (by omega)
   have := a11.2.2.2
   obtain ⟨s', a', b', hx⟩ := iter N (BB N) s11 a11.2.1 (by omega) (by omega) (by omega)
-  have : 7 ≤ s'.C.length := by have := a'.2.2.2; omega
+  have : 8 ≤ s'.C.length := by have := a'.2.2.2; omega
   have path : IPath s0 s' :=
     ((a4.1.trans a5.1).trans p6).trans ((a7.1.trans a11.1).trans a'.1)
   obtain ⟨T', -, hT'⟩ := reach_path path hT
-  have : Φ s0 = 6 := rfl
+  have : Φ s0 = 7 := rfl
   have : s'.C.length + s'.P.length ≤ Φ s' := by unfold Φ; omega
   omega
 

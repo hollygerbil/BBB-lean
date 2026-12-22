@@ -6,7 +6,7 @@ import BBB.SubChain
 # sub100: one abstract step (`fstep`) on the machine
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 64-state construction by Codex (OpenAI).
+Adapted for the 63-state construction by Codex (OpenAI).
 
 A code start of state `s` with `f` free pairs is `CS s k (f + rbn s) b` (`k ≤ |P|` unread marks;
 after a rollback the two placement pairs are counted as fuel). `code_next`, `code_beep`,
@@ -45,7 +45,7 @@ theorem Φ_fstep {s s' : St} {f f' : ℕ} (h : fstep f s = .next s' f') : Φ s' 
       rcases hc : s.C with _ | ⟨x, C'⟩ <;> simp only [hc] at hq
       · split_ifs at hq
         cases hq
-        simp only [Φ, St.need, hc, List.length_replicate, List.length_drop, List.length_nil,
+        simp only [Φ, St.need, hc, List.length_replicate, List.length_nil,
           Bool.false_eq_true, ↓reduceIte] at hf ⊢
         split_ifs at hf ⊢ <;> omega
       · cases hq
@@ -123,7 +123,7 @@ theorem run_exh (A0 : List Pr) (j : ℕ) {p : List Bool} (hp : p ≠ []) (hl : p
   exact this
 
 /-- `Df` configuration after the placement, `F` free pairs left. -/
-def D0 (s : St) (F : ℕ) (b : ℤ) : GCfg (Fin 64) :=
+def D0 (s : St) (F : ℕ) (b : ℤ) : GCfg (Fin 63) :=
   zc .Df b (Sp :: (s.C.map uP).reverse ++ [(false, s.flag)])
     ((s.P ++ [false]).map rP ++ Sp :: s.com.map rP ++ rP false :: Sp :: List.replicate F fuelP) false
 
@@ -221,11 +221,11 @@ theorem code_qM {s : St} {F : ℕ} {b : ℤ} {C' : List Bool}
 /-- Query end, `C` underflows, flag clear: rename. -/
 theorem code_qR {s : St} {F : ℕ} {b : ℤ}
     (hP : s.P = List.replicate s.P.length false) (hcC : s.C = [])
-    (hfl : s.flag = false) (hc : CL s.com) (hne : s.com ≠ []) :
-    Rq (D0 s F b) (CS ⟨true, List.replicate (s.P.length + 2 + min 1 s.com.length) true,
-      s.com.drop 1, [], false⟩
-      0 (F + rbn ⟨true, List.replicate (s.P.length + 2 + min 1 s.com.length) true,
-      s.com.drop 1, [], false⟩)
+    (hfl : s.flag = false) :
+    Rq (D0 s F b) (CS ⟨true, List.replicate (s.P.length + 2) true,
+      s.com, [], false⟩
+      0 (F + rbn ⟨true, List.replicate (s.P.length + 2) true,
+      s.com, [], false⟩)
       b) := by
   have e : D0 s F b = zc .Df b ([Sp, (false, false)])
       ((List.replicate s.P.length false ++ [false]).map rP ++ Sp :: s.com.map rP ++ rP false :: Sp ::
@@ -233,20 +233,13 @@ theorem code_qR {s : St} {F : ℕ} {b : ℤ}
     unfold D0; rw [hcC, hfl]; conv_lhs => rw [hP]
     rfl
   rw [e]
-  have hh := hc.head.resolve_left hne
-  obtain ⟨xs, hx⟩ : ∃ xs, s.com = false :: xs := by
-    cases he : s.com with
-    | nil => contradiction
-    | cons y ys => simp only [he, List.head?_cons, Option.some.injEq] at hh; exact ⟨ys, by rw [hh]⟩
-  rw [hx]
-  refine (qeR s.P.length xs F b).trans ?_
+  refine (qeR s.P.length s.com F b).trans ?_
   unfold CS
-  refine Rq.fin ?_ (by simp [rbn])
-  simp [pre, marks_zero, Nat.min_eq_left (show 1 ≤ xs.length + 1 by omega)]
+  exact Rq.fin (by simp [pre, marks_zero]) (by simp [rbn])
 
 /-- **One abstract step that continues the round.** -/
 theorem code_next {s s' : St} {f f' k : ℕ} {b : ℤ} (hk : k ≤ s.P.length) (hc : CL s.com)
-    (hu : Unary s) (hne : s.flag = false → s.C = [] → dec s.P = none → s.com ≠ [])
+    (hu : Unary s)
     (h : fstep f s = .next s' f') :
     ∃ k' b', k' ≤ s'.P.length ∧ Rq (CS s k (f + rbn s) b) (CS s' k' (f' + rbn s') b') := by
   unfold fstep at h
@@ -262,7 +255,7 @@ theorem code_next {s s' : St} {f f' k : ℕ} {b : ℤ} (hk : k ≤ s.P.length) (
       simp only [FR.next.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
       have hf0 : s.flag = false := by simpa using hfl
-      exact ⟨0, b, Nat.zero_le _, hpl.trans (code_qR hP hcC hf0 hc (hne hf0 hcC hd))⟩
+      exact ⟨0, b, Nat.zero_le _, hpl.trans (code_qR hP hcC hf0)⟩
     · simp only [hcC, FR.next.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
       have : x = true := hu x (by simp [hcC])
@@ -294,7 +287,7 @@ def GoodRecords (xs : List Bool) : Prop :=
 
 /-- **Too few free pairs: the beep.** -/
 theorem code_beep {s : St} {f k : ℕ} {b : ℤ} (hk : k ≤ s.P.length) (h : fstep f s = .beep)
-    (hsep : GoodRecords s.com) :
+    (hsep : GoodRecords s.com) (hu : Unary s) :
     ∃ (d : ℕ) (b' : ℤ), d ≤ 1 ∧ Bp (CS s k (f + rbn s) b) (K (Φ s + 5 + f + d) b') := by
   unfold fstep at h
   split_ifs at h with hf
@@ -308,7 +301,7 @@ theorem code_beep {s : St} {f k : ℕ} {b : ℤ} (hk : k ≤ s.P.length) (h : fs
         (pre s k).length + f + 1 + (if s.flag then 1 else 0) := by
       rw [pre_length]; simp [Φ, hrb]; omega
     rw [e1, e2]
-    exact failCS hk (by unfold St.need at hf; simp [hrb] at hf; omega) hsep
+    exact failCS hk (by unfold St.need at hf; simp [hrb] at hf; omega) hsep hu
   · rcases hd : dec s.P with _ | ⟨P', w⟩ <;> simp only [hd] at h
     · rcases hq : qend s with _ | s'' <;> simp [hq] at h
     · rcases hh : hr (w ++ [false]) with _ | r <;> simp only [hh] at h

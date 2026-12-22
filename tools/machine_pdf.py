@@ -1,8 +1,8 @@
 """Render tools/sub100/bbbN.txt (+ .names) as an HTML page for printing to PDF (local tool).
 
 Written by Claude (Anthropic) under Alon Yuval's direction.
-64-state guide and table by Codex (OpenAI).
-Usage: python tools/machine_pdf.py N OUT.html      (N = 84, 74, 71, 68, 67 or 64)
+63- and 64-state guides and tables by Codex (OpenAI).
+Usage: python tools/machine_pdf.py N OUT.html      (N = 84, 74, 71, 68, 67, 64 or 63)
 """
 import html, re, sys
 
@@ -13,6 +13,7 @@ MACHINES = {
     68: ('AC', 70, 'm29'),
     67: ('AC', 69, 'm30'),
     64: ('AB', 66, 'm32'),
+    63: ('AA', 65, 'm33'),
 }
 N = int(sys.argv[1])
 BEEP, RAWN, RAWF = MACHINES[N]
@@ -61,7 +62,7 @@ def cell(t):
     return f"<td class='tr{c}'>{t}</td>"
 
 
-# Indexed by the symbolic names from m32, so a relabelling cannot silently
+# Indexed by symbolic names, so a relabelling cannot silently
 # attach a description to the wrong state.
 NOTES64 = {
     'Ga1v': 'Start here. Check for fuel before appending 0.',
@@ -131,11 +132,39 @@ NOTES64 = {
 }
 
 
-def render64():
+def render_guide():
     """Put the explanation and complete transition table on separate pages."""
-    assert set(names.values()) == set(NOTES64)
+    notes = NOTES64.copy()
+    if n == 63:
+        del notes['RnWv']
+        notes.update({
+            'Ff4': 'Start here. Write the layout or return to placement.',
+            'RnWf': 'Route the writer to Kq or Cur.',
+            'Ga1v': 'Check for fuel before appending 0.',
+            'PlRv': 'Reserve a pair. A missing pair sends the head to AA.',
+            'N3v': 'Skip zeros and find the next marked pair.',
+            'Q1v': 'Clear the old program on underflow.',
+            'Q1f': 'Clear the old left boundary of the program.',
+            'Cv': 'Fill the new unary counter up to the old delimiter.',
+            'Cf0': 'Start a merge or quiet cleanup.',
+            'RbF0': 'Stop at the first 00 or return to the writer.',
+        })
+        start, shared, program = 'Ff4', 'AL', 'three (11)'
+        rename = ('On the first underflow of C, the machine fills the cleared region with ones '
+                  'up to S. This forms the new C. All records become the new P.')
+        budget = ('The first round starts with one fuel pair. A quiet round adds three pairs '
+                  'to the next budget. A beeping round adds three or four.')
+        shortfall = 'four'
+    else:
+        start, shared, program = 'Ga1v', 'AN', 'one'
+        rename = ('On the first underflow of C, the program region becomes the new C. '
+                  'The first record separator supplies the boundary for the new P.')
+        budget = ('The first round starts with four fuel pairs. A quiet round adds four pairs '
+                  'to the next budget. A beeping round adds four or five.')
+        shortfall = 'five'
+    assert set(names.values()) == set(notes)
     assert sum(len(raw.split('|')) for raw in names.values()) == RAWN
-    assert names['A'] == 'Ga1v' and names[BEEP] == 'Ff1'
+    assert names['A'] == start and names[BEEP] == 'Ff1' and names[shared] == 'Dv|Ef|Xs'
     assert all(t[2:] in names for row in T for t in row)
     rows = []
     for i, (zero, one) in enumerate(T):
@@ -145,26 +174,26 @@ def render64():
         rows.append(
             f"<tr class='{classes}'><td>{i}</td><td>{state}</td>"
             f"<td>{html.escape(raw.replace('|', ' | '))}</td>{cell(zero)}{cell(one)}"
-            f"<td>{html.escape(NOTES64[raw])}</td></tr>"
+            f"<td>{html.escape(notes[raw])}</td></tr>"
         )
     # Break only between complete rows. The underscores are part of the format.
     wrapped = '_\n'.join('_'.join(rows_txt[i:i+10]) for i in range(0, n, 10))
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<title>Beeping Busy Beaver · The 64-state machine</title>
+<title>Beeping Busy Beaver · The {n}-state machine</title>
 <style>
 @page {{
   size: A4; margin: 12mm 13mm 13mm;
-  @bottom-left {{ content: 'BBB-lean    /    machine/bbb64.txt'; color: #456277;
+  @bottom-left {{ content: 'BBB-lean    /    machine/bbb{n}.txt'; color: #456277;
     font: 8pt 'DejaVu Sans Mono', monospace; }}
   @bottom-right {{ content: counter(page) '   /   ' counter(pages);
     color: #456277; font: bold 8pt 'DejaVu Sans', sans-serif; }}
 }}
-body {{ margin: 0; color: #142f46; font: 10pt/1.33 'DejaVu Sans', sans-serif; }}
+body {{ margin: 0; color: #142f46; font: 10pt/1.29 'DejaVu Sans', sans-serif; }}
 h1, h2, p, pre {{ margin: 0; }}
 h1 {{ font-size: 23pt; line-height: 1.2; letter-spacing: -.6pt; }}
-h2 {{ margin: 11pt 0 3pt; font-size: 12pt; }}
-p + p {{ margin-top: 5pt; }}
+h2 {{ margin: 10pt 0 3pt; font-size: 12pt; }}
+p + p {{ margin-top: 4pt; }}
 code, pre {{ font-family: 'DejaVu Sans Mono', monospace; }}
 code {{ font-size: .94em; }}
 .kicker {{ padding-bottom: 5pt; border-bottom: 1pt solid #0c736c;
@@ -199,16 +228,15 @@ td.tobeep, .incoming {{ background: #ffcf56; font-weight: bold; }}
 </style></head>
 <body>
 <div class="kicker">Beeping Busy Beaver &nbsp; / &nbsp; Lean 4</div>
-<h1>The 64-state beeping Turing machine</h1>
+<h1>The {n}-state beeping Turing machine</h1>
 <div class="result">
-<p class="formula">BBB(N) &gt; BB<sup>[BB(N)]</sup>(N) &nbsp; for every N ≥ 64</p>
+<p class="formula">BBB(N) &gt; BB<sup>[BB(N)]</sup>(N) &nbsp; for every N ≥ {n}</p>
 <p>Start with N and apply the ordinary Busy Beaver function BB exactly BB(N) times.
 The Beeping Busy Beaver value exceeds the result.</p>
 </div>
-<p><code>BBB.Coq.main : MainStatement</code> proves this bound using the definitions in <code>BBB/Spec.lean</code>.
-The proof uses only propext, Classical.choice and Quot.sound.</p>
+<p><code>BBB.Coq.main : MainStatement</code> proves this bound using the definitions in <code>BBB/Spec.lean</code>.</p>
 <h2>What counts as a beep?</h2>
-<p>The machine starts in <b>A</b> on a blank tape and runs forever. Each visit to <b>AB</b> is a beep.
+<p>The machine starts in <b>A</b> on a blank tape and runs forever. Each visit to <b>{BEEP}</b> is a beep.
 If the last beep comes after <i>s</i> transitions, the machine scores <i>s</i>&nbsp;+&nbsp;1.</p>
 <h2>One round on the tape</h2>
 <p>Cells come in pairs. The first bit marks a region or a command’s read status.
@@ -216,7 +244,7 @@ The second carries a value. A free pair is <code>01</code>.</p>
 <div class="tape"><span>W</span><span>C</span><span>LB1</span><span>P</span><span>Z</span><span>S</span>
 <span class="wide">records</span><span class="wide active">queue</span><span class="active">fuel</span></div>
 <p><b>Initialization.</b> The writer sets the pass flag W to zero, the unary counter C to five
-and the binary counter P to one. LB1 and S delimit the program region. Z supplies
+and the binary counter P to {program}. LB1 and S delimit the program region. Z supplies
 a final zero command.</p>
 <p><b>Programs.</b> P counts down with its low bit first. Each decrement selects the bits
 above the first one, followed by Z. These commands repeat cyclically on a queue
@@ -227,27 +255,27 @@ A <code>0</code> appends only if the front bit is one. The output bit starts at 
 the last <code>00</code> resets the output to one. Each spent pair then toggles it once, even across cycles.</p>
 <p><b>Space.</b> Each append costs one pair. A halted guest leaves a record. An overflow rolls back its run.
 When P runs out, one unit of C lets the machine fold the records into a larger P.
-At the first underflow of C, the program region becomes the new C and the records supply P.</p>
+{rename}</p>
 <h2>Why a last beep exists</h2>
-<p>The first full round has four fuel pairs. A placement that cannot reserve two
-pairs triggers a beep. A quiet round adds four pairs to the next budget.
-A beeping round adds four or five. If the ideal round uses T pairs, budgets
-at least T are quiet, and shortfalls of one to four pairs force a beep.</p>
-<p>The first pass builds enough counter pairs for the second pass to iterate BB.
-For N ≤ 16,384, T exceeds the target. Some round starts at most five pairs short and
+<p>A placement that cannot reserve two pairs triggers a beep. {budget}
+Let T count pairs used by an ideal round with unlimited fuel that rolls back nonhalting guests.
+Budgets of T or more are quiet. Shortfalls of one to four pairs force a beep.</p>
+<p>A long enough P selects a guest that makes at least twice BB(N) appends. The first pass
+thus builds enough counter pairs for the second pass to iterate BB.
+For N ≤ 16,384, T exceeds the target. Some round starts at most {shortfall} pairs short and
 beeps late enough to prove the bound. For larger N, Lean uses <code>BBB_gt_iterBB_400</code>.</p>
 <p>The proof uses only <code>propext</code>, <code>Classical.choice</code> and <code>Quot.sound</code>.
-The separate check in <code>tools/sub100/isocheck.py</code> matches all 128 transitions
+The separate check in <code>tools/sub100/isocheck.py</code> matches all {2 * n} transitions
 and the beep state to the Lean machine.</p>
 <h2>Standard machine string</h2>
 <pre class="std">{wrapped}</pre>
-<p class="credit">Alon Yuval’s construction, originally formalized with Claude and reduced to 64 states with Codex.</p>
+<p class="credit">Alon Yuval’s construction, originally formalized with Claude and reduced to {n} states with Codex.</p>
 <div class="tablepage">
-<div class="kicker">Beeping Busy Beaver &nbsp; / &nbsp; 64 states · 128 transitions</div>
+<div class="kicker">Beeping Busy Beaver &nbsp; / &nbsp; {n} states · {2 * n} transitions</div>
 <h1>Transition table</h1>
-<p><code>1RB</code> means write 1, move right and enter B. <span class="key">AB beeps.</span>
-<span class="incoming">Gold marks transitions into AB.</span><br>
-The generator <code>tools/sub100/m32.py</code> merges three of its 66 symbolic states into AN.</p>
+<p><code>1L{BEEP}</code> means write 1, move left and enter {BEEP}. <span class="key">{BEEP} beeps.</span>
+<span class="incoming">Gold marks transitions into {BEEP}.</span><br>
+The generator <code>tools/sub100/{RAWF}.py</code> merges three of its {RAWN} symbolic states into {shared}.</p>
 <table>
 <colgroup><col style="width:5%"><col style="width:7%"><col style="width:17%">
 <col style="width:9%"><col style="width:9%"><col style="width:53%"></colgroup>
@@ -258,9 +286,9 @@ The generator <code>tools/sub100/m32.py</code> merges three of its 66 symbolic s
 </body></html>"""
 
 
-if N == 64:
+if N in (63, 64):
     with open(sys.argv[2], 'w', encoding='utf-8') as output:
-        output.write(render64())
+        output.write(render_guide())
     print('rows', n)
     sys.exit(0)
 

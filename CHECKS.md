@@ -1,7 +1,7 @@
 # Independent checks
 
 All run with the toolchain `leanprover/lean4:v4.36.0` (the checkers ship with it).
-The [latest checks](#the-64-state-machine-2026-12-22) were run at N₀ = 64. Sections 1-3 below were first written on 2026-12-08 at N₀ = 84; the commands still apply. Previous: 2026-11-30 at N₀ = 400 (BProg10). (Earlier runs: 2026-11-29 at N₀ = 4608, 2026-11-30 at N₀ = 539, 468, 432, 425 and 405.)
+The [latest checks](#the-63-state-machine-2026-12-22) were run at N₀ = 63. Sections 1-3 below were first written on 2026-12-08 at N₀ = 84; the commands still apply. Previous: 2026-11-30 at N₀ = 400 (BProg10). (Earlier runs: 2026-11-29 at N₀ = 4608, 2026-11-30 at N₀ = 539, 468, 432, 425 and 405.)
 
 ## 1. Lean build
 
@@ -315,3 +315,18 @@ still at 67. The build, axiom check and replay succeeded. Nanoda checked
 - All 64 states and 128 transitions matched the Lean table, with beep
   index 27 mapped to `AB`. The simulator checked 1,058 prepared rounds
   (9,887,704 steps, 887 beeping) and 1,066,581 steps from blank tape.
+
+## The 63-state machine (2026-12-22)
+
+- The [reproduction commands](notes/proof-63.md#reproduction) passed.
+  The only change to `BBB/Spec.lean` from `1e4d935` is replacing 74 with 63.
+- `lake build` succeeded. The types and axiom report from
+  `lake env lean tools/sub100/Ax63.lean` give `63 ≤ N` and only
+  `propext`, `Classical.choice` and `Quot.sound`.
+- `lake env leanchecker BBB.Coq` exited successfully. Nanoda checked
+  13,202 declarations with no errors, including `BBB.Coq.main_63` and
+  `BBB.Coq.main : MainStatement`. It printed the bound 63.
+- All 63 states and 126 transitions in the exported machine matched
+  the Lean dump, including the beep state at index 26 (`AA`).
+  The simulator checked 1,058 prepared rounds (10,739,240 steps,
+  885 beeping) and 3,844,581 steps on blank tape through budget 100.
