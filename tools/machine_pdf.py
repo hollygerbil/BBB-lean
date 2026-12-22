@@ -1,8 +1,8 @@
 """Render tools/sub100/bbbN.txt (+ .names) as an HTML page for printing to PDF (local tool).
 
 Written by Claude (Anthropic) under Alon Yuval's direction.
-50-, 52-, 53-, 54-, 55-, 56-, 57-, 58-, 60-, 61-, 62-, 63- and 64-state guides and tables by Codex (OpenAI).
-Usage: python tools/machine_pdf.py N OUT.html      (N = 84, 74, 71, 68, 67, 64, 63, 62, 61, 60, 58, 57, 56, 55, 54, 53, 52 or 50)
+49-, 50-, 52-, 53-, 54-, 55-, 56-, 57-, 58-, 60-, 61-, 62-, 63- and 64-state guides and tables by Codex (OpenAI).
+Usage: python tools/machine_pdf.py N OUT.html      (N = 84, 74, 71, 68, 67, 64, 63, 62, 61, 60, 58, 57, 56, 55, 54, 53, 52, 50 or 49)
 """
 import html, re, sys
 
@@ -25,6 +25,7 @@ MACHINES = {
     53: ('U', 55, 'm42'),
     52: ('U', 54, 'm43'),
     50: ('AU', 50, 'm44'),
+    49: ('AU', 49, 'm45'),
 }
 N = int(sys.argv[1])
 BEEP, RAWN, RAWF = MACHINES[N]
@@ -435,6 +436,8 @@ def render_shared():
         'RNv': 'Read a value in the new counter',
         'NN': 'Write initial pairs and restore the boundary',
     }
+    if n == 49:
+        del roles['NN']
     assert len(roles) == n and set(roles) == set(names.values())
     assert names['A'] == 'BQ' and names[BEEP] == 'y'
     assert all(t[2:] in names for row in T for t in row)
@@ -470,6 +473,8 @@ a distinct countdown value. This limits budget growth enough to hit that interva
 <p>The final ideal width reaches BB<sup>[BB(N)]</sup>(N) for N ≤ 400. A beep occurs later
 than this width. For N &gt; 400 the proof uses the earlier family of machines.</p>
 """
+    if n == 49:
+        intro = intro.replace('<span>phase</span>', '<span>0111</span><span>phase</span>')
     note = f"Each row in <code>tools/sub100/{RAWF}.py</code> has a distinct state here."
     return document(intro, proof, note, rows, wrapped)
 
@@ -560,7 +565,7 @@ and the beep state to the Lean machine.</p>
 </body></html>"""
 
 
-if N in (50, 52, 53, 54, 55, 56, 57, 58, 60, 61, 62, 63, 64):
+if N in (49, 50, 52, 53, 54, 55, 56, 57, 58, 60, 61, 62, 63, 64):
     with open(sys.argv[2], 'w', encoding='utf-8') as output:
         output.write(render_shared() if N <= 50 else render_guide())
     print('rows', n)

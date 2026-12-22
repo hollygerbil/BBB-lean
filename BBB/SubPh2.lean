@@ -1,7 +1,7 @@
 import BBB.SubPh1
 
 /-!
-# The reversed command word of the 50-state machine
+# The reversed command word of the 49-state machine
 
 A command has flag one until it is executed. All the pairs between
 the current command and the live queue have flag zero. A full wrap
@@ -18,17 +18,17 @@ def cmdTape (A : List Pr) (rd : List Bool) (x : Bool) (ur : List Bool) :=
 
 /-- At the value of the next command. The empty suffix denotes the
 left delimiter, whose zero flag directs the machine to wrap. -/
-def CurC (A : List Pr) (rd ur : List Bool) (Rt : List Pr) (b : ℤ) : GCfg (Fin 50) :=
+def CurC (A : List Pr) (rd ur : List Bool) (Rt : List Pr) (b : ℤ) : GCfg (Fin 49) :=
   match ur with
   | [] => zc .BH b A (fuelP :: ((rd.map rP).reverse ++ Rt)) true
   | x :: xs => zc .BH b (xs.map uP ++ fuelP :: A)
       (uP x :: ((rd.map rP).reverse ++ Rt)) true
 
-def Nx (A : List Pr) (rd ur : List Bool) (Rt : List Pr) (b : ℤ) : GCfg (Fin 50) :=
+def Nx (A : List Pr) (rd ur : List Bool) (Rt : List Pr) (b : ℤ) : GCfg (Fin 49) :=
   if ur = [] then CurC A [] rd Rt b else CurC A rd ur Rt b
 
 /-- The complemented program has just been incremented. -/
-def Tstart (A : List Pr) (P : List Bool) (R : List Pr) (b : ℤ) : GCfg (Fin 50) :=
+def Tstart (A : List Pr) (P : List Bool) (R : List Pr) (b : ℤ) : GCfg (Fin 49) :=
   zc .BO b ((P.reverse ++ [false]).map uP ++ fuelP :: A) (blank :: R) false
 
 /-- The machine increments the physical word, thus decrementing the
@@ -133,7 +133,7 @@ theorem safeRB_data {ys : List Pr} (h : SafeRB ys) :
 /-- Both rollback and cleanup turn the scanned pairs into fuel. -/
 theorem kRB {b : ℤ} (rys : List Pr) {Y : Q} {z : Pr} {w : Bool} (q : Pr) (l r : List Pr)
     (hY : δr Y z.1 = some (w, false, .BQ)) (hYq : Y ≠ .y) (hx : SafeRB rys)
-    {c : GCfg (Fin 50)}
+    {c : GCfg (Fin 49)}
     (k : Rq (zc .BQ b l (q :: (rys.map (fun _ => fuelP)).reverse ++ (w, z.2) :: r) true) c) :
     Rq (zc Y b (rys ++ q :: l) (z :: r) false) c := by
   induction hx generalizing Y z w r with

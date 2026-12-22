@@ -1,7 +1,7 @@
 # Independent checks
 
 All run with the toolchain `leanprover/lean4:v4.36.0` (the checkers ship with it).
-The [latest checks](#the-50-state-machine-2026-12-22) were run at N₀ = 50. Sections 1-3 below were first written on 2026-12-08 at N₀ = 84; the commands still apply. Previous: 2026-11-30 at N₀ = 400 (BProg10). (Earlier runs: 2026-11-29 at N₀ = 4608, 2026-11-30 at N₀ = 539, 468, 432, 425 and 405.)
+The [latest checks](#the-49-state-machine-2026-12-22) were run at N₀ = 49. Sections 1-3 below were first written on 2026-12-08 at N₀ = 84; the commands still apply. Previous: 2026-11-30 at N₀ = 400 (BProg10). (Earlier runs: 2026-11-29 at N₀ = 4608, 2026-11-30 at N₀ = 539, 468, 432, 425 and 405.)
 
 ## 1. Lean build
 
@@ -506,3 +506,19 @@ still at 67. The build, axiom check and replay succeeded. Nanoda checked
   1,060 prepared rounds
   (14,862,620 steps, 410 beeping) and 183,904 steps from blank tape
   through budget 68, reaching the start of budget 81.
+
+## The 49-state machine (2026-12-22)
+
+- The [reproduction commands](notes/proof-49.md#reproduction) passed.
+  Comparing `BBB/Spec.lean` against `1e4d935` after replacing 74 with 49
+  gave byte-identical files.
+- `lake build` completed all 18,444 jobs. `lake env lean tools/sub100/Ax49.lean`
+  printed the bound `49 ≤ N` and only `propext`, `Classical.choice` and `Quot.sound`.
+- `lake env leanchecker BBB.Coq` succeeded. Nanoda checked 13,175 declarations
+  with no errors, including `BBB.Coq.main_49` and `BBB.Coq.main : MainStatement`.
+  Its printed statement also has bound 49.
+- All 49 states and 98 transitions matched the Lean table, including
+  beep index 46 (`AU`). The simulator checked 11,956 separate placements,
+  1,060 prepared rounds
+  (14,868,160 steps, 410 beeping) and 49,082 steps from blank tape
+  through budget 47, reaching the start of budget 56.

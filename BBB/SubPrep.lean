@@ -45,7 +45,7 @@ def Good (P : List Bool) : Prop :=
 
 theorem good_initial : Good s0.P := .inl ⟨0, rfl, by decide⟩
 
-theorem positive_of_dec {P P' w : List Bool} (h : dec P = some (P',w)) : P' ≠ [] := by
+theorem positive_of_dec {P P' w : List Bool} (h : dec P = some (P', w)) : P' ≠ [] := by
   obtain ⟨j,_,e⟩ := dec_inv h
   simp [e]
 
@@ -67,11 +67,11 @@ theorem good_qend {s t : St} (hg : Good s.P) (hd : dec s.P = none)
     · contradiction
     · cases hq; exact good_initial
 
-private theorem extend_zero {P P' w : List Bool} (hd : dec (P ++ [false]) = some (P',w)) :
+private theorem extend_zero {P P' w : List Bool} (hd : dec (P ++ [false]) = some (P', w)) :
     (P'.reverse.map Bool.not).head? = some true := by
   obtain ⟨j,h,h'⟩ := dec_inv hd
   have hr := congrArg List.reverse h
-  simp only [List.reverse_append, List.reverse_singleton, List.reverse_cons, List.reverse_replicate,
+  simp only [List.reverse_append, List.reverse_cons, List.reverse_replicate,
     List.singleton_append, List.append_assoc] at hr
   cases hw : w.reverse with
   | nil =>
@@ -82,13 +82,14 @@ private theorem extend_zero {P P' w : List Bool} (hd : dec (P ++ [false]) = some
     have : a = false := (List.cons.inj hr).1.symm
     simp [h', hw, this]
 
-theorem high_on_timeout {P P' w : List Bool} (hg : Good P) (hd : dec P = some (P',w))
+theorem high_on_timeout {P P' w : List Bool} (hg : Good P) (hd : dec P = some (P', w))
     (hn : hr (guest P') ≠ some 0) : (P'.reverse.map Bool.not).head? = some true := by
   rcases hg with ⟨n, rfl, he⟩ | ⟨t,rfl,-⟩
   · rcases n with _ | _ | _ | n
     · contradiction
-    · simp [List.replicate_succ, dec] at hd
-      rw [← hd.1]; rfl
+    · change some ([false], ([] : List Bool)) = some (P', w) at hd
+      cases hd
+      rfl
     · contradiction
     · rw [List.replicate_succ, dec, Option.some.injEq, Prod.mk.injEq] at hd
       rw [← hd.1] at hn
@@ -104,8 +105,8 @@ def layout (s : St) (f : ℕ) (b : ℤ) :=
 
 /-- A record that exactly used the available tape has already reached
 the failure sweep, before the next guest can be placed. -/
-def Located (s : St) (f : ℕ) (b : ℤ) (a : GCfg (Fin 50)) : Prop :=
-  if f = 0 then Bp a (K (s.C + s.P.length + 7) (b - 4)) else a = layout s f b
+def Located (s : St) (f : ℕ) (b : ℤ) (a : GCfg (Fin 49)) : Prop :=
+  if f = 0 then Bp a (K (s.C + s.P.length + 9) (b - 4)) else a = layout s f b
 
 theorem decrement (s : St) (x : Bool) (F : ℕ) (b : ℤ) {P' w : List Bool}
     (hd : dec s.P = some (P', w)) :
@@ -120,7 +121,7 @@ theorem failed (flag : Bool) (c : ℕ) (P rd ur : List Bool)
     (n : ℕ) (b : ℤ) (hp : P.reverse.map Bool.not ++ [false] = rd ++ false :: ur) :
     Bp (zc .D b (List.replicate n fuelP ++ blank ::
       cmdTape (leftPart flag c) rd false ur) [] true)
-      (K (c + P.length + (n+1) + 7) (b - 4)) := by
+      (K (c + P.length + (n+1) + 9) (b - 4)) := by
   have hs : ∀ q ∈ ur.map uP ++ fuelP :: leftPart flag c, q ≠ blank := by
     unfold leftPart
     simp [blank]
@@ -130,7 +131,7 @@ theorem failed (flag : Bool) (c : ℕ) (P rd ur : List Bool)
   simp only [List.length_append, List.length_cons, List.length_nil, List.length_reverse,
     List.length_map] at hl
   rw [show (List.replicate n true ++ false :: rd).length +
-       (ur.map uP ++ fuelP :: leftPart flag c).length + 4 = c + P.length + (n+1) + 7 by
+       (ur.map uP ++ fuelP :: leftPart flag c).length + 4 = c + P.length + (n+1) + 9 by
          simp [leftPart]; omega] at h
   simpa [cmdTape, blank] using h
 

@@ -61,7 +61,7 @@ private theorem code_qe {s t : St} {f : ℕ} {b : ℤ} (hd : dec s.P = none)
       conv => lhs; rw [hr]
       apply qeR
 
-theorem code_next {s t : St} {f g : ℕ} {b : ℤ} {a : GCfg (Fin 50)}
+theorem code_next {s t : St} {f g : ℕ} {b : ℤ} {a : GCfg (Fin 49)}
     (hg : Good s.P) (hl : Located s f b a) (h : fstep f s = .next t g) :
     Good t.P ∧ ∃ a', Rq a a' ∧ Located t g b a' := by
   unfold fstep at h
@@ -93,9 +93,9 @@ theorem code_next {s t : St} {f g : ℕ} {b : ℤ} {a : GCfg (Fin 50)}
           have := halts_unique (hr_some hh) h''
           omega
 
-theorem code_beep {s : St} {f : ℕ} {b : ℤ} {a : GCfg (Fin 50)}
+theorem code_beep {s : St} {f : ℕ} {b : ℤ} {a : GCfg (Fin 49)}
     (hl : Located s f b a) (h : fstep f s = .beep) :
-    ∃ d : ℕ, d ≤ 4 ∧ Bp a (K (s.C + s.P.length + f + 4 + d) (b - 4)) := by
+    ∃ d : ℕ, d ≤ 4 ∧ Bp a (K (s.C + s.P.length + f + 6 + d) (b - 4)) := by
   unfold fstep at h
   split at h
   · rename_i hf
@@ -119,9 +119,9 @@ theorem code_beep {s : St} {f : ℕ} {b : ℤ} {a : GCfg (Fin 50)}
       · split at h <;> contradiction
       · contradiction
 
-theorem code_quiet {s : St} {f : ℕ} {b : ℤ} {a : GCfg (Fin 50)}
+theorem code_quiet {s : St} {f : ℕ} {b : ℤ} {a : GCfg (Fin 49)}
     (hl : Located s f b a) (h : fstep f s = .quiet) :
-    Rq a (K (s.C + s.P.length + f + 4 + 1) (b - 4)) := by
+    Rq a (K (s.C + s.P.length + f + 6 + 1) (b - 4)) := by
   unfold fstep at h
   split at h
   · contradiction
@@ -140,8 +140,8 @@ theorem code_quiet {s : St} {f : ℕ} {b : ℤ} {a : GCfg (Fin 50)}
           rw [hc, hflag, Nat.zero_add]
           conv => lhs; rw [dec_none_rep hd]
           have he := qeQ s.P.length (decide (2 ≤ f)) (f-2) b (by simp; omega)
-          rw [show s.P.length + f + 4 + 1 =
-              s.P.length + (if decide (2 ≤ f) then 2 else 1) + (f-2) + 5 by
+          rw [show s.P.length + f + 6 + 1 =
+              s.P.length + (if decide (2 ≤ f) then 2 else 1) + (f-2) + 7 by
                 split <;> rename_i hh <;> simp at hh <;> omega]
           exact he
         · contradiction

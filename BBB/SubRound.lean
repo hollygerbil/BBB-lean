@@ -4,7 +4,7 @@ import BBB.SubGuest
 # sub100: round semantics and the threshold theorem
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 50-state construction by Codex (OpenAI).
+Adapted for the 49-state construction by Codex (OpenAI).
 
 A round uses a unary counter and a binary program counter. Each successful
 guest extends the program counter by the number of pairs it consumes. A

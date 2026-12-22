@@ -1,10 +1,11 @@
 import BBB.SubFail
 
+/-! # Placement and the failure walk -/
+
 namespace BBB.Sub
-/-! ## The failure walk (beep) -/
 
 /-- The beep state is visited on the way from `a` to `c`. -/
-def Bp (a c : GCfg (Fin 50)) : Prop := ∃ x, Rq a x ∧ x.state = some qb ∧ Ra x c
+def Bp (a c : GCfg (Fin 49)) : Prop := ∃ x, Rq a x ∧ x.state = some qb ∧ Ra x c
 
 theorem zc_state (q : Q) (b : ℤ) (l r : List Pr) (s : Bool) :
     (zc q b l r s).state = some (φ q) := by
@@ -12,7 +13,7 @@ theorem zc_state (q : Q) (b : ℤ) (l r : List Pr) (s : Bool) :
   · rw [zc_f]
   · rw [zc_t]
 
-theorem Rq.bp {a x c : GCfg (Fin 50)} (h : Rq a x) (h' : Bp x c) : Bp a c := by
+theorem Rq.bp {a x c : GCfg (Fin 49)} (h : Rq a x) (h' : Bp x c) : Bp a c := by
   obtain ⟨y, h1, h2, h3⟩ := h'
   exact ⟨y, h.trans h1, h2, h3⟩
 
@@ -22,7 +23,7 @@ local macro "beepStep" : tactic => `(tactic| first
   | refine Ra.trans ⟨1, _, sVR (by rfl) rfl⟩ ?_
   | refine Ra.trans ⟨1, _, sVL (by rfl)⟩ ?_)
 
-theorem Bp.ra {a c : GCfg (Fin 50)} (h : Bp a c) : Ra a c := by
+theorem Bp.ra {a c : GCfg (Fin 49)} (h : Bp a c) : Ra a c := by
   obtain ⟨x, h, -, k⟩ := h
   exact h.ra.trans k
 
@@ -104,7 +105,8 @@ private theorem toLeft (A : List Pr) (rd ur : List Bool) (v : Bool)
     (fun _ => by decide) (by rfl) (by decide) (by fa) ?_
   stp; stp
   exact Rq.fin rfl (by
-    simp [blank, List.map_reverse, Function.comp_def, List.replicate_succ', List.append_assoc, rep_cons])
+    simp [blank, List.map_reverse, Function.comp_def, List.replicate_succ',
+      List.append_assoc, rep_cons])
 
 theorem placed (flag : Bool) (c : ℕ) (P rd ur : List Bool) (v : Bool)
     (n : ℕ) (x : Bool) (F : ℕ) (b : ℤ)

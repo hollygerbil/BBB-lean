@@ -4,7 +4,7 @@ import BBB.SubRound
 # Growth of the ideal countdown
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 50-state construction by Codex (OpenAI).
+Adapted for the 49-state construction by Codex (OpenAI).
 
 Each guest appends logical zeros to the counter. The next guest therefore
 sees a longer block of padding ones at the end of its cyclic program.

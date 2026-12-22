@@ -1,17 +1,17 @@
-# BBB(N) beats "BB iterated BB(N) times", for all N ≥ 50
+# BBB(N) beats "BB iterated BB(N) times", for all N ≥ 49
 
 A short, non-technical overview of this repository. For the file map and history see
 [README.md](README.md); for how to re-check the proof see [CHECKS.md](CHECKS.md).
 
-- The 50-state machine is available as [machine/bbb50.pdf](machine/bbb50.pdf) (annotated transition table),
-  [machine/bbb50.txt](machine/bbb50.txt) (bbchallenge text format, beep state `AU`)
+- The 49-state machine is available as [machine/bbb49.pdf](machine/bbb49.pdf) (annotated transition table),
+  [machine/bbb49.txt](machine/bbb49.txt) (bbchallenge text format, beep state `AU`)
 - Paper (400 version): [paper/BBB400.pdf](paper/BBB400.pdf)
 - Video explainer (400 version): https://youtu.be/o45EZpjTKSs
 
 ## Who did what
 
 The core idea of the construction is mine (Alon Yuval). Claude (Anthropic) wrote the Lean
-development through 74 states under my direction. The reductions from 74 to 50 and the corresponding
+development through 74 states under my direction. The reductions from 74 to 49 and the corresponding
 proofs were developed with Codex (OpenAI). Lean checks the result.
 
 ## The statement
@@ -24,7 +24,7 @@ In the usual notation this is BB<sup>BB(N)</sup>(N), with the superscript meanin
 composition, not a power. For example, the number of nested BB's in F(5) is
 BB(5) = 47,176,870.
 
-**Theorem (Lean):** for every N ≥ 50, **F(N) < BBB(N)**.
+**Theorem (Lean):** for every N ≥ 49, **F(N) < BBB(N)**.
 
 [`BBB.Coq.main`](BBB/Coq.lean) proves `MainStatement` in [`BBB/Spec.lean`](BBB/Spec.lean).
 
@@ -50,7 +50,7 @@ After the general proof, I directed Claude to optimize the construction. The wor
 a specialized beeper, a verified compiler down to a single-tape, 2-symbol TM, and a
 400-state machine whose state count is checked by the kernel. The Lean proof stayed valid
 at every step. The bound went down over successive optimizations:
-1.4·10¹¹ → 4,312 → 539 → 400 → 84 → 74 → 71 → 70 → 69 → 68 → 67 → 65 → 64 → 63 → 62 → 61 → 60 → 58 → 57 → 56 → 55 → 54 → 53 → 52 → 50.
+1.4·10¹¹ → 4,312 → 539 → 400 → 84 → 74 → 71 → 70 → 69 → 68 → 67 → 65 → 64 → 63 → 62 → 61 → 60 → 58 → 57 → 56 → 55 → 54 → 53 → 52 → 50 → 49.
 
 ### From 400 to 84
 
@@ -202,6 +202,13 @@ its record as extra high zeros of the program counter. Those digits add
 space without changing the number. This lets the next guest use the
 record immediately.
 
+### From 50 to 49
+
+The [49-state writer](notes/proof-49.md) leaves two extra pairs
+at the left end of the tape. This lets it borrow more of the code
+that normally starts the second pass. Its first round begins at
+step 144 with a budget of three.
+
 ## Credit
 
 The problem and the tools come from:
@@ -231,7 +238,7 @@ The step from 400 to 84 builds on:
   with compatible rows;
 - bitwise cyclic tag, the guest language of the 84-, 74- and 71-state machines.
 
-Everything from 400 to 50 is also checked by Lean, with the same trusted definitions.
+Everything from 400 to 49 is also checked by Lean, with the same trusted definitions.
 
 ## Definitions and checking
 
