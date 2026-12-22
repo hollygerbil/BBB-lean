@@ -1,5 +1,22 @@
 /.lake
+*.olean
+*.olean.*
+*.ilean
+
+# Local leanexport and nanoda files from CHECKS.md
+*.export
+/config.json
+
+# Intermediate HTML for the machine PDFs
+/bbb*.html
+/machine/bbb*.html
 /video/
+
+# Python tools
 __pycache__/
+*.py[co]
+.pytest_cache/
+.venv/
+
 tools/sub100/ls/overnight/
 tools/sub100/ext/kissat/

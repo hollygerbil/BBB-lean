@@ -1,268 +1,191 @@
-import BBB.SubPh2
+import BBB.SubWalk
+import BBB.SubGuest
 
 /-!
-# sub100: microsteps of the guest run
+# Queue operations on the 45-state machine
 
-Designed by Claude (Anthropic) under Alon Yuval's direction.
-
-`Rr com d D m` = committed bits, `RS`, `d` dead pairs, data `D`, `m` fuel pairs.
-One BCT command from the cursor: delete (continue / halt), `1x` with front `0` (skip),
-`1x` with front `1` (append / exhausted: rollback).
+The queue starts immediately after a zero separator. A delete converts
+the first live pair to a spent pair. An append converts the first free
+pair to a live pair. If that pair is blank, the rollback sweep instead
+recovers the spent pairs, the live queue and one extra pair.
 -/
 
-namespace BBB
-namespace Sub
+namespace BBB.Sub
 
-def Rr (com : List Bool) (d : ℕ) (D : List Bool) (m : ℕ) : List Pr :=
-  com.map rP ++ rP false :: (List.replicate d fuelP ++ D.map uP ++ List.replicate m fuelP)
+/-- Alternate the polarity of the live values, starting with the true
+polarity at the front. Removing the front reverses every polarity. -/
+def mask : List Bool → List Bool
+  | [] => []
+  | x :: D => x :: (mask D).map Bool.not
 
-/-- Next cursor: wrap if the program is finished. -/
-def Nx (A0 : List Pr) (j : ℕ) (rd ur : List Bool) (Rt : List Pr) (b : ℤ) : GCfg (Fin 74) :=
-  if ur = [] then CurC A0 j [] rd Rt b else CurC A0 j rd ur Rt b
+@[simp] theorem mask_singleton (x : Bool) : mask [x] = [x] := rfl
 
-theorem concat_of_ne {rd : List Bool} (h : rd ≠ []) : ∃ r0 c0, rd = r0 ++ [c0] := by
-  rcases List.eq_nil_or_concat rd with h' | ⟨L, b, h'⟩
-  · exact absurd h' h
-  · exact ⟨L, b, by simpa using h'⟩
+@[simp] theorem mask_length (D : List Bool) : (mask D).length = D.length := by
+  induction D <;> simp_all [mask]
 
-theorem backB {Y M : Q} {z : Pr} {w : Bool} (hY : δr Y z.1 = some (w, false, M))
-    (hYq : Y ≠ .Ff1) (A0 : List Pr) (j : ℕ) (rd ur : List Bool)
-    (hp : (rd ++ ur).getLast? = some false) (hrd : rd ≠ [])
-    (Y' R Rt : List Pr) (hM : M = .B1v ∨ (M = .B2v ∧ Y' ≠ [])) (hY' : ∀ y ∈ Y', y.1 = false)
-    (hl : Y' = [] ∨ Y'.head? = some (false, false)) (hRt : Rt = Y' ++ (w, z.2) :: R) (b : ℤ) :
-    Rq (zc Y b (Y'.reverse ++ Sp :: ((ur.map uP).reverse ++ (rd.map rP).reverse ++
-        (Lft A0 j).reverse)) (z :: R) false)
-      (Nx A0 j rd ur Rt b) := by
-  subst hRt
-  unfold Nx
-  obtain ⟨r0, c0, rfl⟩ := concat_of_ne hrd
-  by_cases hu : ur = []
-  · subst hu
-    simp only [if_true]
-    have : c0 = false := by simpa using hp
-    subst this
-    exact Rq.of_l (backW hY hYq A0 j r0 Y' R hM hY' hl b) (by simp)
-  · obtain ⟨u, last, rfl⟩ := concat_of_ne hu
-    have : last = false := by
-      rw [show r0 ++ [c0] ++ (u ++ [last]) = (r0 ++ [c0] ++ u) ++ [last] by simp, glast] at hp
-      simpa using hp
-    subst this
-    rw [if_neg hu]
-    exact Rq.of_l (backC hY hYq A0 j r0 c0 u Y' R hM hY' hl b) (by simp)
+theorem mask_not (D : List Bool) : mask (D.map Bool.not) = (mask D).map Bool.not := by
+  induction D <;> simp_all [mask]
 
-/-- From `B1v` at `S.v`: the next cursor. -/
-theorem backB0 (A0 : List Pr) (j : ℕ) (rd ur : List Bool)
-    (hp : (rd ++ ur).getLast? = some false) (hrd : rd ≠ []) (Rt : List Pr) (b : ℤ) :
-    Rq (zc .B1v b ((ur.map uP).reverse ++ (rd.map rP).reverse ++ (Lft A0 j).reverse) (Sp :: Rt) true)
-      (Nx A0 j rd ur Rt b) := by
-  unfold Nx
-  obtain ⟨r0, c0, rfl⟩ := concat_of_ne hrd
-  by_cases hu : ur = []
-  · subst hu
-    simp only [if_true]
-    have : c0 = false := by simpa using hp
-    subst this
-    exact Rq.of_l (backW0 A0 j r0 Rt b) (by simp)
-  · obtain ⟨u, last, rfl⟩ := concat_of_ne hu
-    have : last = false := by
-      rw [show r0 ++ [c0] ++ (u ++ [last]) = (r0 ++ [c0] ++ u) ++ [last] by simp, glast] at hp
-      simpa using hp
-    subst this
-    rw [if_neg hu]
-    exact Rq.of_l (backC0 A0 j r0 c0 u Rt b) (by simp)
+theorem mask_last (D : List Bool) (x : Bool) :
+    mask (D ++ [x]) = mask D ++ [if decBit D.length then x else !x] := by
+  induction D with
+  | nil => rfl
+  | cons y D ih =>
+    simp only [List.cons_append, mask, List.length_cons, Parity.decBit_succ, ih, List.map_append]
+    cases decBit D.length <;> simp
 
-/-- The committed block starts with `RS` (or is empty): the `f = 0` block left of the data
-starts with `00`. -/
-theorem hdc {com : List Bool} (hc : com = [] ∨ com.head? = some false) (T : List Pr) :
-    com.map rP ++ rP false :: T = [] ∨ (com.map rP ++ rP false :: T).head? = some (false, false) := by
-  right
-  rcases hc with rfl | h
-  · simp
-  · cases com with
-    | nil => simp
-    | cons a t => simp at h; simp [h]
+/-- An active command always appends a physical one. -/
+theorem mask_app (D : List Bool) :
+    mask (true :: (D.map Bool.not ++ [!decBit D.length])) =
+      true :: (mask D ++ [true]) := by
+  rw [mask, mask_last, mask_not, List.length_map]
+  cases decBit D.length <;> simp [List.map_map, Function.comp_def]
 
-/-- The `f = 0` block before the data, split off its last pair. -/
-theorem y0_split (com : List Bool) (d : ℕ) :
-    ∃ Y0' q2, com.map rP ++ rP false :: List.replicate d fuelP = Y0' ++ [(false, q2)] ∧
-      ∀ y ∈ Y0', y.1 = false := by
-  rcases d with _ | d
-  · exact ⟨com.map rP, false, by simp, by fa⟩
-  · exact ⟨com.map rP ++ rP false :: List.replicate d fuelP, true,
-      by simp [List.replicate_succ'], by fa⟩
+def Rr (d : ℕ) (D : List Bool) (f : ℕ) : List Pr :=
+  blank :: (List.replicate d fuelP ++ ((mask D).map uP ++ List.replicate f fuelP))
 
-theorem map_f0 {Y : List Pr} (h : ∀ y ∈ Y, y.1 = false) : Y.map (fun y => (false, y.2)) = Y := by
-  conv_rhs => rw [← List.map_id Y]
-  apply List.map_congr_left
-  intro y hy; rw [← h y hy]; rfl
+theorem toFront (A : List Pr) (rd : List Bool) (op : Bool) (ur : List Bool)
+    (d : ℕ) (D : List Bool) (f : ℕ) (b : ℤ) :
+    Rq (CurC A rd (op :: ur) (Rr d D f) b)
+      (zc (if op then .AY else .AL) b (List.replicate d fuelP ++ blank :: cmdTape A rd op ur)
+        ((mask D).map uP ++ List.replicate f fuelP) false) :=
+  walkFront _ _ _ _ _ _ _
+
+/-- Both sweeps complement each live value they cross. The mode only
+changes the behavior at the end of the queue. -/
+theorem flipScan {b : ℤ} : ∀ (D : List Bool) (t : Bool) (l r : List Pr) {c : GCfg (Fin 45)},
+    Rq (zc (if t then .BA else .AW) b
+        (((D.map Bool.not).map uP).reverse ++ l) r false) c →
+    Rq (zc (if t then .BA else .AW) b l (D.map uP ++ r) false) c
+  | [], _, _, _, _, k => k
+  | x :: D, t, l, r, c, k => by
+    have ih := flipScan D t (uP (!x) :: l) r (c := c) (by simpa using k)
+    simp only [List.map_cons, List.cons_append]
+    cases t <;> cases x <;> simp only [Bool.not_true, Bool.not_false, Bool.false_eq_true,
+      ite_false, ite_true] at ih ⊢ <;> (stp; stp; exact ih)
+
+private theorem flipFirst (x : Bool) (l r : List Pr) (b : ℤ) :
+    Rq (zc .AU b l (uP (!x) :: r) false) (zc .BA b (uP x :: l) r false) := by
+  cases x <;> (stp; stp; exact Rq.refl _)
+
+/-- A delete complements all remaining physical queue bits. -/
+theorem mDel (A : List Pr) (rd ur : List Bool) (d : ℕ) (x y : Bool)
+    (D : List Bool) (f : ℕ) (b : ℤ) :
+    Rq (CurC A rd (false :: ur) (Rr d (x :: y :: D) f) b)
+      (Nx A (rd ++ [false]) ur (Rr (d + 1) (y :: D) f) b) := by
+  refine (toFront A rd false ur d (x :: y :: D) f b).trans ?_
+  have hm : mask (x :: y :: D) = x :: (!y) :: mask D := by
+    simp [mask, List.map_map, Function.comp_def]
+  simp only [Bool.false_eq_true, ite_false, hm, List.map_cons, List.cons_append]
+  stp; stp
+  refine (flipFirst y _ _ b).trans ?_
+  refine flipScan (mask D) true _ _ ?_
+  have k := nextCommand A rd false ur (d+1) y
+    (((mask D).map Bool.not).map uP ++ List.replicate f fuelP) b
+  have h := fun v r => walkBack .BA (rP v) (by rfl) (by decide)
+    A rd false ur (d+1) (mask (y :: D)) r b
+  simp only [mask, List.map_cons, List.reverse_cons, List.append_assoc, List.replicate_succ,
+    List.cons_append] at h
+  cases f with
+  | zero =>
+    rw [List.replicate_zero, zc_blank]
+    rw [← zc_blank2] at k
+    refine (h false []).trans ?_
+    simpa [Rr, blank, mask, List.replicate_succ] using k
+  | succ f =>
+    rw [List.replicate_succ]
+    refine (h true _).trans ?_
+    simpa [Rr, mask, List.replicate_succ] using k
+
+/-- Deleting the last data bit starts the next placement. -/
+theorem mHalt (A : List Pr) (rd ur : List Bool) (d : ℕ) (x : Bool) (f : ℕ) (b : ℤ) :
+    Rq (CurC A rd (false :: ur) (Rr d [x] f) b)
+      (zc .D b (List.replicate (d+1) fuelP ++ blank :: cmdTape A rd false ur)
+        (Dtail f) true) := by
+  refine (toFront A rd false ur d [x] f b).trans ?_
+  simp only [Bool.false_eq_true, ite_false, mask_singleton, List.map_cons, List.map_nil,
+    List.singleton_append]
+  stp; stp
+  cases f <;> simp only [List.replicate_zero, List.replicate_succ, zc_blank] <;> stp
+  all_goals exact Rq.refl _
 
 theorem map_const_rev (L : List Pr) (a : Pr) :
     (L.map (fun _ => a)).reverse = List.replicate L.length a := by
   simp [List.map_const']
 
-/-- Delete, data stays nonempty. -/
-theorem mDel (A0 : List Pr) (j : ℕ) (rd ur : List Bool)
-    (hp : (rd ++ false :: ur).getLast? = some false)
-    (com : List Bool) (hcom : com = [] ∨ com.head? = some false)
-    (d : ℕ) (x y : Bool) (D : List Bool) (m : ℕ) (b : ℤ) :
-    Rq (CurC A0 j rd (false :: ur) (Rr com d (x :: y :: D) m) b)
-      (Nx A0 j (rd ++ [false]) ur (Rr com (d + 1) (y :: D) m) b) := by
-  unfold CurC Rr
+/-- An attempted append on a blank pair makes a fresh fuel pair before
+rolling back. -/
+theorem noSpace {b : ℤ} (ys : List Pr) (q : Pr) (l : List Pr)
+    (h : SafeRB ys) {c : GCfg (Fin 45)}
+    (k : Rq (zc .BQ b l (q :: (ys.map (fun _ => fuelP)).reverse ++ [fuelP]) true) c) :
+    Rq (zc .AW b (ys ++ q :: l) [] false) c := by
+  rw [zc_blank, ← zc_blank2]
+  stp; stp; stp; stp
+  rw [← zc_blank2] at k
+  refine kRB ys q _ _ (by rfl) (by decide) h ?_
+  simpa using k
+
+/-- With a zero at the front, leave the queue unchanged. -/
+theorem mSkip (A : List Pr) (rd ur : List Bool) (d : ℕ) (D : List Bool) (f : ℕ) (b : ℤ) :
+    Rq (CurC A rd (true :: ur) (Rr d (false :: D) f) b)
+      (Nx A (rd ++ [true]) ur (Rr d (false :: D) f) b) := by
+  refine (toFront A rd true ur d (false :: D) f b).trans ?_
+  simp only [ite_true, mask, List.map_cons, List.cons_append]
   stp; stp
-  refine Rq.of_r (r' := (ur.map uP ++ [Sp]) ++ ((com.map rP ++ rP false :: List.replicate d fuelP) ++
-    (uP x :: uP y :: (D.map uP ++ List.replicate m fuelP)))) ?_ (by simp)
-  refine walkF (ur.map uP) .F1d _ _ (.inl rfl) (by fa) ?_
-  refine cross' (by rfl) (fun c => by cases c <;> rfl) (by rfl) (by decide) (by decide)
-    (by decide) (by simp) (by fa) ?_
+  refine (walkBack .BF (uP false) (by rfl) (by decide) A rd true ur d [] _ b).trans ?_
+  simp only [List.append_assoc]
+  exact nextCommand A rd true ur d false _ b
+
+/-- Flip the masked tail and write a physical one. Its logical value
+is the parity of the old tail length. -/
+theorem mApp (A : List Pr) (rd ur : List Bool) (d : ℕ) (D : List Bool) (f : ℕ) (b : ℤ) :
+    Rq (CurC A rd (true :: ur) (Rr d (true :: D) (f + 1)) b)
+      (Nx A (rd ++ [true]) ur (Rr d (true :: (D.map Bool.not ++ [!decBit D.length])) f) b) := by
+  refine (toFront A rd true ur d (true :: D) (f+1) b).trans ?_
+  simp only [ite_true, mask, List.map_cons, List.cons_append, List.replicate_succ]
   stp; stp
-  refine Rq.of_l (l' := ((com.map rP ++ rP false :: List.replicate d fuelP) ++ [fuelP]).reverse ++
-    Sp :: ((ur.map uP).reverse ++ ((rd ++ [false]).map rP).reverse ++ (Lft A0 j).reverse)) ?_
-    (by simp [Function.comp_def, rep_cons])
-  exact backB (by rfl) (by decide) A0 j (rd ++ [false]) ur (by simpa using hp) (by simp) _ _ _ (.inr ⟨rfl, by simp⟩)
-    (by fa) (by simpa using hdc hcom (List.replicate d fuelP ++ [fuelP]))
-    (by simp [List.replicate_succ']) b
-
-/-- Delete the last data bit: the guest halts; next code start. -/
-theorem mHalt (A0 : List Pr) (j : ℕ) (rd ur : List Bool)
-    (com : List Bool) (d : ℕ) (x : Bool) (m : ℕ) (b : ℤ) :
-    Rq (CurC A0 j rd (false :: ur) (Rr com d [x] m) b)
-      (zc .PlRv b (((com.map rP ++ rP false :: List.replicate (d + 1) fuelP).reverse ++
-        Sp :: ((ur.map uP).reverse ++ ((rd ++ [false]).map rP).reverse ++ (Lft A0 j).reverse)))
-        (List.replicate m fuelP) true) := by
-  unfold CurC Rr
+  refine flipScan ((mask D).map Bool.not) false _ _ ?_
+  simp only [Bool.false_eq_true, ite_false]
   stp; stp
-  refine Rq.of_r (r' := (ur.map uP ++ [Sp]) ++ ((com.map rP ++ rP false :: List.replicate d fuelP) ++
-    (uP x :: List.replicate m fuelP))) ?_ (by simp)
-  refine walkF (ur.map uP) .F1d _ _ (.inl rfl) (by fa) ?_
-  refine cross' (by rfl) (fun c => by cases c <;> rfl) (by rfl) (by decide) (by decide)
-    (by decide) (by simp) (by fa) ?_
+  have k := nextCommand A rd true ur d true
+    ((mask D).map uP ++ uP true :: List.replicate f fuelP) b
+  have h := walkBack .BF (uP true) (by rfl) (by decide)
+    A rd true ur d (true :: mask D) (List.replicate f fuelP) b
+  simpa [Rr, mask_app, List.map_map, Function.comp_def] using h.trans (by
+    simpa [Rr, mask_app] using k)
+
+/-- At the separator, the rollback sweep restores both zero cells
+and marks the next pair. No program bit is read. -/
+theorem rbEnd (l r : List Pr) (b : ℤ) :
+    Rq (zc .BQ b l (blank :: fuelP :: fuelP :: r) true)
+      (zc .D b (fuelP :: blank :: l) (Sp :: r) true) := by
+  iterate 8 stp
+  exact Rq.refl _
+
+/-- No free pairs remain. Recover the entire queue, including its spent pairs. -/
+theorem mExh (A : List Pr) (rd ur : List Bool) (d : ℕ) (D : List Bool) (b : ℤ) :
+    Rq (CurC A rd (true :: ur) (Rr d (true :: D) 0) b)
+      (zc .D b (fuelP :: blank :: cmdTape A rd true ur)
+        (Dtail (d + 1 + D.length)) true) := by
+  refine (toFront A rd true ur d (true :: D) 0 b).trans ?_
+  simp only [ite_true, mask, List.map_cons, List.cons_append, List.replicate_zero]
   stp; stp
-  rcases m with _ | m
-  · simp only [List.replicate_zero]
-    rw [zc_blank]; stp; rw [zc_blank]
-    exact Rq.fin (by simp [List.replicate_succ', Function.comp_def, rep_cons]) rfl
-  · simp only [List.replicate_succ]
-    stp
-    exact Rq.fin (by simp [List.replicate_succ', Function.comp_def, rep_cons]) rfl
+  refine flipScan ((mask D).map Bool.not) false _ _ ?_
+  simp only [Bool.false_eq_true, ite_false]
+  refine Rq.of_l (l' := (((mask D).map uP).reverse ++ [uP true] ++
+    List.replicate d fuelP) ++ blank :: cmdTape A rd true ur)
+    ?_ (by simp [List.map_map, Function.comp_def])
+  refine noSpace _ _ _ ?_ ?_
+  · rw [← List.map_reverse, List.append_assoc, List.singleton_append]
+    exact safeRB_data (safeRB_ones (fun p hp => by rw [List.eq_of_mem_replicate hp])) _
+  rw [map_const_rev, List.cons_append, ← List.replicate_succ', List.replicate_succ]
+  rw [List.length_append, List.length_append, List.length_singleton, Nat.add_right_comm,
+    List.replicate_succ]
+  refine (rbEnd _ _ b).trans ?_
+  refine Rq.fin rfl ?_
+  simp only [List.length_reverse, List.length_map, mask_length, List.length_replicate]
+  rw [Dtail, decide_eq_true (by omega : 0 < d + 1 + D.length)]
+  congr 2
+  omega
 
-/-- v18: front bit 1 after `F2a0` (`Pa0` deleted): `PlDv` -> `PlDw` -> `Ga0v` (one pair left)
--> `Ga0` -> `Ga0v` -> `Ga0` on the next pair. -/
-theorem pa0 {b : ℤ} {L r : List Pr} (hL : L ≠ []) {c : GCfg (Fin 74)}
-    (k : Rq (zc .Ga0 b ((true, true) :: L) r false) c) :
-    Rq (zc .PlDv b L ((true, true) :: r) true) c := by
-  obtain ⟨p', l, rfl⟩ := List.exists_cons_of_ne_nil hL
-  stp; stp; stp; stp; stp; exact k
-
-theorem pa1 {b : ℤ} {L r : List Pr} {c : GCfg (Fin 74)}
-    (k : Rq (zc .Ga1 b ((true, true) :: L) r false) c) :
-    Rq (zc .Pa1 b L ((true, true) :: r) true) c := by
-  stp; exact k
-
-/-- `1x` with front `0`: nothing appended. -/
-theorem mSkip (A0 : List Pr) (j : ℕ) (rd ur : List Bool) (c : Bool)
-    (hp : (rd ++ true :: c :: ur).getLast? = some false)
-    (com : List Bool) (hcom : com = [] ∨ com.head? = some false)
-    (d : ℕ) (D : List Bool) (m : ℕ) (b : ℤ) :
-    Rq (CurC A0 j rd (true :: c :: ur) (Rr com d (false :: D) m) b)
-      (Nx A0 j (rd ++ [true, c]) ur (Rr com d (false :: D) m) b) := by
-  unfold CurC Rr
-  stp; stp; stp
-  refine Rq.of_r (r' := (rP c) :: ((ur.map uP ++ [Sp]) ++ ((com.map rP ++ rP false ::
-    List.replicate d fuelP) ++ (uP false :: (D.map uP ++ List.replicate m fuelP))))) ?_ (by simp)
-  cases c <;>
-  · stp
-    first
-      | refine kR' id (by fa) (by decide) (by decide) ?_
-      | refine walkA1 _ .F1a1 _ _ (.inl rfl) (by fa) ?_
-    refine cross' (by rfl) (fun c => by cases c <;> rfl) (by rfl) (by decide) (by decide)
-      (by decide) (by simp) (by fa) ?_
-    stp; stp
-    refine Rq.of_l (l' := (com.map rP ++ rP false :: List.replicate d fuelP).reverse ++
-      Sp :: ((ur.map uP).reverse ++ ((rd ++ [true, _]).map rP).reverse ++ (Lft A0 j).reverse)) ?_
-      (by simp [Function.comp_def, rep_cons] <;> rfl)
-    exact backB (by rfl) (by decide) A0 j _ ur (by simpa using hp) (by simp) _ _ _ (.inr ⟨rfl, by simp⟩)
-      (by fa) (by simpa using hdc hcom (List.replicate d fuelP)) (by simp) b
-
-/-- `1x` with front `1` and a free pair: append `x`. -/
-theorem mApp (A0 : List Pr) (j : ℕ) (rd ur : List Bool) (c : Bool)
-    (hp : (rd ++ true :: c :: ur).getLast? = some false)
-    (com : List Bool) (hcom : com = [] ∨ com.head? = some false)
-    (d : ℕ) (D : List Bool) (m : ℕ) (b : ℤ) :
-    Rq (CurC A0 j rd (true :: c :: ur) (Rr com d (true :: D) (m + 1)) b)
-      (Nx A0 j (rd ++ [true, c]) ur (Rr com d (true :: (D ++ [c])) m) b) := by
-  obtain ⟨Y0', q2, hY0, hY0'⟩ := y0_split com d
-  have hT : ∀ T, com.map rP ++ (false, false) :: (List.replicate d (false, true) ++ T) =
-      Y0' ++ (false, q2) :: T := by
-    intro T; simpa using congrArg (· ++ T) hY0
-  unfold CurC Rr
-  stp; stp; stp
-  refine Rq.of_r (r' := (rP c) :: ((ur.map uP ++ [Sp]) ++ ((Y0' ++ [(false, q2)]) ++
-    (uP true :: (D.map uP ++ (fuelP :: List.replicate m fuelP)))))) ?_
-    (by rw [← hY0]; simp [List.replicate_succ])
-  cases c <;>
-  · stp
-    first
-      | refine kR' id (by fa) (by decide) (by decide) ?_
-      | refine walkA1 _ .F1a1 _ _ (.inl rfl) (by fa) ?_
-    refine cross' (by rfl) (fun c => by cases c <;> rfl) (by rfl) (by decide) (by decide)
-      (by decide) (by simp) (fa_app hY0' (by fa)) ?_
-    stp
-    first | refine pa0 (by simp) ?_ | refine pa1 ?_
-    refine kR' id (by fa) (by decide) (by decide) ?_
-    stp; stp
-    -- v23: appending 1 ends Ea1 -> Ef -> Dn -> B2v (two more steps); appending 0 ends Ga1v -> Dn
-    try (show Rq (zc .Ef _ _ _ _) _; stp; stp)
-    refine Rq.of_l (l' := (D.map uP).reverse.reverse.reverse ++ [uP true] ++ (false, q2) ::
-      (Y0'.reverse ++ Sp :: ((ur.map uP).reverse ++ ((rd ++ [true, _]).map rP).reverse ++
-        (Lft A0 j).reverse))) ?_ (by simp [Function.comp_def, rep_cons, map_f0 hY0'] <;> rfl)
-    refine kD (by rfl) (by decide) (by simp) (by fa) ?_
-    refine walkZ Y0'.reverse (false, q2) Sp _ _ .B2v (.inr rfl)
-      (fa_cons rfl (fa_rev hY0')) ?_ ?_
-    · have h := hdc hcom (List.replicate d fuelP)
-      rw [hY0] at h
-      rcases Y0' with _ | ⟨y, Y0'⟩
-      · simpa using h
-      · simp at h; subst h
-        simp only [List.reverse_cons]; rw [← List.cons_append, List.getLast?_append]; simp
-    refine Rq.of_r (backB0 A0 j _ ur (by simpa using hp) (by simp) _ b) ?_
-    simp only [List.append_assoc]
-    rw [hT]; simp
-
-/-- `1x` with front `1` and no free pair: rollback, next code start (rollback flag). -/
-theorem mExh (A0 : List Pr) (j : ℕ) (rd ur : List Bool) (c : Bool)
-    (com : List Bool) (d : ℕ) (D : List Bool) (b : ℤ) :
-    Rq (CurC A0 j rd (true :: c :: ur) (Rr com d (true :: D) 0) b)
-      (zc .PlRv b ((com.map rP).reverse ++ Sp :: ((ur.map uP).reverse ++
-        ((rd ++ [true, c]).map rP).reverse ++ (Lft A0 j).reverse))
-        (List.replicate (d + 2 + D.length) fuelP) true) := by
-  unfold CurC Rr
-  stp; stp; stp
-  refine Rq.of_r (r' := (rP c) :: ((ur.map uP ++ [Sp]) ++ ((com.map rP ++ rP false ::
-    List.replicate d fuelP) ++ (uP true :: (D.map uP ++ []))))) ?_ (by simp)
-  cases c <;>
-  · stp
-    first
-      | refine kR' id (by fa) (by decide) (by decide) ?_
-      | refine walkA1 _ .F1a1 _ _ (.inl rfl) (by fa) ?_
-    refine cross' (by rfl) (fun c => by cases c <;> rfl) (by rfl) (by decide) (by decide)
-      (by decide) (by simp) (by fa) ?_
-    stp
-    first | refine pa0 (by simp) ?_ | refine pa1 ?_
-    refine kR' id (by fa) (by decide) (by decide) ?_
-    rw [zc_blank]; stp; stp
-    refine Rq.of_l (l' := ((D.map uP).reverse ++ [uP true] ++ List.replicate d fuelP) ++
-      rP false :: ((com.map rP).reverse ++ Sp :: ((ur.map uP).reverse ++
-        ((rd ++ [true, _]).map rP).reverse ++ (Lft A0 j).reverse))) ?_ (by simp [Function.comp_def, rep_cons] <;> rfl)
-    refine kL (Xv := .RbV) (X := fun x => cond x.2 .RbF1 .RbF0) (fun _ => fuelP) (by decide)
-      (fun x => by cases x.2 <;> decide) (by rfl) (by decide) (by fa) ?_
-    stp; stp
-    rw [← zc_blank2 .PlRv b _ (List.replicate _ fuelP)]
-    refine Rq.fin rfl ?_
-    rw [map_const_rev]
-    simp only [blank, List.append_eq, List.length_append, List.length_reverse, List.length_map,
-      List.length_cons, List.length_replicate, List.length_nil]
-    rw [← List.cons_append, ← List.replicate_succ]
-    congr 2; omega
-
-end Sub
-end BBB
+end BBB.Sub

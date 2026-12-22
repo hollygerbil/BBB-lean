@@ -1,15 +1,19 @@
 import BBB.SubCode
+import BBB.SubBudget
 import BBB.SubTstar
+import BBB.SubWriter
 import BBB.BeepBound
 import BBB.IPSmall
 
 /-!
-# sub100: rounds, the pre-round, and the main theorem for `N ≤ 2^14`
+# The late beep and the lower bound
 
-Designed by Claude (Anthropic) under Alon Yuval's direction.
-
-Round `g` starts at `Kst g b` (`g + 7` fuel pairs, `5` for `g = 0`), writes `pre s0 0`, and
-runs the abstract round `FEnd g s0 e`: a beep round visits the beep state, a quiet round does not.
+Startup reaches a partial countdown with only the seed left. Its last
+decrement guarantees a beep before the first full round starts.
+For a quiet round, the comparison with the ideal search bounds the
+increase in budget. For a beeping round the width at the last beep
+already bounds the next starting budget. This permits arbitrarily large
+increases after fuel runs out.
 -/
 
 namespace BBB
@@ -17,156 +21,298 @@ namespace Sub
 
 open V2
 
-theorem CL_fstep {s s' : St} {f f' : ℕ} (h : fstep f s = .next s' f') (hc : CL s.com) :
-    CL s'.com := by
-  unfold fstep at h
-  split_ifs at h
-  rcases hd : dec s.P with _ | ⟨P', w⟩ <;> simp only [hd] at h
-  · rcases hq : qend s with _ | s'' <;> simp only [hq] at h
-    · cases h
-    · simp only [FR.next.injEq] at h; obtain ⟨rfl, rfl⟩ := h
-      unfold qend at hq
-      rcases hc' : dec s.C.reverse with _ | _ <;> simp only [hc'] at hq
-      · split_ifs at hq; cases hq; exact .inl rfl
-      · cases hq; exact .inl rfl
-  · rcases hh : hr (w ++ [false]) with _ | r <;> simp only [hh] at h
-    · simp only [FR.next.injEq] at h; obtain ⟨rfl, rfl⟩ := h; exact hc
-    · split_ifs at h
-      · simp only [FR.next.injEq] at h; obtain ⟨rfl, rfl⟩ := h; exact CL_commit hc _
-      · simp only [FR.next.injEq] at h; obtain ⟨rfl, rfl⟩ := h; exact hc
-
-/-- **A whole round from a code start.** -/
-theorem rounds {f : ℕ} {s : St} {e : Bool} (h : FEnd f s e) : ∀ (k : ℕ) (b : ℤ),
-    k ≤ s.P.length → CL s.com →
-    (e = true → Bp (CS s k (f + rbn s) b) (K (Φ s + 4 + f) b)) ∧
-    (e = false → Rq (CS s k (f + rbn s) b) (K (Φ s + 4 + f) (b - 2))) := by
+theorem rounds {f : ℕ} {s : St} {e : Bool} (h : FEnd f s e) :
+    ∀ (a : GCfg (Fin 45)) (b : ℤ), 5 ≤ Φ s → Located s f b a →
+    ∃ g, weight s f ≤ g ∧
+      (if e then Ring g a (layout s0 g (b-10)) else
+        Rq a (layout s0 g (b-10)) ∧ ∃ t i, FPath s f t i ∧ g = Φ t + i) := by
   induction h with
-  | beep h => intro k b hk _; exact ⟨fun _ => code_beep hk h, fun h' => by simp at h'⟩
-  | quiet h => intro k b hk _; exact ⟨fun h' => by simp at h', fun _ => code_quiet hk h⟩
+  | beep h =>
+    intro a b hs hl
+    exact code_beep hs hl h
+  | @quiet f s h =>
+    intro a b hs hl
+    have hr := code_quiet hs hl h
+    exact ⟨Φ s + f, le_rfl, hr, s, f, .refl _ _, rfl⟩
   | @next f f' s s' e h _ ih =>
-    intro k b hk hc
-    obtain ⟨k', hk', h1⟩ := code_next (b := b) hk hc h
-    have hΦ := Φ_fstep h
-    obtain ⟨i1, i2⟩ := ih k' b hk' (CL_fstep h hc)
-    rw [show Φ s + 4 + f = Φ s' + 4 + f' by omega]
-    exact ⟨fun he => h1.bp (i1 he), fun he => h1.trans (i2 he)⟩
-
-def Kst (g : ℕ) (b : ℤ) : GCfg (Fin 74) := K (if g = 0 then 4 else g + 6) b
-
-theorem rq_pos {c c' : GCfg (Fin 74)} (h : Rq c c') (hs : c.state ≠ c'.state) :
-    ∃ n, 1 ≤ n ∧ RR c c' n false := by
-  obtain ⟨n, hn⟩ := h
-  refine ⟨n, ?_, hn⟩
-  rcases n with _ | n
-  · exact absurd (by rw [← hn.1]; rfl) hs
-  · omega
-
-/-- Round `g`: at least one step; a beep round visits the beep state, a quiet round does not. -/
-theorem round_s0 {g : ℕ} {e : Bool} (h : FEnd g s0 e) (b : ℤ) :
-    (e = true → ∃ x n, 1 ≤ n ∧ RR (Kst g b) x n false ∧ x.state = some qb ∧
-      Ra x (Kst (g + 1) b)) ∧
-    (e = false → ∃ n, 1 ≤ n ∧ RR (Kst g b) (Kst (g + 1) (b - 2)) n false) := by
-  have hw : Rq (Kst g b) (CS s0 0 (g + rbn s0) b) := by
-    unfold Kst; split_ifs with hg
-    · subst hg; exact writer0 b
-    · exact writer g b
-  obtain ⟨n1, hn1, hw'⟩ := rq_pos hw (by unfold Kst K CS; rw [zc_state, zc_state]; decide)
-  obtain ⟨i1, i2⟩ := rounds h 0 b (Nat.zero_le _) (.inl rfl)
-  have hΦ0 : Φ s0 = 3 := rfl
-  have e : Kst (g + 1) = K (Φ s0 + 4 + g) := by
-    funext b'; unfold Kst; simp only [Nat.add_one_ne_zero, ↓reduceIte]
-    rw [hΦ0, show g + 1 + 6 = 3 + 4 + g by omega]
-  rw [e]
-  refine ⟨fun he => ?_, fun he => ?_⟩
-  · obtain ⟨x, ⟨n2, h2⟩, hx, h3⟩ := i1 he
-    exact ⟨x, n1 + n2, by omega, by simpa using hw'.trans h2, hx, h3⟩
-  · obtain ⟨n2, h2⟩ := i2 he
-    exact ⟨n1 + n2, by omega, by simpa using hw'.trans h2⟩
-
-/-- The pre-round from the blank tape: `LB1`, `Z`, `S`, fail (beep), first round start. -/
-theorem pre_round : ∃ x n, 1 ≤ n ∧ RR Mm.init x n false ∧ x.state = some qb ∧
-    Ra x (Kst 0 (-2)) := by
-  have h1 : Rq (zc .Wlf 0 [] [] false)
-      (zc .Ff1 0 [Sp, rP false, (true, false)] [(false, true)] false) := by
-    rw [zc_blank]; stp; stp; rw [zc_blank]; stp; stp; rw [zc_blank]; stp; stp
-    rw [zc_blank]; stp; stp; exact Rq.refl _
-  rw [init_zc]
-  obtain ⟨n, hn, h1'⟩ := rq_pos h1 (by rw [zc_state, zc_state]; decide)
-  refine ⟨_, n, hn, h1', zc_state _ _ _ _ _, ?_⟩
-  rw [zc_rebase2, show (0 : ℤ) - 2 = -2 by norm_num]
-  unfold Kst; simp only [↓reduceIte]
-  exact Ra.of_l (failW false false [] [] [] false [] (by simp) (-2)) (by simp [blank])
-
-/-- Round `g` starts at a time `≥ g + 1`. -/
-theorem starts : ∀ g, ∃ t b, g + 1 ≤ t ∧ Mm.step^[t] Mm.init = Kst g b
-  | 0 => by
-    obtain ⟨x, n, hn, h1, -, ⟨n2, e, h2⟩⟩ := pre_round
-    exact ⟨n2 + n, -2, by omega, by rw [Function.iterate_add_apply, h1.1, h2.1]⟩
-  | g + 1 => by
-    obtain ⟨t, b, ht, hs⟩ := starts g
-    obtain ⟨e, he⟩ := fterm s0 g
-    obtain ⟨i1, i2⟩ := round_s0 he b
+    intro a b hs hl
+    obtain ⟨a', h1, hl'⟩ := code_next hs hl h
+    obtain ⟨hs', hw⟩ := weight_next hs h
+    obtain ⟨g, hn, h2⟩ := ih a' b hs' hl'
+    refine ⟨g, hw.trans hn, ?_⟩
     cases e
-    · obtain ⟨n, hn, h⟩ := i2 rfl
-      exact ⟨n + t, b - 2, by omega, by rw [Function.iterate_add_apply, hs, h.1]⟩
-    · obtain ⟨x, n, hn, h1, -, ⟨n2, e', h2⟩⟩ := i1 rfl
-      exact ⟨(n2 + n) + t, b, by omega, by
-        rw [Function.iterate_add_apply, hs, Function.iterate_add_apply, h1.1, h2.1]⟩
+    · obtain ⟨hr, t, i, hp, hi⟩ := h2
+      exact ⟨h1.trans hr, t, i, .next h hp, hi⟩
+    · exact Ring.before h2 h1.ra
 
-/-- From round `T*` on, every round is quiet: no visit of the beep state. -/
-theorem quiet_after {T : ℕ} (hT : IReach s0 T) : ∀ j g t b, T ≤ g →
-    Mm.step^[t] Mm.init = Kst g b → ∀ τ < j, (Mm.step^[τ + t] Mm.init).state ≠ some qb
+def start (g : ℕ) (b : ℤ) : GCfg (Fin 45) := layout s0 g b
+
+/-- No mark can be farther to the left of the head than the number
+of steps since the start on blank tape. -/
+private theorem mark_time (n : ℕ) (a : ℤ) (h : (Mm.step^[n] Mm.init).tape a = true) :
+    (Mm.step^[n] Mm.init).head ≤ a + n := by
+  induction n with
+  | zero => contradiction
+  | succ n ih =>
+    rw [Function.iterate_succ_apply'] at h ⊢
+    generalize Mm.step^[n] Mm.init = x at *
+    unfold GTM.step at h ⊢
+    cases hx : x.state <;> simp only [hx] at h ⊢
+    · have := ih h; omega
+    by_cases ha : a = x.head
+    · split_ifs <;> omega
+    rw [Function.update_of_ne ha] at h
+    have := ih h
+    split_ifs <;> omega
+
+theorem round_s0 {g : ℕ} {e : Bool} (hg : 1 ≤ g) (h : FEnd g s0 e) (b : ℤ) :
+    ∃ g' b', 1 + g ≤ g' ∧
+      (if e then Ring g' (start g b) (start g' b') else
+        (∃ n, 1 ≤ n ∧ RR (start g b) (start g' b') n false) ∧
+          ∃ t f, FPath s0 g t f ∧ g' = Φ t + f) := by
+  have hl : Located s0 g b (start g b) := by
+    simp [Located, Arrived, start, layout, show g ≠ 0 by omega]
+  obtain ⟨g', hn, hr⟩ := rounds h _ _ (by decide) hl
+  rw [weight_initial] at hn
+  refine ⟨g', b-10, by omega, ?_⟩
+  cases e
+  · obtain ⟨⟨n, hw⟩, hp⟩ := hr
+    refine ⟨⟨n, ?_, hw⟩, hp⟩
+    by_contra h0
+    have hs := congrArg GCfg.head hw.1
+    rw [show n = 0 by omega] at hs
+    simp [start, layout, prelay, base, ready, zc, leftPart, marker, s0] at hs
+    omega
+  · exact hr
+
+def Late (g : ℕ) : Prop := ∃ n, g ≤ n ∧ (Mm.cfgAt n).state = some qb
+
+theorem Ring.late {g : ℕ} {x y : GCfg (Fin 45)} (h : Ring g x y)
+    {t : ℕ} (ht : Mm.step^[t] Mm.init = x) : Late g := by
+  obtain ⟨a, ⟨n, e, h⟩, ha, ⟨z, hz, hh⟩, -⟩ := h
+  have hs : Mm.step^[n+t] Mm.init = a := by rw [Function.iterate_add_apply, ht, h.1]
+  have hm := mark_time (n+t) z (hs.symm ▸ hz)
+  rw [hs] at hm
+  exact ⟨n+t, by omega, by unfold GTM.cfgAt; rw [hs]; exact ha⟩
+
+/-- If a jump across the target came from a beep, that beep came late
+enough. Otherwise retain the quiet path to bound the jump. -/
+theorem starts (target : ℕ) :
+    ∃ g t b, 1 ≤ g ∧ target ≤ g ∧ Mm.step^[t] Mm.init = start g b ∧
+      (Late g ∨ ∃ i, i < target ∧ ∃ u f, FPath s0 i u f ∧ g = Φ u + f) := by
+  induction target with
+  | zero =>
+    let s : St := ⟨.init, 2, [true, true, false, true, false, false, false]⟩
+    have hp : Ra Mm.init (layout s 1 (-14)) := preRound
+    obtain ⟨g, hg, hr⟩ := finish_short s (by decide) hp (by intro hd; contradiction)
+    obtain ⟨n, _, h⟩ := hr.ra
+    have hw : 1 ≤ weight s 1 := by decide
+    exact ⟨g, n, -14 - 10, hw.trans hg, Nat.zero_le _, h.1, .inl (hr.late (t := 0) rfl)⟩
+  | succ k ih =>
+    obtain ⟨g, t, b, hg, hu, hs, hp⟩ := ih
+    by_cases hkg : k < g
+    · refine ⟨g, t, b, hg, hkg, hs, ?_⟩
+      rcases hp with hp | ⟨i, hi, hp⟩
+      · exact .inl hp
+      · exact .inr ⟨i, by omega, hp⟩
+    obtain ⟨e, he⟩ := fterm s0 g
+    obtain ⟨g', b', hl, hr⟩ := round_s0 hg he b
+    cases e
+    · obtain ⟨⟨n, _, h⟩, hp'⟩ := hr
+      exact ⟨g', n + t, b', by omega, by omega, by
+        rw [Function.iterate_add_apply, hs, h.1], .inr ⟨g, by omega, hp'⟩⟩
+    · change Ring _ _ _ at hr
+      obtain ⟨n, _, h⟩ := hr.ra
+      exact ⟨g', n + t, b', by omega, by omega, by
+        rw [Function.iterate_add_apply, hs, h.1], .inl (hr.late hs)⟩
+
+/-- Every round at or above the ideal budget is quiet. -/
+theorem quiet_after {T : ℕ} (hT : IReach s0 T) :
+    ∀ j g t b, T ≤ g → Mm.step^[t] Mm.init = start g b →
+      ∀ τ < j, (Mm.step^[τ + t] Mm.init).state ≠ some qb
   | 0 => by intros; omega
   | j + 1 => by
     intro g t b hg hs τ hτ
-    obtain ⟨n, hn, h⟩ := (round_s0 (quiet_of hT g hg) b).2 rfl
+    have := need_le hT
+    obtain ⟨g', a, hl, hq⟩ := round_s0 (by omega) (quiet_of hT g hg) b
+    obtain ⟨⟨n, hn, h⟩, -⟩ := hq
     by_cases hτn : τ < n
     · rw [Function.iterate_add_apply, hs]
       intro hc
       have := h.2.2 ⟨τ, hτn, hc⟩
       simp at this
-    · have hs' : Mm.step^[n + t] Mm.init = Kst (g + 1) (b - 2) := by
+    · have hs' : Mm.step^[n + t] Mm.init = start g' a := by
         rw [Function.iterate_add_apply, hs, h.1]
-      have := quiet_after hT j (g + 1) (n + t) (b - 2) (by omega) hs' (τ - n) (by omega)
+      have := quiet_after hT j g' (n + t) a (by omega) hs' (τ - n) (by omega)
       rwa [show τ - n + (n + t) = τ + t by omega] at this
 
-/-- **The 74-state machine beats `BB^[BB N] N` for `74 ≤ N ≤ 2^14`.** -/
-theorem BBB_gt_iterBB_sub {N : ℕ} (hN : 74 ≤ N) (hN' : N ≤ 2 ^ 14) : BB^[BB N] N < BBB N := by
+/-- **The 45-state machine beats `BB^[BB N] N` for `45 ≤ N ≤ 400`.** -/
+theorem BBB_gt_iterBB_sub {N : ℕ} (hN : 45 ≤ N) (hN' : N ≤ 400) : BB^[BB N] N < BBB N := by
   obtain ⟨T, hT⟩ := iterm s0
-  have hTs := Tstar_gt hN' hT
-  obtain ⟨tT, bT, -, hsT⟩ := starts T
+  obtain ⟨z, hz, hgoal, hbig⟩ := Tstar_bounds hN'
+  have hw : 10 ≤ z.P.length := le_trans (by decide) hbig
+  obtain ⟨gT, tT, bT, -, hgT, hsT, -⟩ := starts T
   have hfin : {τ | (Mm.cfgAt τ).state = some qb}.Finite := by
     refine (Set.finite_lt_nat tT).subset ?_
     intro τ hτ
     simp only [Set.mem_ofPred_eq] at hτ ⊢
     by_contra hlt
     push Not at hlt
-    have := quiet_after hT (τ - tT + 1) T tT bT le_rfl hsT (τ - tT) (by omega)
+    have := quiet_after hT (τ - tT + 1) gT tT bT hgT hsT (τ - tT) (by omega)
     rw [show τ - tT + tT = τ by omega] at this
     exact this hτ
-  have hb := beep_of hT (by omega)
-  obtain ⟨t, b, ht, hs⟩ := starts (T - 1)
-  obtain ⟨x, n, hn, h1, hx, -⟩ := (round_s0 hb b).1 rfl
-  have h0 : (Mm.cfgAt (n + t)).state = some qb := by
-    unfold GTM.cfgAt; rw [Function.iterate_add_apply, hs, h1.1]; exact hx
-  have := le_BBB_of_beep Mm qb hfin h0 (N := N) (by simp; omega)
+  obtain ⟨c, hc, hi⟩ := hz.interval (by omega)
+  obtain ⟨g, t, b, hg, hl, hs, hp⟩ := starts (c + z.P.length + 1)
+  have hlate : Late g := by
+    rcases hp with h | ⟨i, hi', u, f, p, he⟩
+    · exact h
+    have hu : g + 3 ≤ c + 2^(z.P.length-2) := by
+      rw [show z.P.length - 2 = z.P.length - 3 + 1 by omega, pow_succ]
+      have := budget_bound hz hw hc (by omega : i ≤ c + z.P.length) p
+      have := width_room _ hw
+      omega
+    obtain ⟨g', b', hl', hr⟩ := round_s0 hg (hi g (by omega) hu) b
+    obtain ⟨n, hn, hb⟩ := Ring.late hr hs
+    exact ⟨n, by omega, hb⟩
+  obtain ⟨n, hn, hb⟩ := hlate
+  have := le_BBB_of_beep Mm qb hfin hb (N := N) (by simp; omega)
   omega
 
-/-- **Main result: `BB^[BB N] N < BBB N` for every `N ≥ 74`.** -/
-theorem BBB_gt_iterBB_74 : ∀ N ≥ 74, BB^[BB N] N < BBB N := fun N hN => by
-  by_cases h : N ≤ 2 ^ 14
+/-- **Main result: `BB^[BB N] N < BBB N` for every `N ≥ 45`.** -/
+theorem BBB_gt_iterBB_45 : ∀ N ≥ 45, BB^[BB N] N < BBB N := fun N hN => by
+  by_cases h : N ≤ 400
   · exact BBB_gt_iterBB_sub hN h
   · exact BBB_gt_iterBB_400 N (by omega)
 
 /-- The same in the literature convention (one-based last-beep score). -/
+theorem BBBlit_gt_iterBB_45 : ∀ N ≥ 45, BB^[BB N] N < BBBlit N := fun N hN =>
+  lt_of_lt_of_le (BBB_gt_iterBB_45 N hN) (BBB_le_BBBlit N)
+
+theorem BBB_gt_iterBB_46 : ∀ N ≥ 46, BB^[BB N] N < BBB N := fun N hN =>
+  BBB_gt_iterBB_45 N (by omega)
+
+theorem BBBlit_gt_iterBB_46 : ∀ N ≥ 46, BB^[BB N] N < BBBlit N := fun N hN =>
+  BBBlit_gt_iterBB_45 N (by omega)
+
+theorem BBB_gt_iterBB_47 : ∀ N ≥ 47, BB^[BB N] N < BBB N := fun N hN =>
+  BBB_gt_iterBB_45 N (by omega)
+
+theorem BBBlit_gt_iterBB_47 : ∀ N ≥ 47, BB^[BB N] N < BBBlit N := fun N hN =>
+  BBBlit_gt_iterBB_45 N (by omega)
+
+theorem BBB_gt_iterBB_48 : ∀ N ≥ 48, BB^[BB N] N < BBB N := fun N hN =>
+  BBB_gt_iterBB_45 N (by omega)
+
+theorem BBBlit_gt_iterBB_48 : ∀ N ≥ 48, BB^[BB N] N < BBBlit N := fun N hN =>
+  BBBlit_gt_iterBB_45 N (by omega)
+
+theorem BBB_gt_iterBB_49 : ∀ N ≥ 49, BB^[BB N] N < BBB N := fun N hN =>
+  BBB_gt_iterBB_45 N (by omega)
+
+theorem BBBlit_gt_iterBB_49 : ∀ N ≥ 49, BB^[BB N] N < BBBlit N := fun N hN =>
+  BBBlit_gt_iterBB_45 N (by omega)
+
+theorem BBB_gt_iterBB_50 : ∀ N ≥ 50, BB^[BB N] N < BBB N := fun N hN =>
+  BBB_gt_iterBB_45 N (by omega)
+
+theorem BBBlit_gt_iterBB_50 : ∀ N ≥ 50, BB^[BB N] N < BBBlit N := fun N hN =>
+  BBBlit_gt_iterBB_45 N (by omega)
+
+theorem BBB_gt_iterBB_52 : ∀ N ≥ 52, BB^[BB N] N < BBB N := fun N hN =>
+  BBB_gt_iterBB_45 N (by omega)
+
+theorem BBBlit_gt_iterBB_52 : ∀ N ≥ 52, BB^[BB N] N < BBBlit N := fun N hN =>
+  BBBlit_gt_iterBB_45 N (by omega)
+
+theorem BBB_gt_iterBB_53 : ∀ N ≥ 53, BB^[BB N] N < BBB N := fun N hN =>
+  BBB_gt_iterBB_45 N (by omega)
+
+theorem BBBlit_gt_iterBB_53 : ∀ N ≥ 53, BB^[BB N] N < BBBlit N := fun N hN =>
+  BBBlit_gt_iterBB_45 N (by omega)
+
+theorem BBB_gt_iterBB_54 : ∀ N ≥ 54, BB^[BB N] N < BBB N := fun N hN =>
+  BBB_gt_iterBB_45 N (by omega)
+
+theorem BBBlit_gt_iterBB_54 : ∀ N ≥ 54, BB^[BB N] N < BBBlit N := fun N hN =>
+  BBBlit_gt_iterBB_45 N (by omega)
+
+theorem BBB_gt_iterBB_55 : ∀ N ≥ 55, BB^[BB N] N < BBB N := fun N hN =>
+  BBB_gt_iterBB_45 N (by omega)
+
+theorem BBBlit_gt_iterBB_55 : ∀ N ≥ 55, BB^[BB N] N < BBBlit N := fun N hN =>
+  BBBlit_gt_iterBB_45 N (by omega)
+
+theorem BBB_gt_iterBB_56 : ∀ N ≥ 56, BB^[BB N] N < BBB N := fun N hN =>
+  BBB_gt_iterBB_45 N (by omega)
+
+theorem BBBlit_gt_iterBB_56 : ∀ N ≥ 56, BB^[BB N] N < BBBlit N := fun N hN =>
+  BBBlit_gt_iterBB_45 N (by omega)
+
+theorem BBB_gt_iterBB_57 : ∀ N ≥ 57, BB^[BB N] N < BBB N := fun N hN =>
+  BBB_gt_iterBB_45 N (by omega)
+
+theorem BBBlit_gt_iterBB_57 : ∀ N ≥ 57, BB^[BB N] N < BBBlit N := fun N hN =>
+  BBBlit_gt_iterBB_45 N (by omega)
+
+theorem BBB_gt_iterBB_63 : ∀ N ≥ 63, BB^[BB N] N < BBB N := fun N hN =>
+  BBB_gt_iterBB_45 N (by omega)
+
+theorem BBBlit_gt_iterBB_63 : ∀ N ≥ 63, BB^[BB N] N < BBBlit N := fun N hN =>
+  BBBlit_gt_iterBB_45 N (by omega)
+
+theorem BBB_gt_iterBB_64 : ∀ N ≥ 64, BB^[BB N] N < BBB N := fun N hN =>
+  BBB_gt_iterBB_63 N (by omega)
+
+theorem BBBlit_gt_iterBB_64 : ∀ N ≥ 64, BB^[BB N] N < BBBlit N := fun N hN =>
+  BBBlit_gt_iterBB_63 N (by omega)
+
+theorem BBB_gt_iterBB_65 : ∀ N ≥ 65, BB^[BB N] N < BBB N := fun N hN =>
+  BBB_gt_iterBB_64 N (by omega)
+
+theorem BBBlit_gt_iterBB_65 : ∀ N ≥ 65, BB^[BB N] N < BBBlit N := fun N hN =>
+  BBBlit_gt_iterBB_64 N (by omega)
+
+theorem BBB_gt_iterBB_67 : ∀ N ≥ 67, BB^[BB N] N < BBB N := fun N hN =>
+  BBB_gt_iterBB_65 N (by omega)
+
+theorem BBBlit_gt_iterBB_67 : ∀ N ≥ 67, BB^[BB N] N < BBBlit N := fun N hN =>
+  BBBlit_gt_iterBB_65 N (by omega)
+
+theorem BBB_gt_iterBB_68 : ∀ N ≥ 68, BB^[BB N] N < BBB N := fun N hN =>
+  BBB_gt_iterBB_67 N (by omega)
+
+theorem BBBlit_gt_iterBB_68 : ∀ N ≥ 68, BB^[BB N] N < BBBlit N := fun N hN =>
+  BBBlit_gt_iterBB_67 N (by omega)
+
+theorem BBB_gt_iterBB_69 : ∀ N ≥ 69, BB^[BB N] N < BBB N := fun N hN =>
+  BBB_gt_iterBB_67 N (by omega)
+
+theorem BBBlit_gt_iterBB_69 : ∀ N ≥ 69, BB^[BB N] N < BBBlit N := fun N hN =>
+  BBBlit_gt_iterBB_67 N (by omega)
+
+theorem BBB_gt_iterBB_70 : ∀ N ≥ 70, BB^[BB N] N < BBB N := fun N hN =>
+  BBB_gt_iterBB_69 N (by omega)
+
+theorem BBBlit_gt_iterBB_70 : ∀ N ≥ 70, BB^[BB N] N < BBBlit N := fun N hN =>
+  BBBlit_gt_iterBB_69 N (by omega)
+
+theorem BBB_gt_iterBB_71 : ∀ N ≥ 71, BB^[BB N] N < BBB N := fun N hN =>
+  BBB_gt_iterBB_70 N (by omega)
+
+theorem BBBlit_gt_iterBB_71 : ∀ N ≥ 71, BB^[BB N] N < BBBlit N := fun N hN =>
+  BBBlit_gt_iterBB_70 N (by omega)
+
+theorem BBB_gt_iterBB_74 : ∀ N ≥ 74, BB^[BB N] N < BBB N := fun N hN =>
+  BBB_gt_iterBB_71 N (by omega)
+
 theorem BBBlit_gt_iterBB_74 : ∀ N ≥ 74, BB^[BB N] N < BBBlit N := fun N hN =>
-  lt_of_lt_of_le (BBB_gt_iterBB_74 N hN) (BBB_le_BBBlit N)
+  BBBlit_gt_iterBB_71 N (by omega)
 
 theorem BBB_gt_iterBB_75 : ∀ N ≥ 75, BB^[BB N] N < BBB N := fun N hN =>
-  BBB_gt_iterBB_74 N (by omega)
+  BBB_gt_iterBB_71 N (by omega)
 
 theorem BBBlit_gt_iterBB_75 : ∀ N ≥ 75, BB^[BB N] N < BBBlit N := fun N hN =>
-  BBBlit_gt_iterBB_74 N (by omega)
+  BBBlit_gt_iterBB_71 N (by omega)
 
 theorem BBB_gt_iterBB_76 : ∀ N ≥ 76, BB^[BB N] N < BBB N := fun N hN =>
   BBB_gt_iterBB_75 N (by omega)

@@ -1,7 +1,7 @@
 # Independent checks
 
 All run with the toolchain `leanprover/lean4:v4.36.0` (the checkers ship with it).
-Latest full run: 2026-12-17, at N₀ = 74 (`BBB.Sub.BBB_gt_iterBB_74`, BBB/SubTop.lean); see the last section. Sections 1-3 below were first written on 2026-12-08 at N₀ = 84; the commands are unchanged. Previous: 2026-11-30 at N₀ = 400 (BProg10). (Earlier runs: 2026-11-29 at N₀ = 4608, 2026-11-30 at N₀ = 539, 468, 432, 425 and 405.)
+The [latest checks](#the-45-state-machine-2026-12-22) were run at N₀ = 45. Sections 1-3 below were first written on 2026-12-08 at N₀ = 84; the commands still apply. Previous: 2026-11-30 at N₀ = 400 (BProg10). (Earlier runs: 2026-11-29 at N₀ = 4608, 2026-11-30 at N₀ = 539, 468, 432, 425 and 405.)
 
 ## 1. Lean build
 
@@ -248,3 +248,353 @@ single style notes.
   `BBBlit_gt_iterBB_74`: propext, Classical.choice, Quot.sound; MainStatement printed with `74 ≤ N`.
 - `leanchecker BBB.Coq`: exit 0 (34 s). nanoda on `leanexport BBB.Coq -- BBB.Coq.main`:
   "Checked 12955 declarations with no errors".
+
+## The 71-state machine (2026-12-22)
+
+- `lake build` completed successfully (18,430 jobs). The only edits to `BBB/Spec.lean` replace
+  74 with 71. The Lean sources under `BBB/` contain no `sorry` or `native_decide`.
+- `lake env lean tools/sub100/Ax71.lean` prints the current `MainStatement` with
+  `71 ≤ N`. The theorems `BBB.Coq.main`, `BBB.Coq.main_coq`, `BBB.Sub.BBB_gt_iterBB_71`
+  and `BBB.Sub.BBBlit_gt_iterBB_71` depend only on `propext`,
+  `Classical.choice` and `Quot.sound`.
+- `lake env leanchecker BBB.Coq` exited successfully. Running nanoda as in section 3
+  on the new export of `BBB.Coq.main` reported “Checked 12959 declarations with no errors”.
+- The [reproduction commands](notes/proof-71.md#reproduction) compare the exported text
+  with a fresh Lean dump. All 71 states and all 142 transitions matched. State 28 maps to
+  `AC`. The blank-tape simulation reached budget 52 after 582,050 steps. The 235 separate
+  round tests included 219 beeping rounds and 16 quiet rounds. These are finite tests.
+
+## The 68-state machine (2026-12-22)
+
+- `lake build` succeeded. Compared with the original 74-state result,
+  `BBB/Spec.lean` differs only by the substitution of 68 for 74.
+  The Lean sources contain no `sorry` or `native_decide`.
+- `lake env lean tools/sub100/Ax68.lean` prints `68 ≤ N` in `MainStatement`.
+  The only axioms of `BBB.Coq.main`, `BBB.Coq.main_coq`,
+  `BBB.Sub.BBB_gt_iterBB_68` and `BBB.Sub.BBBlit_gt_iterBB_68`
+  are `propext`, `Classical.choice` and `Quot.sound`.
+- `lake env leanchecker BBB.Coq` exited successfully. Using the export
+  and configuration in section 3, nanoda checked 13,140 declarations
+  with no errors and printed the statement with threshold 68.
+- The [reproduction commands](notes/proof-68.md#reproduction) compare
+  the text export with a fresh Lean dump. All 68 states and 136
+  transitions matched. State 28 maps to the beep state `AC`.
+  The simulation suite also passed all 1,058 prepared rounds.
+
+## The 67-state machine (2026-12-22)
+
+- `lake build` succeeded. Replacing every occurrence of 74 with 67 in
+  `BBB/Spec.lean` from commit `1e4d935` reproduces the new file byte for
+  byte. The Lean sources contain no `sorry` or `native_decide`.
+- `lake env lean tools/sub100/Ax67.lean` prints `67 ≤ N` in `MainStatement`.
+  The only axioms of `BBB.Coq.main`, `BBB.Coq.main_coq`,
+  `BBB.Sub.BBB_gt_iterBB_67` and `BBB.Sub.BBBlit_gt_iterBB_67`
+  are `propext`, `Classical.choice` and `Quot.sound`.
+- `lake env leanchecker BBB.Coq` exited successfully. With the export and
+  configuration in section 3, nanoda checked 13,109 declarations with
+  no errors and printed the statement with threshold 67.
+- The [reproduction commands](notes/proof-67.md#reproduction) compare
+  the published machine with a fresh Lean dump. All 67 states and
+  134 transitions matched. The beep state at index 28 maps to `AC`.
+  The simulator passed all 1,058 prepared rounds.
+
+## The 65-state machine (2026-12-22)
+
+At `5ddc275` the stronger theorem was `BBB.Coq.main_65` with `MainStatement`
+still at 67. The build, axiom check and replay succeeded. Nanoda checked
+13,071 declarations. All 130 transitions matched the exported table.
+
+## The 64-state machine (2026-12-22)
+
+- The [reproduction commands](notes/proof-64.md#reproduction) passed. The
+  specification matches commit `1e4d935` with only 74 replaced by 64.
+- `lake build` and `lake env leanchecker BBB.Coq` succeeded. The only
+  axioms of `BBB.Coq.main` and `BBB.Coq.main_64` were `propext`,
+  `Classical.choice` and `Quot.sound`. Nanoda checked 13,239 declarations
+  with no errors and printed `MainStatement` at 64.
+- All 64 states and 128 transitions matched the Lean table, with beep
+  index 27 mapped to `AB`. The simulator checked 1,058 prepared rounds
+  (9,887,704 steps, 887 beeping) and 1,066,581 steps from blank tape.
+
+## The 63-state machine (2026-12-22)
+
+- The [reproduction commands](notes/proof-63.md#reproduction) passed.
+  The only change to `BBB/Spec.lean` from `1e4d935` is replacing 74 with 63.
+- `lake build` succeeded. The types and axiom report from
+  `lake env lean tools/sub100/Ax63.lean` give `63 ≤ N` and only
+  `propext`, `Classical.choice` and `Quot.sound`.
+- `lake env leanchecker BBB.Coq` exited successfully. Nanoda checked
+  13,202 declarations with no errors, including `BBB.Coq.main_63` and
+  `BBB.Coq.main : MainStatement`. It printed the bound 63.
+- All 63 states and 126 transitions in the exported machine matched
+  the Lean dump, including the beep state at index 26 (`AA`).
+  The simulator checked 1,058 prepared rounds (10,739,240 steps,
+  885 beeping) and 3,844,581 steps on blank tape through budget 100.
+
+## The 62-state machine (2026-12-22)
+
+- The [reproduction commands](notes/proof-62.md#reproduction) passed.
+  The only change to `BBB/Spec.lean` from `1e4d935` is replacing 74 with 62.
+- `lake build` completed all 18,430 jobs. The statement printed by
+  `lake env lean tools/sub100/Ax62.lean` has `62 ≤ N`. The reported
+  axioms are `propext`, `Classical.choice` and `Quot.sound`.
+- `lake env leanchecker BBB.Coq` succeeded. Nanoda checked 13,021 declarations
+  with no errors, including `BBB.Coq.main_62` and `BBB.Coq.main : MainStatement`.
+  Its printed statement also has bound 62.
+- All 62 states and 124 transitions matched the Lean table, including
+  beep index 25 (`Z`). The simulator checked 1,058 prepared rounds
+  (7,373,416 steps, 919 beeping) and 476,156 steps from blank tape
+  through budget 100, reaching the start of budget 103.
+
+## The 61-state machine (2026-12-22)
+
+- The [reproduction commands](notes/proof-61.md#reproduction) passed.
+  Comparing `BBB/Spec.lean` against `1e4d935` after replacing 74 with 61
+  gave byte-identical files.
+- `lake build` completed all 18,430 jobs. `lake env lean tools/sub100/Ax61.lean`
+  printed the bound `61 ≤ N` and only `propext`, `Classical.choice` and `Quot.sound`.
+- `lake env leanchecker BBB.Coq` succeeded. Nanoda checked 13,023 declarations
+  with no errors, including `BBB.Coq.main_61` and `BBB.Coq.main : MainStatement`.
+  Its printed statement also has bound 61.
+- All 61 states and 122 transitions matched the Lean table, including
+  beep index 24 (`Y`). The simulator checked 1,058 prepared rounds
+  (7,366,208 steps, 919 beeping) and 343,665 steps from blank tape
+  through budget 100, reaching the start of budget 102.
+
+## The 60-state machine (2026-12-22)
+
+- The [reproduction commands](notes/proof-60.md#reproduction) passed.
+  Comparing `BBB/Spec.lean` against `1e4d935` after replacing 74 with 60
+  gave byte-identical files.
+- `lake build` completed all 18,430 jobs. `lake env lean tools/sub100/Ax60.lean`
+  printed the bound `60 ≤ N` and only `propext`, `Classical.choice` and `Quot.sound`.
+- `lake env leanchecker BBB.Coq` succeeded. Nanoda checked 13,026 declarations
+  with no errors, including `BBB.Coq.main_60` and `BBB.Coq.main : MainStatement`.
+  Its printed statement also has bound 60.
+- All 60 states and 120 transitions matched the Lean table, including
+  beep index 22 (`W`). The simulator checked 1,058 prepared rounds
+  (7,410,438 steps, 919 beeping) and 1,590,167 steps from blank tape
+  through budget 100, reaching the start of budget 103.
+
+## The 58-state machine (2026-12-22)
+
+- The [reproduction commands](notes/proof-58.md#reproduction) passed.
+  Comparing `BBB/Spec.lean` against `1e4d935` after replacing 74 with 58
+  gave byte-identical files.
+- `lake build` completed all 18,430 jobs. `lake env lean tools/sub100/Ax58.lean`
+  printed the bound `58 ≤ N` and only `propext`, `Classical.choice` and `Quot.sound`.
+- `lake env leanchecker BBB.Coq` succeeded. Nanoda checked 13,029 declarations
+  with no errors, including `BBB.Coq.main_58` and `BBB.Coq.main : MainStatement`.
+  Its printed statement also has bound 58.
+- All 58 states and 116 transitions matched the Lean table, including
+  beep index 22 (`W`). The simulator checked 1,058 prepared rounds
+  (5,281,778 steps, 918 beeping) and 468,787 steps from blank tape
+  through budget 100, reaching the start of budget 103.
+
+## The 57-state machine (2026-12-22)
+
+- The [reproduction commands](notes/proof-57.md#reproduction) passed.
+  Comparing `BBB/Spec.lean` against `1e4d935` after replacing 74 with 57
+  gave byte-identical files.
+- `lake build` completed all 18,430 jobs. `lake env lean tools/sub100/Ax57.lean`
+  printed the bound `57 ≤ N` and only `propext`, `Classical.choice` and `Quot.sound`.
+- `lake env leanchecker BBB.Coq` succeeded. Nanoda checked 13,027 declarations
+  with no errors, including `BBB.Coq.main_57` and `BBB.Coq.main : MainStatement`.
+  Its printed statement also has bound 57.
+- All 57 states and 114 transitions matched the Lean table, including
+  beep index 21 (`V`). The simulator checked 1,058 prepared rounds
+  (5,280,990 steps, 918 beeping) and 468,761 steps from blank tape
+  through budget 100, reaching the start of budget 103.
+
+## The 56-state machine (2026-12-22)
+
+- The [reproduction commands](notes/proof-56.md#reproduction) passed.
+  Comparing `BBB/Spec.lean` against `1e4d935` after replacing 74 with 56
+  gave byte-identical files.
+- `lake build` completed all 18,432 jobs. `lake env lean tools/sub100/Ax56.lean`
+  printed the bound `56 ≤ N` and only `propext`, `Classical.choice` and `Quot.sound`.
+- `lake env leanchecker BBB.Coq` succeeded. Nanoda checked 13,003 declarations
+  with no errors, including `BBB.Coq.main_56` and `BBB.Coq.main : MainStatement`.
+  Its printed statement also has bound 56.
+- All 56 states and 112 transitions matched the Lean table, including
+  beep index 21 (`V`). The simulator checked 1,058 prepared rounds
+  (6,884,806 steps, 919 beeping) and 8,614,643 steps from blank tape
+  through budget 100, reaching the start of budget 101.
+
+## The 55-state machine (2026-12-22)
+
+- The [reproduction commands](notes/proof-55.md#reproduction) passed.
+  Comparing `BBB/Spec.lean` against `1e4d935` after replacing 74 with 55
+  gave byte-identical files.
+- `lake build` completed all 18,436 jobs. `lake env lean tools/sub100/Ax55.lean`
+  printed the bound `55 ≤ N` and only `propext`, `Classical.choice` and `Quot.sound`.
+- `lake env leanchecker BBB.Coq` succeeded. Nanoda checked 13,100 declarations
+  with no errors, including `BBB.Coq.main_55` and `BBB.Coq.main : MainStatement`.
+  Its printed statement also has bound 55.
+- All 55 states and 110 transitions matched the Lean table, including
+  beep index 21 (`V`). The simulator checked 1,058 prepared rounds
+  (16,790,672 steps, 912 beeping) and 31,540 steps from blank tape
+  through budget 46, reaching the start of budget 52.
+  The longer prefix test reached 1,521,130 steps from blank and checked
+  333 consecutive rollbacks. Separate guest checks covered 3,510 runs
+  and 11,698 commands, including 399 full cycles and 567 rollbacks.
+
+## The 54-state machine (2026-12-22)
+
+- The [reproduction commands](notes/proof-54.md#reproduction) passed.
+  Comparing `BBB/Spec.lean` against `1e4d935` after replacing 74 with 54
+  gave byte-identical files.
+- `lake build` completed all 18,436 jobs. `lake env lean tools/sub100/Ax54.lean`
+  printed the bound `54 ≤ N` and only `propext`, `Classical.choice` and `Quot.sound`.
+- `lake env leanchecker BBB.Coq` succeeded. Nanoda checked 13,107 declarations
+  with no errors, including `BBB.Coq.main_54` and `BBB.Coq.main : MainStatement`.
+  Its printed statement also has bound 54.
+- All 54 states and 108 transitions matched the Lean table, including
+  beep index 20 (`U`). The simulator checked 1,058 prepared rounds
+  (16,779,534 steps, 912 beeping) and 1,077,022,263 steps from blank tape
+  through budget 3, reaching the start of budget 16,391.
+  The trace checked all 16,383 consecutive rollbacks. Separate guest
+  checks covered 3,510 runs and 11,698 command boundaries.
+
+## The 53-state machine (2026-12-22)
+
+- The [reproduction commands](notes/proof-53.md#reproduction) passed.
+  Comparing `BBB/Spec.lean` against `1e4d935` after replacing 74 with 53
+  gave byte-identical files.
+- `lake build` completed all 18,436 jobs. `lake env lean tools/sub100/Ax53.lean`
+  printed the bound `53 ≤ N` and only `propext`, `Classical.choice` and `Quot.sound`.
+- `lake env leanchecker BBB.Coq` succeeded. Nanoda checked 13,106 declarations
+  with no errors, including `BBB.Coq.main_53` and `BBB.Coq.main : MainStatement`.
+  Its printed statement also has bound 53.
+- All 53 states and 106 transitions matched the Lean table, including
+  beep index 20 (`U`). The simulator checked 1,058 prepared rounds
+  (16,767,616 steps, 912 beeping) and 1,077,022,205 steps from blank tape
+  through budget 3, reaching the start of budget 16,391.
+  The trace checked all 16,383 consecutive rollbacks. The guest test
+  checked 11,698 commands in 3,510 runs, including 399 full cycles.
+
+## The 52-state machine (2026-12-22)
+
+- The [reproduction commands](notes/proof-52.md#reproduction) passed.
+  Comparing `BBB/Spec.lean` against `1e4d935` after replacing 74 with 52
+  gave byte-identical files.
+- `lake build` completed all 18,436 jobs. `lake env lean tools/sub100/Ax52.lean`
+  printed the bound `52 ≤ N` and only `propext`, `Classical.choice` and `Quot.sound`.
+- `lake env leanchecker BBB.Coq` succeeded. Nanoda checked 13,129 declarations
+  with no errors, including `BBB.Coq.main_52` and `BBB.Coq.main : MainStatement`.
+  Its printed statement also has bound 52.
+- All 52 states and 104 transitions matched the Lean table, including
+  beep index 20 (`U`). The simulator checked 1,058 prepared rounds
+  (17,145,212 steps, 912 beeping) and 243,199 steps from blank tape
+  through budget 76, reaching the start of budget 86.
+  The additional prefix test checked the tape after each of 512 rollbacks
+  through step 4,898,765. The guest test covered 3,510 runs with 11,698
+  command checks, 399 full cycles and 567 rollbacks.
+
+## The 50-state machine (2026-12-22)
+
+- The [reproduction commands](notes/proof-50.md#reproduction) passed.
+  Comparing `BBB/Spec.lean` against `1e4d935` after replacing 74 with 50
+  gave byte-identical files.
+- `lake build` completed all 18,444 jobs. `lake env lean tools/sub100/Ax50.lean`
+  printed the bound `50 ≤ N` and only `propext`, `Classical.choice` and `Quot.sound`.
+- `lake env leanchecker BBB.Coq` succeeded. Nanoda checked 13,174 declarations
+  with no errors, including `BBB.Coq.main_50` and `BBB.Coq.main : MainStatement`.
+  Its printed statement also has bound 50.
+- All 50 states and 100 transitions matched the Lean table, including
+  beep index 46 (`AU`). The simulator checked 11,956 separate placements,
+  1,060 prepared rounds
+  (14,862,620 steps, 410 beeping) and 183,904 steps from blank tape
+  through budget 68, reaching the start of budget 81.
+
+## The 49-state machine (2026-12-22)
+
+- The [reproduction commands](notes/proof-49.md#reproduction) passed.
+  Comparing `BBB/Spec.lean` against `1e4d935` after replacing 74 with 49
+  gave byte-identical files.
+- `lake build` completed all 18,444 jobs. `lake env lean tools/sub100/Ax49.lean`
+  printed the bound `49 ≤ N` and only `propext`, `Classical.choice` and `Quot.sound`.
+- `lake env leanchecker BBB.Coq` succeeded. Nanoda checked 13,175 declarations
+  with no errors, including `BBB.Coq.main_49` and `BBB.Coq.main : MainStatement`.
+  Its printed statement also has bound 49.
+- All 49 states and 98 transitions matched the Lean table, including
+  beep index 46 (`AU`). The simulator checked 11,956 separate placements,
+  1,060 prepared rounds
+  (14,868,160 steps, 410 beeping) and 49,082 steps from blank tape
+  through budget 47, reaching the start of budget 56.
+
+## The 48-state machine (2026-12-22)
+
+- The [reproduction commands](notes/proof-48.md#reproduction) passed.
+  Comparing `BBB/Spec.lean` against `1e4d935` after replacing 74 with 48
+  gave byte-identical files.
+- `lake build` completed all 18,444 jobs. `lake env lean tools/sub100/Ax48.lean`
+  printed the bound `48 ≤ N` and only `propext`, `Classical.choice` and `Quot.sound`.
+- `lake env leanchecker BBB.Coq` succeeded. Nanoda checked 13,159 declarations
+  with no errors, including `BBB.Coq.main_48` and `BBB.Coq.main : MainStatement`.
+  Its printed statement also has bound 48.
+- All 48 states and 96 transitions matched the Lean table, including
+  beep index 46 (`AU`). The simulator checked 11,956 separate placements,
+  512 complete final queries and 128 restarts. It also checked 35,603,902 steps
+  from blank tape through the start of the 2,059-bit query.
+
+## The 47-state machine (2026-12-22)
+
+- The [reproduction commands](notes/proof-47.md#reproduction) passed.
+  Comparing `BBB/Spec.lean` against `1e4d935` after replacing 74 with 47
+  gave byte-identical files.
+- `lake build` completed all 18,448 jobs. `lake env lean tools/sub100/Ax47.lean`
+  printed the bound `47 ≤ N` and only `propext`, `Classical.choice` and `Quot.sound`.
+- `lake env leanchecker BBB.Coq` succeeded. Nanoda checked 13,300 declarations
+  with no errors, including `BBB.Coq.main_47` and `BBB.Coq.main : MainStatement`.
+  Its printed statement also has bound 47.
+- All 47 states and 94 transitions matched the Lean table, including
+  beep index 43 (`AR`). The simulator checked 17,504 separate placements,
+  640 complete final queries and 128 restarts. It also checked 18,872,058 steps
+  from blank tape through the start of the 1,032-bit query.
+
+## The 46-state machine (2026-12-22)
+
+- The [reproduction commands](notes/proof-46.md#reproduction) passed.
+  Comparing `BBB/Spec.lean` against `1e4d935` after replacing 74 with 46
+  gave byte-identical files.
+- `lake build` completed all 18,446 jobs. `lake env lean tools/sub100/Ax46.lean`
+  printed the bound `46 ≤ N` and only `propext`, `Classical.choice` and `Quot.sound`.
+- `lake env leanchecker BBB.Coq` succeeded. Nanoda checked 13,205 declarations
+  with no errors, including `BBB.Coq.main_46` and `BBB.Coq.main : MainStatement`.
+  Its printed statement also has bound 46.
+- All 46 states and 92 transitions matched the Lean table, including
+  beep index 41 (`AP`). The simulator checked 32,096 separate placements,
+  640 complete final queries through restart. It also checked 18,875,870 steps
+  from blank tape through the start of the second pass.
+
+## The 45-state machine (2026-12-22)
+
+- The [reproduction commands](notes/proof-45.md#reproduction) passed.
+  Comparing `BBB/Spec.lean` against `1e4d935` after replacing 74 with 45
+  gave byte-identical files.
+- `lake build` completed all 18,446 jobs. `lake env lean tools/sub100/Ax45.lean`
+  printed the bound `45 ≤ N` and only `propext`, `Classical.choice` and `Quot.sound`.
+- `lake env leanchecker BBB.Coq` succeeded. Nanoda checked 13,212 declarations
+  with no errors, including `BBB.Coq.main_45` and `BBB.Coq.main : MainStatement`.
+  Its printed statement also has bound 45.
+- All 45 states and 90 transitions matched the Lean table, including
+  beep index 40 (`AO`). The simulator checked 28,272 separate moves and
+  640 complete final queries through restart. It also checked 3,989,274 steps
+  from blank tape through 1,000 moves after startup.
+
+### Independent verification of the 45 (Alon Yuval with Claude, 2026-12-22)
+
+Rerun by Alon Yuval with Claude (Anthropic) on a separate checkout of PR #1 (tip `048c29f`),
+with scripts written independently of the PR's tools:
+- `git diff 1e4d935 048c29f -- BBB/Spec.lean`: only the number 74 -> 45 changes.
+- Clean `lake build`: success. No `sorry`, `native_decide`, `axiom` or `implemented_by` in `BBB/`.
+- `#print axioms` of `BBB.Coq.main`, `main_coq`, `BBBlit_is`, `BB_is_BB`, `BBB.Sub.BBB_gt_iterBB_45`:
+  only `propext`, `Classical.choice`, `Quot.sound`.
+- Coverage: `BBB_gt_iterBB_45` = the 45-state machine for `45 ≤ N ≤ 400` and `BBB_gt_iterBB_400` above.
+- leanchecker: exit 0 on `BBB.Coq`, `BBB.SubTop` and every other `BBB.Sub*` module (24 in total).
+- nanoda on `leanexport BBB.Coq -- BBB.Coq.main` (extra axioms a hard error):
+  "Checked 13212 declarations with no errors"; printed `MainStatement` has bound 45.
+- Own table dump of `BBB.Sub.Mm` and own BFS isomorphism check against `machine/bbb45.txt`:
+  45 states, 0 mismatches, beep state `AO` matches. Own simulator: the machine keeps beeping
+  (2,230 beeps in the first 2·10^7 steps).

@@ -1,431 +1,177 @@
 import BBB.SubPh1
 
 /-!
-# sub100: the cursor configuration; decrement, marking, the walk back to the cursor
+# The reversed command word of the 45-state machine
 
-Designed by Claude (Anthropic) under Alon Yuval's direction.
-
-`Lft A0 j` = `A0 | LB1 | j ones (read) | stop bit 0` (everything left of the program),
-`CurC A0 j rd ur Rt b`: state `Cur` on the `f` of the first unread program pair; the program is
-`rd ++ ur` (`rd` read, `ur` unread), then `S`, then `Rt` (committed, run, fuel).
+A command has flag one until it is executed. All the pairs between
+the current command and the live queue have flag zero. A full wrap
+restores their flags, then clears the flags of the spent pairs and
+the zero separator on its way back. On the initial pass the same
+leftward walk skips the high ones and the first zero of the program.
 -/
 
-namespace BBB
-namespace Sub
+namespace BBB.Sub
 
-def Lft (A0 : List Pr) (j : ℕ) : List Pr := A0 ++ Sp :: List.replicate j (rP true) ++ [rP false]
+/-- Tape to the left of the queue separator, nearest pair first. -/
+def cmdTape (A : List Pr) (rd : List Bool) (x : Bool) (ur : List Bool) :=
+  rd.map rP ++ uP x :: (ur.map uP ++ fuelP :: A)
 
-def CurC (A0 : List Pr) (j : ℕ) (rd ur : List Bool) (Rt : List Pr) (b : ℤ) : GCfg (Fin 74) :=
-  zc .Cur b ((rd.map rP).reverse ++ (Lft A0 j).reverse) (ur.map uP ++ Sp :: Rt) false
+/-- At the value of the next command. The empty suffix denotes the
+left delimiter, whose zero flag directs the machine to wrap. -/
+def CurC (A : List Pr) (rd ur : List Bool) (Rt : List Pr) (b : ℤ) : GCfg (Fin 45) :=
+  match ur with
+  | [] => zc .BH b A (fuelP :: ((rd.map rP).reverse ++ Rt)) true
+  | x :: xs => zc .BH b (xs.map uP ++ fuelP :: A)
+      (uP x :: ((rd.map rP).reverse ++ Rt)) true
 
-theorem Lft_rev (A0 : List Pr) (j : ℕ) :
-    (Lft A0 j).reverse = rP false :: (List.replicate j (rP true) ++ Sp :: A0.reverse) := by
-  simp [Lft]
+def Nx (A : List Pr) (rd ur : List Bool) (Rt : List Pr) (b : ℤ) : GCfg (Fin 45) :=
+  if ur = [] then CurC A [] rd Rt b else CurC A rd ur Rt b
 
-/-- Mark the whole program unread, walk back, cursor on its first pair. -/
-theorem markL (A0 : List Pr) (j : ℕ) (p : List Bool) (Rt : List Pr) (b : ℤ) :
-    Rq (zc .WM b (Lft A0 j).reverse (p.map rP ++ Sp :: Rt) false) (CurC A0 j [] p Rt b) := by
+/-- The program now holds the complement of the decremented counter.
+U will restore the separator and turn left. -/
+def Tstart (A : List Pr) (P : List Bool) (R : List Pr) (b : ℤ) : GCfg (Fin 45) :=
+  zc .U b (P.reverse.map uP ++ fuelP :: A) (uP false :: R) false
+
+/-- The low zeros and the first one are retained. Complementing the
+remaining high bits gives the complement of the predecessor. -/
+theorem decF (A : List Pr) (j : ℕ) (w : List Bool) (x : Bool) (R : List Pr) (b : ℤ) :
+    Rq (zc .O b (fuelP :: A)
+      ((List.replicate j false ++ true :: w).map uP ++ blank :: uP x :: R) false)
+      (Tstart A (List.replicate j false ++ true :: w.map Bool.not) (uP x :: R) b) := by
+  refine Rq.of_r (r' := List.replicate j (uP false) ++ Sp :: (w.map uP ++ blank :: uP x :: R))
+    ?_ (by simp)
+  refine kR (Xv := .P) id (by decide) (by decide) (by fa) ?_
+  stp; stp
+  refine kR (Xv := .AX) (fun p => uP (!p.2)) (by decide) (by decide) (by fa) ?_
+  iterate 4 stp
+  unfold Tstart
+  exact Rq.fin (by simp [Function.comp_def]) rfl
+
+/-- A leftward run of T reads ones up to and including the next zero. -/
+private theorem rewind {Y : Q} {z : Pr} {w : Bool}
+    (hY : δr Y z.1 = some (w, false, .T))
+    (hq : Y ≠ .y) (j : ℕ) (q : Pr) (l r : List Pr) (b : ℤ) :
+    Rq (zc Y b (List.replicate j Sp ++ uP false :: q :: l) (z :: r) false)
+      (zc .BH b l (q :: blank :: (List.replicate j fuelP ++ (w, z.2) :: r)) true) := by
+  refine kL (Xv := .T) (X := fun _ => .U) (fun _ => fuelP) (by decide)
+    (fun _ => by decide) hY hq (by fa) ?_
+  stp; stp
+  exact Rq.fin rfl (by simp [blank])
+
+/-- The first live flag stops the rightward sweep. The spent pairs
+and the zero separator are restored before dispatch resumes. -/
+theorem wrapEnd (A : List Pr) (rd : List Bool) (d : ℕ) (x : Bool)
+    (r : List Pr) (b : ℤ) (hn : rd ≠ []) :
+    Rq (CurC A rd [] (blank :: (List.replicate d fuelP ++ uP x :: r)) b)
+      (CurC A [] rd (blank :: (List.replicate d fuelP ++ uP x :: r)) b) := by
+  obtain ⟨y, rd, rfl⟩ := List.exists_cons_of_ne_nil hn
   unfold CurC
-  refine kR (X := .WM) (Xv := .WMv) (fun x => (true, x.2)) (by decide) (by decide) (by fa) ?_
-  refine Rq.of_l (l' := (p.map uP).reverse ++ rP false ::
-    (List.replicate j (rP true) ++ Sp :: A0.reverse)) ?_ (by simp [Lft])
-  refine kL (Xv := .B4v) (X := fun _ => .B4f) id (by decide) (fun _ => by decide) (by rfl)
-    (by decide) (by fa) ?_
   stp; stp; stp
-  exact Rq.fin (by simp [Lft]) (by simp)
+  refine Rq.of_r (r' := ((List.map rP (y :: rd)).reverse ++ blank ::
+    List.replicate d fuelP) ++ uP x :: r) ?_ (by simp)
+  refine kR (Xv := .BP) (fun p => (true, p.2)) (by decide) (by decide) (by cases y <;> fa) ?_
+  refine Rq.of_l (l' := List.replicate d Sp ++ uP false :: uP y ::
+    (rd.map uP ++ fuelP :: A)) ?_ (by simp [Function.comp_def, blank])
+  exact rewind (w := true) (by rfl) (by decide) d _ _ _ b
 
-/-- Decrement finds the first `1` of `P = 0^j 1 w`: cursor on the first pair of `w ++ [Z]`. -/
-theorem decF (A0 : List Pr) (j : ℕ) (w : List Bool) (Rt : List Pr) (b : ℤ) :
-    Rq (zc .Df b (Sp :: A0.reverse)
-      ((List.replicate j false ++ true :: w ++ [false]).map rP ++ Sp :: Rt) false)
-      (CurC A0 j [] (w ++ [false]) Rt b) := by
-  refine Rq.of_r (r' := List.replicate j (rP false) ++
-    (rP true :: ((w ++ [false]).map rP ++ Sp :: Rt))) ?_ (by simp)
-  refine kR (X := .Df) (Xv := .Dv2) (fun x => (x.1, true)) (by decide) (by decide) (by fa) ?_
+theorem normalizeCur (A : List Pr) (rd ur : List Bool) (d : ℕ) (x : Bool)
+    (r : List Pr) (b : ℤ) (hn : rd ≠ []) :
+    Rq (CurC A rd ur (blank :: (List.replicate d fuelP ++ uP x :: r)) b)
+      (Nx A rd ur (blank :: (List.replicate d fuelP ++ uP x :: r)) b) := by
+  cases ur with
+  | nil => exact wrapEnd A rd d x r b hn
+  | cons _ _ => exact Rq.refl _
+
+/-- The initial walk rotates the physical command word past its first zero. -/
+theorem startCycle (A : List Pr) (P : List Bool) (j : ℕ) (ur : List Bool)
+    (x : Bool) (r : List Pr) (b : ℤ)
+    (hp : P.reverse = List.replicate j true ++ false :: ur) :
+    Rq (Tstart A P (uP x :: r) b)
+      (Nx A (List.replicate j true ++ [false]) ur (blank :: uP x :: r) b) := by
+  refine Rq.trans ?_ (normalizeCur A _ ur 0 x r b (by simp))
+  unfold Tstart
+  rw [hp, List.map_append, List.map_replicate, List.map_cons, List.append_assoc,
+    List.cons_append]
+  cases ur with
+  | nil =>
+    refine (rewind (Y := .U) (z := uP false) (w := false)
+      (by rfl) (by decide) j fuelP A _ b).trans ?_
+    exact Rq.fin rfl (by simp [blank])
+  | cons v ur =>
+    refine (rewind (Y := .U) (z := uP false) (w := false)
+      (by rfl) (by decide) j (uP v) _ _ b).trans ?_
+    exact Rq.fin rfl (by simp [blank])
+
+/-- With no zero in the physical word, the walk meets the delimiter
+instead. State NN restores the first flag and starts a single delete.
+This leaves the first command unmarked for the placement sweep. -/
+theorem startAll (A : List Pr) (n : ℕ) (x : Bool) (f : ℕ) (b : ℤ) :
+    Rq (Tstart A (List.replicate (n+1) true) (uP x :: List.replicate f fuelP) b)
+      (zc .D b (fuelP :: blank :: cmdTape A (List.replicate n true) true [])
+        (Dtail f) true) := by
+  unfold Tstart
+  rw [List.reverse_replicate, List.map_replicate]
+  refine kL (Xv := .T) (X := fun _ => .U) (fun _ => fuelP) (by decide)
+    (fun _ => by decide) (by rfl) (by decide) (by fa) ?_
+  rw [List.map_replicate, List.reverse_replicate, List.replicate_succ, List.cons_append]
+  iterate 5 stp
+  refine Rq.of_r (r' := (List.replicate n fuelP ++ [blank]) ++
+    uP x :: List.replicate f fuelP) ?_ (by simp [blank])
+  refine kR (Xv := .AN) id (by decide) (by decide) (by fa) ?_
   stp; stp
-  refine Rq.of_l (l' := (Lft A0 j).reverse) (markL A0 j (w ++ [false]) Rt b) ?_
-  simp [Lft]
+  cases f <;> simp only [List.replicate_zero, List.replicate_succ, zc_blank] <;> stp
+  all_goals exact Rq.fin (by simp [cmdTape]) rfl
 
-/-! ## The walk back (v17): cell-level, states `B2v`, `B1v`, `B1f` (no `B2f`)
+/-- The return walk clears exactly the flag of the executed command. -/
+theorem nextCommand (A : List Pr) (rd : List Bool) (op : Bool) (ur : List Bool)
+    (d : ℕ) (x : Bool) (r : List Pr) (b : ℤ) :
+    Rq (zc .BK b (ur.map uP ++ fuelP :: A)
+      (uP op :: ((rd.map rP).reverse ++ blank :: (List.replicate d fuelP ++ uP x :: r))) false)
+      (Nx A (rd ++ [op]) ur (blank :: (List.replicate d fuelP ++ uP x :: r)) b) := by
+  refine Rq.trans ?_ (normalizeCur A _ ur d x r b (by simp))
+  cases ur <;> simp only [List.map_nil, List.nil_append, List.map_cons, List.cons_append] <;> stp
+  all_goals exact Rq.fin rfl (by simp)
 
-`B2v` skips `1` cells; on a `0` it steps right and `B1v` looks at the cell it came from.
-`B1v` skips `0` cells; `B1f` checks the cell left of a `1`: `1 1` is `S`, otherwise back to `B2v`.
-Over data pairs (`f = 1`) the walker stays in `B2v`; over `f = 0` pairs it ends a pair in `B1v`
-iff the pair is `RS = 00`. So it stops at `S` when the pair right of `S` is `RS`. -/
 
-theorem zc_app_blank (q : Q) (b : ℤ) (l r : List Pr) (s : Bool) :
-    zc q b l (r ++ [blank]) s = zc q b l r s := by
-  simp only [zc, ← List.append_assoc, tapeOf_blank]
 
-/-- One data pair (`f = 1`) in mode `B2v`; the pair to its right has `f = 1`. -/
-theorem stepD {b : ℤ} (p' : Pr) (l : List Pr) (d : Bool) (a : Pr) (r : List Pr) (ha : a.1 = true)
-    {c : GCfg (Fin 74)} (k : Rq (zc .B2v b l (p' :: (true, d) :: a :: r) true) c) :
-    Rq (zc .B2v b (p' :: l) ((true, d) :: a :: r) true) c := by
-  obtain ⟨a1, a2⟩ := a
-  simp only at ha; subst ha
-  cases d
-  · stp; stp; stp; stp; exact k
-  · stp; stp; exact k
+/-- Cleanup walks over all pairs except the stop marker 00. -/
+inductive SafeRB : List Pr → Prop
+  | nil : SafeRB []
+  | one (x : Bool) {ys : List Pr} : SafeRB ys → SafeRB ((x, true) :: ys)
+  | zero {ys : List Pr} : SafeRB ys → SafeRB ((true, false) :: ys)
 
-/-- One `f = 0` pair in mode `B1v` or `B2v`; it ends in `B1v` iff the pair is `00`. -/
-theorem stepZ {b : ℤ} {M : Q} (hM : M = .B1v ∨ M = .B2v) (p' : Pr) (l : List Pr) (v : Bool)
-    (r : List Pr) {c : GCfg (Fin 74)}
-    (k : Rq (zc (if v then .B2v else .B1v) b l (p' :: (false, v) :: r) true) c) :
-    Rq (zc M b (p' :: l) ((false, v) :: r) true) c := by
-  rcases hM with rfl | rfl <;> cases v <;>
-    simp only [Bool.false_eq_true, ite_false, ite_true] at k
-  · stp; stp; exact k
-  · stp; stp; exact k
-  · stp
-    rcases r with _ | ⟨⟨a1, a2⟩, r⟩
-    · rw [zc_blank]
-      stp; stp; stp
-      rw [show ((p' :: (false, false) :: [(false, blank.2)] : List Pr)) =
-        [p', (false, false)] ++ [blank] from rfl, zc_app_blank]
-      exact k
-    · cases a1
-      · stp; stp; stp; exact k
-      · stp; stp; stp; stp; stp; exact k
-  · stp; stp; stp; stp; exact k
+theorem safeRB_ones {ys : List Pr} (h : ∀ y ∈ ys, y.2 = true) : SafeRB ys := by
+  induction ys with
+  | nil => exact .nil
+  | cons p ys ih =>
+    obtain ⟨x, y⟩ := p
+    have : y = true := h (x, y) (by simp)
+    subst y
+    exact .one x (ih fun p hp => h p (List.mem_cons_of_mem _ hp))
 
-/-- Walk over data pairs (nearest first `x :: xs`) in mode `B2v`. -/
-theorem walkD {b : ℤ} : ∀ (xs : List Pr) (x q : Pr) (l : List Pr) (a : Pr) (r : List Pr),
-    (∀ y ∈ x :: xs, y.1 = true) → a.1 = true → ∀ {c : GCfg (Fin 74)},
-    Rq (zc .B2v b l (q :: (x :: xs).reverse ++ a :: r) true) c →
-    Rq (zc .B2v b (xs ++ q :: l) (x :: a :: r) true) c
-  | [], x, q, l, a, r, hf, ha, c, k => by
-    obtain ⟨x1, d⟩ := x
-    have : x1 = true := hf (x1, d) (by simp)
-    subst this
-    exact stepD q l d a r ha (by simpa using k)
-  | y :: ys, x, q, l, a, r, hf, ha, c, k => by
-    obtain ⟨x1, d⟩ := x
-    have : x1 = true := hf (x1, d) (by simp)
-    subst this
-    refine stepD y (ys ++ q :: l) d a r ha ?_
-    exact walkD ys y q l (true, d) (a :: r) (fun z hz => hf z (List.mem_cons_of_mem _ hz)) rfl
-      (by simpa using k)
+theorem safeRB_data {ys : List Pr} (h : SafeRB ys) :
+    ∀ D : List Bool, SafeRB (D.map uP ++ uP true :: ys)
+  | [] => .one _ h
+  | true :: D => .one _ (safeRB_data h D)
+  | false :: D => .zero (safeRB_data h D)
 
-/-- Walk over `f = 0` pairs (nearest first `x :: xs`) whose farthest pair is `00`. -/
-theorem walkZ {b : ℤ} : ∀ (xs : List Pr) (x q : Pr) (l r : List Pr) (M : Q),
-    (M = .B1v ∨ M = .B2v) → (∀ y ∈ x :: xs, y.1 = false) →
-    (x :: xs).getLast? = some (false, false) → ∀ {c : GCfg (Fin 74)},
-    Rq (zc .B1v b l (q :: (x :: xs).reverse ++ r) true) c →
-    Rq (zc M b (xs ++ q :: l) (x :: r) true) c
-  | [], x, q, l, r, M, hM, _, hl, c, k => by
-    have : x = (false, false) := by simpa using hl
-    subst this
-    exact stepZ hM q l false r (by simpa using k)
-  | y :: ys, x, q, l, r, M, hM, hf, hl, c, k => by
-    obtain ⟨x1, v⟩ := x
-    have : x1 = false := hf (x1, v) (by simp)
-    subst this
-    refine stepZ hM y (ys ++ q :: l) v r ?_
-    exact walkZ ys y q l ((false, v) :: r) _ (by cases v <;> simp)
-      (fun z hz => hf z (List.mem_cons_of_mem _ hz)) (by simpa using hl) (by simpa using k)
-
-/-- Entering the walk back in mode `B1v` from `Y` at the `f` of `z`, over `f = 0` pairs `rys`
-(nearest first) whose farthest pair is `00` (or none), to `S`. -/
-theorem kB {Y M : Q} {z : Pr} {w : Bool} {b : ℤ} (hY : δr Y z.1 = some (w, false, M))
-    (hYq : Y ≠ .Ff1) {rys : List Pr} {q : Pr} {l r : List Pr} {c : GCfg (Fin 74)}
-    (hM : M = .B1v ∨ (M = .B2v ∧ rys ≠ []))
-    (hf : ∀ x ∈ rys, x.1 = false) (hl : rys = [] ∨ rys.getLast? = some (false, false))
-    (k : Rq (zc .B1v b l (q :: rys.reverse ++ (w, z.2) :: r) true) c) :
+/-- Both rollback and cleanup turn the scanned pairs into fuel. -/
+theorem kRB {b : ℤ} (rys : List Pr) {Y : Q} {z : Pr} {w : Bool} (q : Pr) (l r : List Pr)
+    (hY : δr Y z.1 = some (w, false, .BQ)) (hYq : Y ≠ .y) (hx : SafeRB rys)
+    {c : GCfg (Fin 45)}
+    (k : Rq (zc .BQ b l (q :: (rys.map (fun _ => fuelP)).reverse ++ (w, z.2) :: r) true) c) :
     Rq (zc Y b (rys ++ q :: l) (z :: r) false) c := by
-  rcases rys with _ | ⟨x, xs⟩
-  · rcases hM with rfl | ⟨-, hne⟩
-    · exact cFL hY hYq (by simpa using k)
-    · exact absurd rfl hne
-  · refine cFL hY hYq ?_
-    refine walkZ xs x q l ((w, z.2) :: r) M (hM.imp id (fun h => h.1)) hf ?_ k
-    rcases hl with h | h
-    · simp at h
-    · exact h
-
-/-- Entering the walk back in mode `B2v` (after an append, `Y = Ef` writes `f := 1`) over data
-pairs `rys` (nearest first, nonempty). -/
-theorem kD {Y : Q} {z : Pr} {b : ℤ} (hY : δr Y z.1 = some (true, false, .B2v))
-    (hYq : Y ≠ .Ff1) {rys : List Pr} {q : Pr} {l r : List Pr} {c : GCfg (Fin 74)}
-    (hne : rys ≠ []) (hf : ∀ x ∈ rys, x.1 = true)
-    (k : Rq (zc .B2v b l (q :: rys.reverse ++ (true, z.2) :: r) true) c) :
-    Rq (zc Y b (rys ++ q :: l) (z :: r) false) c := by
-  obtain ⟨x, xs, rfl⟩ := List.exists_cons_of_ne_nil hne
-  exact cFL hY hYq (walkD xs x q l (true, z.2) r hf rfl k)
-
-/-- From `B1v` at `S.v`: back to the cursor, program not finished (`Z` unread). -/
-theorem backC0 (A0 : List Pr) (j : ℕ) (r0 : List Bool) (c0 : Bool) (u : List Bool)
-    (Rt : List Pr) (b : ℤ) :
-    Rq (zc .B1v b (((u ++ [false]).map uP).reverse ++ ((r0 ++ [c0]).map rP).reverse ++
-        (Lft A0 j).reverse) (Sp :: Rt) true)
-      (CurC A0 j (r0 ++ [c0]) (u ++ [false]) Rt b) := by
-  unfold CurC
-  stp
-  refine Rq.of_l (l' := uP false :: ((u.map uP).reverse ++ rP c0 ::
-    ((r0.map rP).reverse ++ (Lft A0 j).reverse))) ?_ (by simp)
-  -- B1f at S.f -> B3v/B3f at Z (unread): bounce right (WLv at Z.v, WM at S.f), back to B4v/B4f
-  stp; stp; stp; stp; stp; stp
-  refine kL (Xv := .B4v) (X := fun _ => .B4f) id (by decide) (fun _ => by decide) (by rfl)
-    (by decide) (by fa) ?_
-  stp; stp; stp
-  exact Rq.fin (by simp) (by simp)
-
-/-- From `B1v` at `S.v`: back to the cursor at a cycle end (`Z` read): wrap, mark. -/
-theorem backW0 (A0 : List Pr) (j : ℕ) (r0 : List Bool) (Rt : List Pr) (b : ℤ) :
-    Rq (zc .B1v b (((r0 ++ [false]).map rP).reverse ++ (Lft A0 j).reverse) (Sp :: Rt) true)
-      (CurC A0 j [] (r0 ++ [false]) Rt b) := by
-  stp
-  refine Rq.of_l (l' := rP false :: (((r0.map rP).reverse ++ rP false ::
-    List.replicate j (rP true)) ++ Sp :: A0.reverse)) ?_ (by simp [Lft])
-  stp; stp
-  refine kL (Xv := .B3v) (X := fun _ => .B3f) id (by decide) (fun _ => by decide) (by rfl)
-    (by decide) (by fa) ?_
-  stp; stp; stp
-  refine Rq.of_r (r' := List.replicate j (rP true) ++ (rP false :: ((r0 ++ [false]).map rP ++
-    Sp :: Rt))) ?_ (by simp)
-  refine kR (X := .WL) (Xv := .WLv) id (by decide) (by decide) (by fa) ?_
-  stp; stp
-  refine Rq.of_l (l' := (Lft A0 j).reverse) (markL A0 j (r0 ++ [false]) _ b) ?_
-  simp [Lft]
-
-theorem getLast_rev_head {Y' : List Pr} (h : Y' = [] ∨ Y'.head? = some (false, false)) :
-    Y'.reverse = [] ∨ Y'.reverse.getLast? = some (false, false) := by
-  rcases h with rfl | h
-  · simp
-  · right; rw [List.getLast?_reverse]; exact h
-
-/-- Back to the cursor, program not finished (`Z` unread). -/
-theorem backC {Y M : Q} {z : Pr} {w : Bool} (hY : δr Y z.1 = some (w, false, M))
-    (hYq : Y ≠ .Ff1) (A0 : List Pr) (j : ℕ) (r0 : List Bool) (c0 : Bool) (u : List Bool)
-    (Y' R : List Pr) (hM : M = .B1v ∨ (M = .B2v ∧ Y' ≠ [])) (hY' : ∀ y ∈ Y', y.1 = false)
-    (hl : Y' = [] ∨ Y'.head? = some (false, false)) (b : ℤ) :
-    Rq (zc Y b (Y'.reverse ++ Sp :: (((u ++ [false]).map uP).reverse ++
-        ((r0 ++ [c0]).map rP).reverse ++ (Lft A0 j).reverse)) (z :: R) false)
-      (CurC A0 j (r0 ++ [c0]) (u ++ [false]) (Y' ++ (w, z.2) :: R) b) := by
-  refine kB hY hYq (hM.imp id (fun h => ⟨h.1, by simpa using h.2⟩)) (fa_rev hY') (getLast_rev_head hl) ?_
-  refine Rq.of_r (r' := Sp :: (Y' ++ (w, z.2) :: R)) (backC0 A0 j r0 c0 u _ b) (by simp)
-
-/-- Back to the cursor at a cycle end (`Z` read): wrap, mark, cursor on the first pair. -/
-theorem backW {Y M : Q} {z : Pr} {w : Bool} (hY : δr Y z.1 = some (w, false, M))
-    (hYq : Y ≠ .Ff1) (A0 : List Pr) (j : ℕ) (r0 : List Bool)
-    (Y' R : List Pr) (hM : M = .B1v ∨ (M = .B2v ∧ Y' ≠ [])) (hY' : ∀ y ∈ Y', y.1 = false)
-    (hl : Y' = [] ∨ Y'.head? = some (false, false)) (b : ℤ) :
-    Rq (zc Y b (Y'.reverse ++ Sp :: (((r0 ++ [false]).map rP).reverse ++ (Lft A0 j).reverse))
-        (z :: R) false)
-      (CurC A0 j [] (r0 ++ [false]) (Y' ++ (w, z.2) :: R) b) := by
-  refine kB hY hYq (hM.imp id (fun h => ⟨h.1, by simpa using h.2⟩)) (fa_rev hY') (getLast_rev_head hl) ?_
-  refine Rq.of_r (r' := Sp :: (Y' ++ (w, z.2) :: R)) (backW0 A0 j r0 _ b) (by simp)
-
-/-! ## v18 walks: the delete walk `F1d`/`WL`/`WLv` and the `Bk` walk `Bk1f`/`Bk2v`/`Bk2f` -/
-
-/-- The delete walk over `f = 1` pairs ending with `S`: `F1d` or `WLv` at `f` (write back, R, `WL`);
-`WL` at `v`: on 1 to `F1d`, on 0 to `WLv`. -/
-theorem walkF {b : ℤ} : ∀ (ys : List Pr) (M : Q) (l r : List Pr), (M = .F1d ∨ M = .WLv) →
-    (∀ p ∈ ys, p.1 = true) → ∀ {c : GCfg (Fin 74)},
-    Rq (zc .F1d b ((ys ++ [Sp]).reverse ++ l) r false) c →
-    Rq (zc M b l ((ys ++ [Sp]) ++ r) false) c
-  | [], M, l, r, hM, _, c, k => by
-    simp only [List.nil_append, List.reverse_cons, List.reverse_nil, List.singleton_append] at k ⊢
-    rcases hM with rfl | rfl <;> (stp; stp; exact k)
-  | y :: ys, M, l, r, hM, hf, c, k => by
-    obtain ⟨y1, v⟩ := y
-    have : y1 = true := hf (y1, v) (by simp)
-    subst this
-    have IH := walkF ys (if v then .F1d else .WLv) ((true, v) :: l) r (by cases v <;> simp)
-      (fun p hp => hf p (List.mem_cons_of_mem _ hp)) (c := c) (by simpa using k)
-    simp only [List.cons_append]
-    rcases hM with rfl | rfl <;> cases v <;>
-      simp only [Bool.false_eq_true, ite_false, ite_true] at IH <;> (stp; stp; exact IH)
-
-/-- The `Bk` walk over `f = 0` pairs ending with `RS = 00`: `Bk1f` or `Bk2f` at `f` (0, R, `Bk2v`);
-`Bk2v` at `v`: on 1 to `Bk1f`, on 0 to `Bk2f`. Same result as `cross'` with `Bk2f`. -/
-theorem crossB {b : ℤ} : ∀ (ys : List Pr) (M : Q) (l r : List Pr), (M = .Bk1f ∨ M = .Bk2f) →
-    (∀ y ∈ ys, y.1 = false) → ∀ {c : GCfg (Fin 74)},
-    Rq (zc .Bk2f b (((ys ++ [(false, false)]).map (fun y => (false, y.2))).reverse ++ l) r false) c →
-    Rq (zc M b l ((ys ++ [(false, false)]) ++ r) false) c
-  | [], M, l, r, hM, _, c, k => by
-    simp only [List.nil_append, List.map_cons, List.map_nil, List.reverse_cons, List.reverse_nil,
-      List.singleton_append] at k ⊢
-    rcases hM with rfl | rfl <;> (stp; stp; exact k)
-  | y :: ys, M, l, r, hM, hf, c, k => by
-    obtain ⟨y1, v⟩ := y
-    have : y1 = false := hf (y1, v) (by simp)
-    subst this
-    have IH := crossB ys (if v then .Bk1f else .Bk2f) ((false, v) :: l) r (by cases v <;> simp)
-      (fun p hp => hf p (List.mem_cons_of_mem _ hp)) (c := c) (by simpa using k)
-    simp only [List.cons_append]
-    rcases hM with rfl | rfl <;> cases v <;>
-      simp only [Bool.false_eq_true, ite_false, ite_true] at IH <;> (stp; stp; exact IH)
-
-/-! ## v19 walks: the C borrow (`Cv`/`Cf1`/`Wlf`/`Q1f`), F-walk phase 3 (`Ff3`/`K2v`/`K2f`/`Fv3`), the
-`K` walk with `K2v` writing 1 -/
-
-/-- The borrow walk of the C decrement over `10` pairs (nearest first): `Cv` on `v = 0` -> `Cf1` ->
-`Wlf` (bounce on the `v` just set to 1) -> `Q1f` -> `Cv` on the next pair left; entered from `Y`
-on the `f` of `z`. -/
-theorem kC {b : ℤ} : ∀ (rys : List Pr) {Y : Q} {z : Pr} {w : Bool} (q : Pr) (l r : List Pr),
-    δr Y z.1 = some (w, false, .Cv) → Y ≠ .Ff1 → (∀ x ∈ rys, x = (true, false)) →
-    ∀ {c : GCfg (Fin 74)},
-    Rq (zc .Cv b l (q :: (rys.map (fun _ => Sp)).reverse ++ (w, z.2) :: r) true) c →
-    Rq (zc Y b (rys ++ q :: l) (z :: r) false) c
-  | [], _, _, _, _, _, _, hY, hYq, _, _, k => cFL hY hYq (by simpa using k)
-  | x :: xs, Y, z, w, q, l, r, hY, hYq, hx, c, k => by
-    have : x = (true, false) := hx x (by simp)
-    subst this
+  induction hx generalizing Y z w r with
+  | nil => exact cFL hY hYq (by simpa using k)
+  | one x _ ih =>
     refine cFL hY hYq ?_
-    stp; stp; stp
-    exact kC xs (Y := .Q1f) (z := Sp) (w := true) q l ((w, z.2) :: r) (by rfl) (by decide)
-      (fun y hy => hx y (List.mem_cons_of_mem _ hy)) (by simpa using k)
-
-/-- v23 quiet end: from `Cf1` on the `f` of a `01` pair followed by `k` pairs `11`, the bounce
-`Cf1 -> K2f -> Wc2f -> Cf1` shifts the hole one cell per three steps: the run ends as `11...11 10`
-and `K2f` arrives on the `f` of the next pair (`f = 0`). -/
-theorem kBn {b : ℤ} : ∀ (k : ℕ) (z : Bool) (l r : List Pr) {c : GCfg (Fin 74)},
-    Rq (zc .K2f b ((true, false) :: (List.replicate k Sp ++ l)) ((false, z) :: r) false) c →
-    Rq (zc .Cf1 b l ((false, true) :: (List.replicate k Sp ++ (false, z) :: r)) false) c
-  | 0, z, l, r, c, h => by
-    simp only [List.replicate_zero, List.nil_append] at h ⊢
-    stp; stp; stp; stp; exact h
-  | k + 1, z, l, r, c, h => by
-    have IH := kBn k z (Sp :: l) r (c := c) (by
-      rw [List.replicate_succ'] at h; simpa using h)
-    simp only [List.replicate_succ, List.cons_append]
-    stp; stp; stp; stp; stp; stp; exact IH
-
-/-- v23: the left walk `Fv4` over `f = 1` pairs; on each, `Ff4` on 1 detours `Wc2f -> Kq` (same
-effect as the old `Ff4` row: `f := 0`, `v := 1`). -/
-theorem kL4 {b : ℤ} : ∀ (rys : List Pr) {Y : Q} {z : Pr} {w : Bool} (q : Pr) (l r : List Pr),
-    δr Y z.1 = some (w, false, .Fv4) → Y ≠ .Ff1 → (∀ x ∈ rys, x.1 = true) →
-    ∀ {c : GCfg (Fin 74)},
-    Rq (zc .Fv4 b l (q :: (rys.map (fun _ => fuelP)).reverse ++ (w, z.2) :: r) true) c →
-    Rq (zc Y b (rys ++ q :: l) (z :: r) false) c
-  | [], _, _, _, _, _, _, hY, hYq, _, _, k => cFL hY hYq (by simpa using k)
-  | x :: xs, Y, z, w, q, l, r, hY, hYq, hx, c, k => by
-    obtain ⟨x1, x2⟩ := x
-    have : x1 = true := hx (x1, x2) (by simp)
-    subst this
+    stp
+    exact ih (Y := .C) (z := (x, true)) (w := false) ((w, z.2) :: r)
+      (by cases x <;> rfl) (by decide) (by simpa using k)
+  | zero _ ih =>
     refine cFL hY hYq ?_
-    have IH := kL4 xs (Y := .Kq) (z := (true, true)) (w := false) q l ((w, z.2) :: r) (by rfl)
-      (by decide) (fun y hy => hx y (List.mem_cons_of_mem _ hy)) (c := c) (by simpa using k)
-    cases x2 <;> (stp; stp; stp; exact IH)
+    stp
+    exact ih (Y := .BS) (z := Sp) (w := false) ((w, z.2) :: r)
+      (by rfl) (by decide) (by simpa using k)
 
-/-- Phase 3 of the F-walk over `f = 0` pairs (nearest first), v22: `Ff2` on `f = 0`
--> `K2v` on the `v` to the left (:= 1) -> `K2f` (back on the `f` it set to 1, restores 0) -> `Wc2f`
-on that `v` (1) -> `Kq` on the next `f`. On `f = 0` `Kq` bounces (`Fv2` on the `v`, `Ff2` on the
-`f`) and the walk goes on; the lemma ends in `Kq` on the `f` of `q`, whose `v` `K2v` has set to 1. -/
-theorem kF3 {b : ℤ} : ∀ (rys : List Pr) (z2 : Bool) (q : Pr) (l r : List Pr),
-    (∀ x ∈ rys, x.1 = false) → ∀ {c : GCfg (Fin 74)},
-    Rq (zc .Kq b l ((q.1, true) :: (rys.map (fun _ => fuelP)).reverse ++ (false, z2) :: r) false) c →
-    Rq (zc .Ff2 b (rys ++ q :: l) ((false, z2) :: r) false) c
-  | [], z2, q, l, r, _, c, k => by
-    obtain ⟨q1, q2⟩ := q
-    simp only [List.nil_append, List.map_nil, List.reverse_nil] at k ⊢
-    cases q2 <;> (stp; stp; stp; stp; exact k)
-  | x :: xs, z2, q, l, r, hf, c, k => by
-    obtain ⟨x1, x2⟩ := x
-    have : x1 = false := hf (x1, x2) (by simp)
-    subst this
-    have IH := kF3 xs true q l ((false, z2) :: r)
-      (fun y hy => hf y (List.mem_cons_of_mem _ hy)) (c := c) (by simpa using k)
-    simp only [List.cons_append]
-    cases x2 <;> (stp; stp; stp; stp; stp; stp; exact IH)
-
-/-- Like `cross`, with `X2v` writing 1 on every `v`. -/
-theorem cross1 {X2 X2v : Q} {wf : Bool} {b : ℤ} (h2 : δr X2 false = some (wf, true, X2v))
-    (hv : ∀ c, δr X2v c = some (true, true, X2)) (q2 : X2 ≠ .Ff1) (q3 : X2v ≠ .Ff1) :
-    ∀ (Y0 : List Pr) (M : Q) (l r : List Pr), δr M false = some (wf, true, X2v) → M ≠ .Ff1 →
-    (∀ y ∈ Y0, y.1 = false) → Y0 ≠ [] → ∀ {c : GCfg (Fin 74)},
-    Rq (zc X2 b ((Y0.map (fun _ => (wf, true))).reverse ++ l) r false) c →
-    Rq (zc M b l (Y0 ++ r) false) c
-  | [], _, _, _, _, _, _, hne, _, _ => absurd rfl hne
-  | y :: ys, M, l, r, hM, hMq, hf, _, c, k => by
-    obtain ⟨y1, y2⟩ := y
-    have : y1 = false := hf (y1, y2) (by simp)
-    subst this
-    refine cFR hM hMq ?_
-    refine cVR (hv y2) q3 ?_
-    rcases ys with _ | ⟨y', ys'⟩
-    · simpa using k
-    · exact cross1 h2 hv q2 q3 (y' :: ys') X2 _ r h2 q2
-        (fun z hz => hf z (List.mem_cons_of_mem _ hz)) (by simp) (by simpa using k)
-
-/-! ## v20 walks: the append-1 walk (`F1a1`/`F1a1v`/`F1a1w`) and the walk after a rename (`Xv` ->
-`F1a1`, then `F1a1v` at `f`, joining the `Bk` walk at the first `00` pair) -/
-
-/-- The append-1 walk over `f = 1` pairs ending with `S`: `F1a1` or `F1a1w` at `f` (1, R, `F1a1v`);
-`F1a1v` at `v`: on 0 to `F1a1`, on 1 to `F1a1w`. Ends in `F1a1w` after `S`. -/
-theorem walkA1 {b : ℤ} : ∀ (ys : List Pr) (M : Q) (l r : List Pr), (M = .F1a1 ∨ M = .F1a1w) →
-    (∀ p ∈ ys, p.1 = true) → ∀ {c : GCfg (Fin 74)},
-    Rq (zc .F1a1w b ((ys ++ [Sp]).reverse ++ l) r false) c →
-    Rq (zc M b l ((ys ++ [Sp]) ++ r) false) c
-  | [], M, l, r, hM, _, c, k => by
-    simp only [List.nil_append, List.reverse_cons, List.reverse_nil, List.singleton_append] at k ⊢
-    rcases hM with rfl | rfl <;> (stp; stp; exact k)
-  | y :: ys, M, l, r, hM, hf, c, k => by
-    obtain ⟨y1, v⟩ := y
-    have : y1 = true := hf (y1, v) (by simp)
-    subst this
-    have IH := walkA1 ys (if v then .F1a1w else .F1a1) ((true, v) :: l) r (by cases v <;> simp)
-      (fun p hp => hf p (List.mem_cons_of_mem _ hp)) (c := c) (by simpa using k)
-    simp only [List.cons_append]
-    rcases hM with rfl | rfl <;> cases v <;>
-      simp only [Bool.false_eq_true, ite_false, ite_true] at IH <;> (stp; stp; exact IH)
-
-/-- Next state of the walk `crossA` after a pair with `v`. -/
-def nxA (M : Q) (v : Bool) : Q := if v then (if M = .F1a1v then .F1a1v else .Bk1f) else .Bk2f
-
-/-- The `Bk` walk over `f = 0` pairs ending with `00`, entered in `Bk1f`, `Bk2f` or `F1a1v` (at `f`):
-`F1a1v` -> `F1a1` at `v`: on 1 back to `F1a1v`, on 0 to `Bk2f`; from there as `crossB`. -/
-theorem crossA {b : ℤ} : ∀ (ys : List Pr) (M : Q) (l r : List Pr),
-    (M = .Bk1f ∨ M = .Bk2f ∨ M = .F1a1v) →
-    (∀ y ∈ ys, y.1 = false) → ∀ {c : GCfg (Fin 74)},
-    Rq (zc .Bk2f b (((ys ++ [(false, false)]).map (fun y => (false, y.2))).reverse ++ l) r false) c →
-    Rq (zc M b l ((ys ++ [(false, false)]) ++ r) false) c
-  | [], M, l, r, hM, _, c, k => by
-    simp only [List.nil_append, List.map_cons, List.map_nil, List.reverse_cons, List.reverse_nil,
-      List.singleton_append] at k ⊢
-    rcases hM with rfl | rfl | rfl <;> (stp; stp; exact k)
-  | y :: ys, M, l, r, hM, hf, c, k => by
-    obtain ⟨y1, v⟩ := y
-    have : y1 = false := hf (y1, v) (by simp)
-    subst this
-    have IH := crossA ys (nxA M v) ((false, v) :: l) r
-      (by rcases hM with rfl | rfl | rfl <;> cases v <;> simp [nxA])
-      (fun p hp => hf p (List.mem_cons_of_mem _ hp)) (c := c) (by simpa using k)
-    simp only [List.cons_append]
-    rcases hM with rfl | rfl | rfl <;> cases v <;> simp only [nxA] at IH <;> (stp; stp; exact IH)
-
-/-! ## v21: the failure walk's detour on `00` pairs -/
-
-/-- `Fv1` on the `v` of a `00` pair: `PlDf` (at `f`) -> `PlDv` (at `v`) -> `Dn` (at `f`, 0) -> `PlRv`
-(at `v`, := 1) -> `Ff1` at `f`: the pair becomes fuel, as `Fv1` on 1 would leave it. -/
-theorem detour {b : ℤ} {l r : List Pr} :
-    Rq (zc .Fv1 b l ((false, false) :: r) true) (zc .Ff1 b l ((false, true) :: r) false) := by
-  stp; stp; stp; stp; stp; exact Rq.refl _
-
-/-- `wLa` for the failure walk phase 1 (`Fv1`/`Ff1`) over `f = 0` pairs, with the detour on `00`. -/
-theorem wLa1 {b : ℤ} :
-    ∀ (rys : List Pr) {Y : Q} {z : Pr} {w : Bool} (q : Pr) (l r : List Pr),
-    δr Y z.1 = some (w, false, .Fv1) → (∀ x ∈ rys, x.1 = false) →
-    Ra (zc Y b (rys ++ q :: l) (z :: r) false)
-      (zc .Fv1 b l (q :: (rys.map (fun _ => fuelP)).reverse ++ (w, z.2) :: r) true)
-  | [], Y, z, w, q, l, r, hY, _ => by
-    have := sFL (b := b) (l := l) (r := r) (p' := q) hY
-    simp only [List.nil_append, List.map_nil, List.reverse_nil]; exact ⟨1, _, this⟩
-  | x :: xs, Y, z, w, q, l, r, hY, h => by
-    obtain ⟨x1, x2⟩ := x
-    have hx : x1 = false := h (x1, x2) (by simp)
-    subst hx
-    have s1 := sFL (b := b) (l := xs ++ q :: l) (r := r) (p' := (false, x2)) hY
-    have s2 : Ra (zc .Fv1 b (xs ++ q :: l) ((false, x2) :: (w, z.2) :: r) true)
-        (zc .Ff1 b (xs ++ q :: l) ((false, true) :: (w, z.2) :: r) false) := by
-      cases x2
-      · exact Rq.ra detour
-      · exact ⟨1, _, sVL (b := b) (l := xs ++ q :: l) (r := (w, z.2) :: r) (p := (false, true))
-          (q := .Fv1) (q' := .Ff1) (w := true) (by rfl)⟩
-    have s3 := wLa1 (b := b) xs (Y := .Ff1) (z := (false, true)) (w := false) q l
-      ((w, z.2) :: r) (by rfl) (fun y hy => h y (by simp [hy]))
-    have := ((Ra.trans ⟨1, _, s1⟩ s2)).trans s3
-    simpa using this
-
-end Sub
-end BBB
+end BBB.Sub

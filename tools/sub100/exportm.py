@@ -25,7 +25,7 @@ def parse(t):
 if __name__ == '__main__':
     MACH = os.environ.get('MACH', 'm9')
     MOD = importlib.import_module(MACH)
-    M = pickle.load(open('merged_%s.pkl' % MACH, 'rb'))
+    M = MOD.merge()[1] if hasattr(MOD, "merge") else pickle.load(open('merged_%s.pkl' % MACH, 'rb'))
     def find(o):
         return [q for q in M if o in q.split('|')][0]
     START, BEEP = find(MOD.START), find(MOD.BEEP)

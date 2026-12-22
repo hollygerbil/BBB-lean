@@ -2,111 +2,209 @@ import BBB.SubPh3
 import BBB.SubExh
 
 /-!
-# sub100: the machine runs the guest
+# The machine runs the cyclic guest
 
-Designed by Claude (Anthropic) under Alon Yuval's direction.
-
-`CurB ... s`: the cursor configuration of the guest state `s` (program `p`, `F` fuel pairs at the
-start of the run, `1 + app - |D|` dead pairs, `F - app` fuel pairs left).
-`run_halt`: a run that halts with `r ≤ F` appends ends at the next code start.
-`run_exh`: a run that exhausts ends, after the rollback, at the next code start.
+The guest begins immediately after the first zero of the physical
+program in reverse order. The logical and physical program counters
+therefore wrap at different places. The invariant in `AtCommand` compares
+the entire cyclic word starting at the current command.
 -/
 
-namespace BBB
-namespace Sub
+namespace BBB.Sub
 
 open V2
 
-def CurB (A0 : List Pr) (j : ℕ) (p com : List Bool) (F : ℕ) (b : ℤ) (s : BS) : GCfg (Fin 74) :=
-  CurC A0 j (p.take s.pc) (p.drop s.pc) (Rr com (1 + s.app - s.D.length) s.D (F - s.app)) b
+private def cyclic (p : List Bool) (pc : ℕ) := p.drop pc ++ p.take pc
 
-theorem split1 {p : List Bool} {pc : ℕ} (h : pc < p.length) :
-    p.drop pc = p.getD pc false :: p.drop (pc + 1) := by
-  rw [List.drop_eq_getElem_cons h, List.getD_eq_getElem _ _ h]
+private theorem cycle_step {p : List Bool} {pc : ℕ} {x : Bool} {xs : List Bool}
+    (h : pc < p.length) (hc : cyclic p pc = x :: xs) :
+    p.getD pc false = x ∧ cyclic p (nx p (pc + 1)) = xs ++ [x] := by
+  unfold cyclic at hc ⊢
+  rw [List.drop_eq_getElem_cons h, List.cons_append] at hc
+  obtain ⟨rfl, rfl⟩ := List.cons.inj hc
+  refine ⟨List.getD_eq_getElem _ _ h, ?_⟩
+  unfold nx
+  split
+  · rw [List.take_add_one, List.getElem?_eq_getElem h]
+    simp
+  · have he : pc + 1 = p.length := by omega
+    simp [he]
 
-theorem take1 {p : List Bool} {pc : ℕ} (h : pc < p.length) :
-    p.take (pc + 1) = p.take pc ++ [p.getD pc false] := by
-  rw [List.take_succ, List.getElem?_eq_getElem h, List.getD_eq_getElem _ _ h]; rfl
+private def AtCommand (A : List Pr) (P : List Bool) (b : ℤ) (start : GCfg (Fin 45))
+    (w : List Bool) (Rt : List Pr) : Prop :=
+  ∃ rd x ur, P.reverse.map Bool.not = rd ++ x :: ur ∧
+    w = x :: (ur ++ rd) ∧ Rq start (CurC A rd (x :: ur) Rt b)
 
-theorem Nx_eq (A0 : List Pr) (j : ℕ) (p : List Bool) (q : ℕ) (hq : q ≤ p.length)
-    (Rt : List Pr) (b : ℤ) :
-    Nx A0 j (p.take q) (p.drop q) Rt b = CurC A0 j (p.take (nx p q)) (p.drop (nx p q)) Rt b := by
-  unfold Nx nx
-  by_cases h : q < p.length
-  · rw [if_neg (by simp; omega), if_pos h]
-  · have : q = p.length := by omega
-    subst this
-    rw [if_pos (by simp), if_neg h]; simp
+private theorem atNext {A : List Pr} {P : List Bool} {b : ℤ} {start : GCfg (Fin 45)}
+    {w rd ur : List Bool} {Rt : List Pr}
+    (hr : rd ≠ []) (hp : P.reverse.map Bool.not = rd ++ ur) (hw : w = ur ++ rd)
+    (h : Rq start (Nx A rd ur Rt b)) : AtCommand A P b start w Rt := by
+  cases ur with
+  | nil =>
+    cases rd with
+    | nil => contradiction
+    | cons x rd => exact ⟨[], x, rd, by simpa using hp, by simpa using hw, h⟩
+  | cons x ur => exact ⟨rd, x, ur, hp, hw, h⟩
 
-theorem last_true {p : List Bool} (hl : p.getLast? = some false) {pc : ℕ} (h : pc < p.length)
-    (hc : p.getD pc false = true) : pc + 1 < p.length := by
-  by_contra hn
-  have e : pc = p.length - 1 := by omega
-  have : p.getLast? = some (p.getD pc false) := by
-    rw [List.getLast?_eq_getElem?, ← e, List.getElem?_eq_getElem h, List.getD_eq_getElem _ _ h]
-  rw [this, hc] at hl; simp at hl
+private theorem first_zero (w : List Bool) (h : false ∈ w) :
+    ∃ t v, w = List.replicate t true ++ false :: v := by
+  induction w with
+  | nil => contradiction
+  | cons x w ih =>
+    cases x with
+    | false => exact ⟨0, _, rfl⟩
+    | true =>
+      obtain ⟨t, v, hw⟩ := ih (by simpa using h)
+      exact ⟨t+1, v, by rw [List.replicate_succ, List.cons_append, hw]⟩
 
-theorem take2 {p : List Bool} {pc : ℕ} (h : pc + 1 < p.length) :
-    p.take (pc + 2) = p.take pc ++ [p.getD pc false, p.getD (pc + 1) false] := by
-  rw [show pc + 2 = (pc + 1) + 1 by omega, take1 h, take1 (by omega)]; simp
+private theorem firstCommand (A : List Pr) (P : List Bool) (x : Bool) (F : ℕ) (b : ℤ)
+    (hn : ofBits P ≠ 0) :
+    AtCommand A P b (Tstart A (P.map Bool.not) (uP x :: List.replicate F fuelP) b)
+      (guest P) (Rr 0 [x] F) := by
+  have hz : false ∈ P.reverse.map Bool.not := by
+    by_contra h
+    apply hn
+    refine (ofBits_eq_zero_iff _).mpr ?_
+    rintro (_ | _) hv
+    · rfl
+    · exact absurd (List.mem_map.mpr ⟨true, List.mem_reverse.mpr hv, rfl⟩) h
+  obtain ⟨j, v, hp⟩ := first_zero _ hz
+  refine atNext (rd := List.replicate j true ++ [false]) (ur := v)
+    (by simp) (by simpa using hp) ?_ ?_
+  · rw [guest, ite_eq_right hn, hp, guestWord_split, List.append_assoc]
+  · exact startCycle A (P.map Bool.not) j v x _ b (by simpa using hp)
 
-/-- One guest command. -/
-theorem micro (A0 : List Pr) (j : ℕ) {p : List Bool} (hl : p.getLast? = some false)
-    (com : List Bool) (hcom : com = [] ∨ com.head? = some false) (F : ℕ) (b : ℤ) {s s' : BS} (hi : BInv p s) (h : bstep p s = some s')
-    (hF : s'.app ≤ F) : Rq (CurB A0 j p com F b s) (CurB A0 j p com F b s') := by
+/-- The exceptional program without a physical zero performs one synthetic
+delete. NN restores the low flag, so the low bit is the placement cursor. -/
+private theorem run_zero (A : List Pr) (P : List Bool) (x : Bool) (F : ℕ) (b : ℤ)
+    (hn : ofBits P = 0) (hP : P ≠ []) :
+    ∃ rd v ur, P.reverse.map Bool.not = rd ++ v :: ur ∧
+      Rq (Tstart A (P.map Bool.not) (uP x :: List.replicate F fuelP) b)
+        (zc .D b (fuelP :: blank :: cmdTape A rd v ur) (Dtail F) true) := by
+  obtain ⟨n, hl⟩ := Nat.exists_eq_succ_of_ne_zero (List.length_pos_of_ne_nil hP).ne'
+  have hp : P = List.replicate (n+1) false := ofBits_inj (by simp [hl])
+    (hn.trans ((ofBits_eq_zero_iff _).mpr (fun _ h => List.eq_of_mem_replicate h)).symm)
+  subst P
+  refine ⟨List.replicate n true, true, [], ?_, ?_⟩
+  · rw [List.reverse_replicate, List.map_replicate, List.replicate_succ']
+    rfl
+  · rw [List.map_replicate]
+    exact startAll A n x F b
+
+private def rightTape (F : ℕ) (s : BS) :=
+  Rr (1 + s.app - s.D.length) s.D (F - s.app)
+
+/-- One guest command, with enough fuel for its output. -/
+private theorem micro (A : List Pr) (rd ur : List Bool) (x : Bool) (p : List Bool)
+    (F : ℕ) (b : ℤ) {s s' : BS} (hi : BInv p s)
+    (hx : p.getD s.pc false = x) (h : bstep p s = some s') (hF : s'.app ≤ F) :
+    Rq (CurC A rd (x :: ur) (rightTape F s) b)
+      (Nx A (rd ++ [x]) ur (rightTape F s') b) := by
   obtain ⟨pc, D, app⟩ := s
-  obtain ⟨i1, i2, i3⟩ := hi
-  simp only at i1 i2 i3
-  have hp : p = p.take pc ++ p.drop pc := (List.take_append_drop _ _).symm
-  unfold CurB
-  rcases hc : p.getD pc false with _ | _
-  · -- delete
-    unfold bstep at h; simp only [hc] at h
-    rcases D with _ | ⟨x, _ | ⟨y, D⟩⟩ <;> simp at h
+  obtain ⟨-, -, i3⟩ := hi
+  simp only at hx i3
+  unfold bstep at h
+  simp only [hx] at h
+  unfold rightTape
+  cases x
+  · rcases D with _ | ⟨a, _ | ⟨y, D⟩⟩ <;> simp only [reduceCtorEq, Option.some.injEq] at h
     subst h
     simp only [List.length_cons] at i3 ⊢
-    rw [split1 i1, hc, ← Nx_eq A0 j p (pc + 1) (by omega), take1 i1, hc,
-      show 1 + app - (D.length + 1) = (1 + app - (D.length + 1 + 1)) + 1 by omega]
-    exact mDel A0 j (p.take pc) (p.drop (pc + 1)) (by
-      rw [show p.take pc ++ false :: p.drop (pc + 1) = p from by
-        rw [← hc, ← split1 i1, ← hp]]; exact hl)
-      com hcom _ x y D (F - app) b
-  · -- 1x
-    have h1 := last_true hl i1 hc
-    unfold bstep at h; simp only [hc] at h
-    rcases D with _ | ⟨x, D⟩
+    rw [show 1 + app - (D.length + 1) = (1 + app - (D.length + 1 + 1)) + 1 by omega]
+    exact mDel A rd ur _ a y D (F - app) b
+  · rcases D with _ | ⟨a, D⟩
     · simp at h
-    have hp2 : p.drop pc = true :: p.getD (pc + 1) false :: p.drop (pc + 2) := by
-      rw [split1 i1, hc, split1 h1]
-    have hpl : (p.take pc ++ true :: p.getD (pc + 1) false :: p.drop (pc + 2)).getLast? =
-        some false := by rw [← hp2, ← hp]; exact hl
-    cases x <;> simp at h <;> subst h
-    · -- front 0
-      simp only [List.length_cons] at i3 ⊢
-      rw [hp2, ← Nx_eq A0 j p (pc + 2) (by omega), take2 h1, hc]
-      exact mSkip A0 j (p.take pc) (p.drop (pc + 2)) _ hpl com hcom _ D (F - app) b
-    · -- front 1: append
-      simp only [List.length_cons, List.length_append, List.length_nil] at i3 hF ⊢
-      rw [hp2, ← Nx_eq A0 j p (pc + 2) (by omega), take2 h1, hc,
-        show F - app = (F - (app + 1)) + 1 by omega,
+    cases a <;> simp only [Bool.false_eq_true, ite_false, ite_true, Option.some.injEq] at h <;>
+      subst h
+    · exact mSkip A rd ur _ D (F - app) b
+    · simp only [List.length_cons, List.length_append, List.length_map, List.length_nil] at i3 hF ⊢
+      rw [show F - app = (F - (app + 1)) + 1 by omega,
         show 1 + (app + 1) - (D.length + 1 + 1) = 1 + app - (D.length + 1) by omega]
-      exact mApp A0 j (p.take pc) (p.drop (pc + 2)) _ hpl com hcom _ D (F - (app + 1)) b
+      exact mApp A rd ur _ D (F - (app + 1)) b
 
-/-- The guest run up to step `n`. -/
-theorem run_to (A0 : List Pr) (j : ℕ) {p : List Bool} (hp : p ≠ []) (hl : p.getLast? = some false)
-    (com : List Bool) (hcom : com = [] ∨ com.head? = some false) (F : ℕ) (b : ℤ) :
-    ∀ n s, bN p n = some s → s.app ≤ F → Rq (CurB A0 j p com F b bs0) (CurB A0 j p com F b s)
+private theorem program_ne (P : List Bool) : guest P ≠ [] := by
+  unfold guest; split <;> simp [guestWord]
+
+private theorem run_to (A : List Pr) (P : List Bool) (F : ℕ) (b : ℤ) (hz : ofBits P ≠ 0) :
+    ∀ n s, bN (guest P) n = some s → s.app ≤ F →
+      AtCommand A P b (Tstart A (P.map Bool.not) (Sp :: List.replicate F fuelP) b)
+        (cyclic (guest P) s.pc) (rightTape F s)
   | 0, s, h, _ => by
-    simp [bN, bRun] at h; subst h; exact Rq.refl _
+    simp only [bN, bRun, Option.some.injEq] at h
+    subst s
+    simpa [cyclic, bs0, rightTape] using firstCommand A P true F b hz
   | n + 1, s', h, hF => by
     rw [bN_succ] at h
-    rcases hs : bN p n with _ | s
+    rcases hs : bN (guest P) n with _ | s
     · simp [hs] at h
-    · simp only [hs, Option.bind_some] at h
-      have f := bstep_facts h
-      have hF' : s.app ≤ F := by rcases f.2.2.2.1 with e | ⟨e, -⟩ <;> omega
-      exact (run_to A0 j hp hl com hcom F b n s hs hF').trans
-        (micro A0 j hl com hcom F b (binv_run hp n s hs) h hF)
+    simp only [hs, Option.bind_some] at h
+    have f := bstep_facts h
+    have hF' : s.app ≤ F := by rcases f.2.2.2.1 with e | ⟨e, -⟩ <;> omega
+    obtain ⟨rd, x, ur, hp, hw, ht⟩ := run_to A P F b hz n s hs hF'
+    have hi := binv_run (program_ne P) n s hs
+    obtain ⟨hc, rot⟩ := cycle_step hi.1 hw
+    refine atNext (rd := rd ++ [x]) (ur := ur) (by simp) (by simpa using hp) ?_
+      (ht.trans (micro A rd ur x (guest P) F b hi hc h hF))
+    rw [f.1, nextPc, rot, List.append_assoc]
 
-end Sub
-end BBB
+/-- When the queue empties, the cursor identifies the last operation for placement. -/
+theorem run_halt (A : List Pr) (P : List Bool) (F : ℕ) (b : ℤ) {r : ℕ}
+    (hh : HaltsWith (guest P) r) (hr : r ≤ F) (hP : P ≠ []) :
+    ∃ rd v ur, P.reverse.map Bool.not = rd ++ v :: ur ∧
+      Rq (Tstart A (P.map Bool.not) (Sp :: List.replicate F fuelP) b)
+        (zc .D b (List.replicate (r+1) fuelP ++ blank :: cmdTape A rd v ur)
+          (Dtail (F-r)) true) := by
+  by_cases hz : ofBits P = 0
+  · rw [guest, ite_eq_left hz] at hh
+    obtain rfl := halts_unique hh (halts_del [])
+    exact run_zero A P true F b hz hP
+  obtain ⟨n, s, hs, hst, rfl⟩ := hh
+  obtain ⟨i1, i2, -⟩ := binv_run (program_ne P) n s hs
+  obtain ⟨rd, x, ur, hp, hw, ht⟩ := run_to A P F b hz n s hs hr
+  have hc := (cycle_step i1 hw).1
+  obtain ⟨pc, D, app⟩ := s
+  simp only at hc i2 ht ⊢
+  unfold bstep at hst
+  simp only [hc] at hst
+  rcases D with _ | ⟨y, D⟩
+  · exact absurd rfl i2
+  cases x
+  · cases D with
+    | nil =>
+      refine ⟨rd, false, ur, hp, ht.trans ?_⟩
+      simpa [rightTape] using mHalt A rd ur app y (F-app) b
+    | cons _ _ => simp at hst
+  · cases y <;> simp at hst
+
+/-- An attempted append with no fuel rolls back the queue and
+returns to placement with the separator intact. -/
+theorem run_exh (A : List Pr) (P : List Bool) (F : ℕ) (b : ℤ)
+    (hn : ∀ r, r ≤ F → ¬ HaltsWith (guest P) r) :
+    ∃ rd ur, P.reverse.map Bool.not = rd ++ true :: ur ∧
+      Rq (Tstart A (P.map Bool.not) (Sp :: List.replicate F fuelP) b)
+        (zc .D b (fuelP :: blank :: cmdTape A rd true ur) (Dtail (F+1)) true) := by
+  have hz : ofBits P ≠ 0 := by
+    intro h
+    apply hn 0 (Nat.zero_le _)
+    rw [guest, ite_eq_left h]
+    exact halts_del []
+  rcases exhaust (guest P) (program_ne P) F with ⟨r, hr, hh⟩ | ⟨n, s, hs, happ, hc, hD⟩
+  · exact absurd hh (hn r hr)
+  obtain ⟨i1, -, i3⟩ := binv_run (program_ne P) n s hs
+  obtain ⟨rd, x, ur, hp, hw, ht⟩ := run_to A P F b hz n s hs (le_of_eq happ)
+  have hx : x = true := (cycle_step i1 hw).1.symm.trans hc
+  subst x
+  refine ⟨rd, ur, hp, ht.trans ?_⟩
+  obtain ⟨pc, D, app⟩ := s
+  simp only at i3 happ hD ⊢
+  subst app
+  rcases D with _ | ⟨y, D⟩
+  · simp at hD
+  simp only [List.head?_cons, Option.some.injEq] at hD
+  subst y
+  simp only [List.length_cons] at i3
+  have h := mExh A rd ur (1 + F - (D.length + 1)) D b
+  rw [show 1 + F - (D.length + 1) + 1 + D.length = F + 1 by omega] at h
+  simpa [rightTape] using h
+
+end BBB.Sub

@@ -3,21 +3,20 @@ import BBB.SubGuest
 /-!
 # sub100: round semantics and the threshold theorem
 
-Designed by Claude (Anthropic) under Alon Yuval's direction.
+Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
+Adapted for the 45-state construction by Codex (OpenAI).
 
-A round with fuel `f` (`fstep`) and the ideal round without fuel (`istep`), code by code, as in
-tools/sub100/ref6.py. State: rename flag, counter `C` (tape order, LSB last), program counter `P`
-(LSB first), committed bits `com`, `rb` = the previous code was rolled back (its placement is
-reused, so the next placement is free).
-
-Threshold: if the ideal round consumes `T` pairs, every round with fuel `≥ T` ends quietly
-(`quiet_of`) and the round with fuel `T - 1` beeps (`beep_of`).
+A round uses a unary counter and a binary program counter. Each successful
+guest extends the program counter by the number of pairs it consumes. A
+timeout extends it by one pair and recovers the whole budget. In either case
+the appended bits are logical zeros, so the counter still decreases by one.
+The table complements each logical bit during decrement and restores it after the guest.
 -/
 
 namespace BBB
 namespace Sub
 
-open V2 Classical
+open V2
 
 /-! ## Halting appends -/
 
@@ -41,15 +40,18 @@ theorem halts_unique {p : List Bool} {r r' : ℕ} (h : HaltsWith p r) (h' : Halt
     simp at this
 
 /-- Appends of the halting run (`none`: the program does not halt). -/
-noncomputable def hr (p : List Bool) : Option ℕ :=
-  if h : ∃ r, HaltsWith p r then some (Nat.find h) else none
+noncomputable def hr (p : List Bool) : Option ℕ := by
+  classical
+  exact if h : ∃ r, HaltsWith p r then some (Nat.find h) else none
 
 theorem hr_eq {p : List Bool} {r : ℕ} (h : HaltsWith p r) : hr p = some r := by
+  classical
   unfold hr
-  rw [dif_pos ⟨r, h⟩]
+  rw [dite_eq_left ⟨r, h⟩]
   exact congrArg some (halts_unique (Nat.find_spec (⟨r, h⟩ : ∃ r, HaltsWith p r)) h)
 
 theorem hr_some {p : List Bool} {r : ℕ} (h : hr p = some r) : HaltsWith p r := by
+  classical
   unfold hr at h
   split at h
   · rename_i hx; cases h; exact Nat.find_spec hx
@@ -107,30 +109,73 @@ theorem ofBits_inj : ∀ {a b : List Bool}, a.length = b.length → ofBits a = o
     subst hx
     rw [ofBits_inj h (by omega)]
 
-/-! ## States and steps -/
+theorem halts_del (t : List Bool) : HaltsWith (false :: t) 0 :=
+  ⟨0, bs0, rfl, by simp [bstep, bs0], rfl⟩
+
+@[simp] theorem ofBits_zero_extend (P : List Bool) (n : ℕ) :
+    ofBits (P ++ List.replicate n false) = ofBits P := by
+  induction n with
+  | zero => simp
+  | succ n ih =>
+    rw [List.replicate_add, ← List.append_assoc, List.replicate_one, ofBits_append_single, ih]
+    simp
+
+/-- Skip the leading ones and their terminating zero. They reappear at
+the end of the cyclic program when the guest wraps. -/
+def guestWord (w : List Bool) : List Bool :=
+  (w.dropWhile id).tail ++ w.takeWhile id ++ [false]
+
+def guest (P : List Bool) : List Bool :=
+  if ofBits P = 0 then [false] else guestWord (P.reverse.map Bool.not)
+
+theorem guestWord_split (t : ℕ) (v : List Bool) :
+    guestWord (List.replicate t true ++ false :: v) = v ++ List.replicate t true ++ [false] := by
+  have hh : (List.replicate t true ++ false :: v).dropWhile id = false :: v ∧
+      (List.replicate t true ++ false :: v).takeWhile id = List.replicate t true := by
+    induction t with
+    | zero => simp
+    | succ t ih => simp [List.replicate_succ, ih.1, ih.2]
+  simp [guestWord, hh.1, hh.2]
+
+inductive Phase
+  | init | last
+deriving DecidableEq
+
+def Phase.next : Phase → Phase
+  | _ => .last
+
+def Phase.rank : Phase → ℕ
+  | .init => 1
+  | .last => 0
 
 structure St where
-  flag : Bool
-  C : List Bool
+  flag : Phase
+  C : ℕ
   P : List Bool
-  com : List Bool
-  rb : Bool
 
-def St.need (s : St) : ℕ := if s.rb then 0 else 2
+abbrev St.need (_ : St) : ℕ := 1
 
-def merged (s : St) : List Bool := List.replicate s.P.length true ++ [true, true] ++ s.com
+def merged (s : St) : List Bool := false :: List.replicate s.P.length true
 
-/-- Query end (`P` exhausted): `none` = quiet round end. -/
+/-- Merging one unary pair starts a countdown with only the low bit clear.
+At the first unary underflow, the program supplies the new unary counter. -/
 def qend (s : St) : Option St :=
-  match dec s.C.reverse with
-  | some (C', _) => some ⟨s.flag, C'.reverse, merged s, [], false⟩
-  | none => if s.flag then none else
-      some ⟨true, List.replicate (s.C.length + 1) true ++ (merged s).dropLast, [], [], false⟩
+  match s.C with
+  | k + 1 => some ⟨s.flag, k, merged s⟩
+  | 0 => if s.flag = .last then none else some ⟨s.flag.next, s.P.length - 2, [true]⟩
+
+def qcost (s : St) : ℕ := if s.C = 0 then 1 else 0
 
 def commit (s : St) (P' : List Bool) (r : ℕ) : St :=
-  ⟨s.flag, s.C, P', s.com ++ false :: List.replicate (r + 1) true, false⟩
+  ⟨s.flag, s.C, P' ++ List.replicate (r + 1) false⟩
 
-def rollback (s : St) (P' : List Bool) : St := ⟨s.flag, s.C, P', s.com, true⟩
+def rollback (s : St) (P' : List Bool) : St := ⟨s.flag, s.C, P' ++ [false]⟩
+
+@[simp] theorem commit_val (s : St) (P' : List Bool) (r : ℕ) :
+    ofBits (commit s P' r).P = ofBits P' := ofBits_zero_extend _ _
+
+@[simp] theorem rollback_val (s : St) (P' : List Bool) :
+    ofBits (rollback s P').P = ofBits P' := ofBits_zero_extend _ 1
 
 inductive IR
   | next (s : St) (c : ℕ)
@@ -139,13 +184,13 @@ inductive IR
 /-- Ideal step: next state and the pairs it consumes. -/
 noncomputable def istep (s : St) : IR :=
   match dec s.P with
-  | some (P', w) =>
-    match hr (w ++ [false]) with
+  | some (P', _) =>
+    match hr (guest P') with
     | some r => .next (commit s P' r) (s.need + r)
-    | none => .next (rollback s P') s.need
+    | none => .next (rollback s P') 0
   | none =>
     match qend s with
-    | some s' => .next s' s.need
+    | some s' => .next s' (qcost s)
     | none => .quiet s.need
 
 inductive FR
@@ -153,44 +198,42 @@ inductive FR
   | quiet
   | beep
 
-/-- Step of a round with `f` free pairs. -/
+/-- Fuel includes the seed. An exact fit leaves a zero budget,
+which signals a beep before the next record. -/
 noncomputable def fstep (f : ℕ) (s : St) : FR :=
-  if f < s.need then .beep else
+  if f = 0 then .beep else
   match dec s.P with
-  | some (P', w) =>
-    match hr (w ++ [false]) with
+  | some (P', _) =>
+    if f < s.need then .beep else
+    match hr (guest P') with
     | some r => if r ≤ f - s.need then .next (commit s P' r) (f - s.need - r)
-                else .next (rollback s P') (f - s.need)
-    | none => .next (rollback s P') (f - s.need)
+                else .next (rollback s P') f
+    | none => .next (rollback s P') f
   | none =>
     match qend s with
-    | some s' => .next s' (f - s.need)
+    | some s' => if f < qcost s then .beep else .next s' (f - qcost s)
     | none => .quiet
 
-theorem need_le_c {s s' : St} {c : ℕ} (h : istep s = .next s' c) : s.need ≤ c := by
-  unfold istep at h
-  split at h
-  · split at h <;> (cases h; omega)
-  · split at h
-    · cases h; omega
-    · cases h
+theorem hr_two : hr (guest [false, true]) = some 1 := by
+  exact hr_eq ⟨3, ⟨1, [false], 1⟩, by decide, by decide, rfl⟩
 
-theorem follow {s s' : St} {c f : ℕ} (h : istep s = .next s' c) (hf : c ≤ f) :
-    fstep f s = .next s' (f - c) := by
-  have hn := need_le_c h
+theorem follow {s s' : St} {c f : ℕ} (h : istep s = .next s' c) (hf : c ≤ f)
+    (hn : s.need ≤ f) : fstep f s = .next s' (f - c) := by
   unfold istep at h
   unfold fstep
-  rw [if_neg (by omega)]
+  rw [ite_eq_right (show f ≠ 0 by unfold St.need at hn; omega)]
   rcases hd : dec s.P with _ | ⟨P', w⟩
   · simp only [hd] at h
     rcases hq : qend s with _ | s''
     · simp only [hq] at h; cases h
-    · simp only [hq, IR.next.injEq] at h; obtain ⟨rfl, rfl⟩ := h; simp
+    · simp only [hq, IR.next.injEq] at h; obtain ⟨rfl, rfl⟩ := h; simp [not_lt.mpr hf]
   · simp only [hd] at h
-    rcases hh : hr (w ++ [false]) with _ | r
-    · simp only [hh, IR.next.injEq] at h; obtain ⟨rfl, rfl⟩ := h; simp [hh]
+    have hh2 : ¬ f < s.need := not_lt.mpr hn
+    simp only [hh2, ↓reduceIte]
+    rcases hh : hr (guest P') with _ | r
+    · simp only [hh, IR.next.injEq] at h; obtain ⟨rfl, rfl⟩ := h; simp
     · simp only [hh, IR.next.injEq] at h; obtain ⟨rfl, rfl⟩ := h
-      simp only [hh]; rw [if_pos (by omega)]; congr 1; omega
+      simp only; rw [ite_eq_left (by omega)]; congr 1; omega
 
 theorem follow_q {s : St} {c f : ℕ} (h : istep s = .quiet c) (hf : c ≤ f) :
     fstep f s = .quiet := by
@@ -199,11 +242,12 @@ theorem follow_q {s : St} {c f : ℕ} (h : istep s = .quiet c) (hf : c ≤ f) :
   rcases hd : dec s.P with _ | ⟨P', w⟩
   · simp only [hd] at h
     rcases hq : qend s with _ | s''
-    · simp only [hq, IR.quiet.injEq] at h; subst h
-      rw [if_neg (by omega)]
+    · simp only [hq, IR.quiet.injEq] at h; subst c
+      unfold St.need at hf
+      simp [show f ≠ 0 by omega]
     · simp only [hq] at h; cases h
   · simp only [hd] at h
-    rcases hh : hr (w ++ [false]) with _ | r <;> simp only [hh] at h <;> cases h
+    rcases hh : hr (guest P') with _ | r <;> simp only [hh] at h <;> cases h
 
 theorem quiet_c {s : St} {c : ℕ} (h : istep s = .quiet c) : c = s.need := by
   unfold istep at h
@@ -213,24 +257,6 @@ theorem quiet_c {s : St} {c : ℕ} (h : istep s = .quiet c) : c = s.need := by
     · cases h
     · cases h; rfl
 
-theorem rb_c {s s' : St} {c : ℕ} (h : istep s = .next s' c) (hrb : s'.rb = true) :
-    c = s.need := by
-  unfold istep at h
-  split at h
-  · split at h
-    · cases h; simp [commit] at hrb
-    · cases h; rfl
-  · split at h
-    · rename_i s'' hq
-      cases h
-      unfold qend at hq
-      split at hq
-      · cases hq; simp at hrb
-      · split at hq
-        · cases hq
-        · cases hq; simp at hrb
-    · cases h
-
 /-! ## Runs -/
 
 /-- The ideal run from `s` ends quietly after consuming `T` pairs. -/
@@ -238,87 +264,56 @@ inductive IReach : St → ℕ → Prop
   | quiet {s : St} {c : ℕ} : istep s = .quiet c → IReach s c
   | next {s s' : St} {c T : ℕ} : istep s = .next s' c → IReach s' T → IReach s (c + T)
 
-/-- The round from `s` with `f` free pairs ends with a beep (`true`) or quietly (`false`). -/
+/-- The bounded search reaches its first failure (`true`) or completes quietly (`false`).
+The physical round continues after a failure as proved in `SubCode`. -/
 inductive FEnd : ℕ → St → Bool → Prop
   | beep {f : ℕ} {s : St} : fstep f s = .beep → FEnd f s true
   | quiet {f : ℕ} {s : St} : fstep f s = .quiet → FEnd f s false
   | next {f f' : ℕ} {s s' : St} {b : Bool} : fstep f s = .next s' f' → FEnd f' s' b → FEnd f s b
 
-theorem need_le {s : St} {T : ℕ} (h : IReach s T) : s.need ≤ T := by
-  cases h with
+theorem need_le {s : St} {T : ℕ} (h : IReach s T) : 1 ≤ T := by
+  induction h with
   | quiet h => rw [quiet_c h]
-  | next h _ => have := need_le_c h; omega
+  | next => omega
 
-/-- **Enough fuel: quiet.** -/
+/-- Every budget at least as large as the ideal cost finishes quietly. -/
 theorem quiet_of {s : St} {T : ℕ} (h : IReach s T) : ∀ f, T ≤ f → FEnd f s false := by
   induction h with
   | quiet h => intro f hf; exact .quiet (follow_q h hf)
-  | next h _ ih =>
-    rename_i c T
+  | next h h' ih =>
     intro f hf
-    exact .next (follow h (by omega)) (ih _ (by omega))
-
-/-- **One pair short: beep.** -/
-theorem beep_of {s : St} {T : ℕ} (h : IReach s T) (hT : 1 ≤ T) : FEnd (T - 1) s true := by
-  induction h with
-  | quiet h =>
-    rename_i s c
-    have hc := quiet_c h
-    refine .beep ?_
-    unfold fstep
-    rw [if_pos]
-    unfold St.need at hc ⊢; split_ifs at hc ⊢ <;> omega
-  | next h h2 ih =>
-    rename_i s s' c T
-    by_cases hT' : 1 ≤ T
-    · rw [show c + T - 1 = c + (T - 1) by omega]
-      exact .next (follow h (by omega)) (by rw [show c + (T - 1) - c = T - 1 by omega]; exact ih hT')
-    · have hT0 : T = 0 := by omega
-      have hn := need_le h2
-      rw [hT0] at hn
-      have hrb : s'.rb = true := by
-        unfold St.need at hn; split_ifs at hn with hb
-        · exact hb
-        · omega
-      have hc := rb_c h hrb
-      refine .beep ?_
-      unfold fstep
-      rw [if_pos]
-      rw [hT0] at hT
-      unfold St.need at hc ⊢; split_ifs at hc ⊢ <;> omega
+    have := need_le h'
+    exact .next (follow h (by omega) (by unfold St.need; omega)) (ih _ (by omega))
 
 /-! ## Termination -/
 
-/-- Lexicographic measure: rename flag, counter, program counter. -/
 def μ (s : St) : ℕ ×ₗ (ℕ ×ₗ ℕ) :=
-  toLex (cond s.flag 0 1, toLex (ofBits s.C.reverse, ofBits s.P))
+  toLex (s.flag.rank, toLex (s.C, ofBits s.P))
 
 theorem μ_commit {s : St} {P' w : List Bool} (hd : dec s.P = some (P', w)) (r : ℕ) :
     μ (commit s P' r) < μ s := by
   have := (dec_val hd).1
-  simp only [μ, commit, Prod.Lex.toLex_lt_toLex]
-  simp; omega
+  simp only [μ, commit_val, Prod.Lex.toLex_lt_toLex]
+  simp [commit]; omega
 
 theorem μ_rollback {s : St} {P' w : List Bool} (hd : dec s.P = some (P', w)) :
     μ (rollback s P') < μ s := by
   have := (dec_val hd).1
-  simp only [μ, rollback, Prod.Lex.toLex_lt_toLex]
-  simp; omega
+  simp only [μ, rollback_val, Prod.Lex.toLex_lt_toLex]
+  simp [rollback]; omega
 
 theorem μ_qend {s s' : St} (hq : qend s = some s') : μ s' < μ s := by
   unfold qend at hq
   split at hq
-  · rename_i C' w hd
+  · rename_i k hC
     cases hq
-    have := (dec_val hd).1
-    simp only [μ, Prod.Lex.toLex_lt_toLex, List.reverse_reverse]
-    simp; omega
+    simp [μ, Prod.Lex.toLex_lt_toLex, hC]
   · split at hq
     · cases hq
     · rename_i hf
       cases hq
       simp only [μ, Prod.Lex.toLex_lt_toLex]
-      left; simp [hf]
+      left; cases h : s.flag <;> simp [h, Phase.next, Phase.rank] at hf ⊢
 
 theorem μ_istep {s s' : St} {c : ℕ} (h : istep s = .next s' c) : μ s' < μ s := by
   unfold istep at h
@@ -335,16 +330,18 @@ theorem μ_fstep {s s' : St} {f f' : ℕ} (h : fstep f s = .next s' f') : μ s' 
   unfold fstep at h
   split at h
   · cases h
-  · split at h
-    · rename_i P' w hd
-      split at h
-      · split at h
-        · cases h; exact μ_commit hd _
-        · cases h; exact μ_rollback hd
-      · cases h; exact μ_rollback hd
+  split at h
+  · rename_i P' w hd
+    split at h
+    · cases h
+    split at h
     · split at h
-      · rename_i s'' hq; cases h; exact μ_qend hq
-      · cases h
+      · cases h; exact μ_commit hd _
+      · cases h; exact μ_rollback hd
+    · cases h; exact μ_rollback hd
+  · split at h
+    · rename_i s'' hq; split at h <;> cases h; exact μ_qend hq
+    · cases h
 
 theorem iterm : ∀ s : St, ∃ T, IReach s T := by
   intro s
@@ -369,7 +366,7 @@ theorem fterm : ∀ (s : St) (f : ℕ), ∃ b, FEnd f s b := by
       exact ⟨b, .next hs hb⟩
 
 /-- The start of every round. -/
-def s0 : St := ⟨false, [true, true, true], [], [], false⟩
+def s0 : St := ⟨.init, 2, [true, false, true, true, true, true]⟩
 
 end Sub
 end BBB
