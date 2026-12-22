@@ -1,11 +1,23 @@
 # The beeping machines
 
 Machines from Alon Yuval's construction. Claude (Anthropic) exported the earlier machines.
-The reductions from 74 to 67 were developed with Codex (OpenAI).
+The reductions from 74 to 64 were developed with Codex (OpenAI).
+
+## The 64-state machine (`bbb64.*`)
+
+[`bbb64.txt`](bbb64.txt) is the witness in `BBB.Sub.BBB_gt_iterBB_64` for
+`64 ≤ N ≤ 2^14`. It starts in `A` on blank tape and beeps in **`AB`** (index 27).
+States run from `A` to `BL`. Each row contains the transitions for 0 and 1 in that order.
+All 128 transitions are defined. The [annotated table](bbb64.pdf) and
+[state names](bbb64.names) show which of the 66 raw states share a row.
+See the [design and checks](../notes/proof-64.md) for reproduction commands.
+
+The earlier [65-state table](bbb65.txt) beeps in `AC` and corresponds to
+commit `5ddc275`. The tables below likewise refer to previous versions of `BBB.Sub.Mm`.
 
 ## The 67-state machine (`bbb67.*`)
 
-[`bbb67.txt`](bbb67.txt) is the machine used by `BBB.Sub.BBB_gt_iterBB_67` for
+[`bbb67.txt`](bbb67.txt) was the machine used by `BBB.Sub.BBB_gt_iterBB_67` for
 `67 ≤ N ≤ 2^14`. It starts in `A` on a blank tape and beeps in **`AC`** (index 28).
 The states run from `A` to `BO`. Each row gives the actions for reading 0 and 1,
 in that order. All 134 transitions are defined.

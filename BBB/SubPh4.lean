@@ -4,7 +4,7 @@ import BBB.SubPh3
 # sub100: query end (merge, rename, quiet end) and the failure walk
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 65-state construction by Codex (OpenAI).
+Adapted for the 64-state construction by Codex (OpenAI).
 
 All start from the decrement configuration after the placement (`place`), with `P` all zeros
 (the countdown of `P` is over). `qeM`: `C` decremented, `P := merged`. `qeR`: first underflow,
@@ -151,7 +151,7 @@ theorem qeQ (n : ℕ) (com : List Bool) (F : ℕ) (b : ℤ) :
 /-! ## The failure walk (beep) -/
 
 /-- The beep state is visited on the way from `a` to `c`. -/
-def Bp (a c : GCfg (Fin 65)) : Prop := ∃ x, Rq a x ∧ x.state = some qb ∧ Ra x c
+def Bp (a c : GCfg (Fin 64)) : Prop := ∃ x, Rq a x ∧ x.state = some qb ∧ Ra x c
 
 theorem zc_state (q : Q) (b : ℤ) (l r : List Pr) (s : Bool) :
     (zc q b l r s).state = some (φ q) := by
@@ -159,11 +159,11 @@ theorem zc_state (q : Q) (b : ℤ) (l r : List Pr) (s : Bool) :
   · rw [zc_f]
   · rw [zc_t]
 
-theorem Rq.bp {a x c : GCfg (Fin 65)} (h : Rq a x) (h' : Bp x c) : Bp a c := by
+theorem Rq.bp {a x c : GCfg (Fin 64)} (h : Rq a x) (h' : Bp x c) : Bp a c := by
   obtain ⟨y, h1, h2, h3⟩ := h'
   exact ⟨y, h.trans h1, h2, h3⟩
 
-theorem aVL {q q' : Q} {b : ℤ} {l r : List Pr} {p : Pr} {w : Bool} {c : GCfg (Fin 65)}
+theorem aVL {q q' : Q} {b : ℤ} {l r : List Pr} {p : Pr} {w : Bool} {c : GCfg (Fin 64)}
     (h : δr q p.2 = some (w, false, q'))
     (k : Ra (zc q' b l ((p.1, w) :: r) false) c) : Ra (zc q b l (p :: r) true) c :=
   Ra.trans ⟨1, _, sVL h⟩ k
@@ -198,14 +198,18 @@ theorem failB (x y : Bool) (C T : List Bool) (t : Bool) (j : ℕ) (b : ℤ) :
 
 /-- The failure walk from the END (state `Ff1` = beep). -/
 theorem failW (x y : Bool) (C T U : List Bool) (t : Bool) (Y0 : List Pr)
-    (hY0 : ∀ y ∈ Y0, y.1 = false) (b : ℤ) :
+    (hY0 : ∀ y ∈ Y0, y.1 = false)
+    (hsep : Y0.IsChain (fun a b => a.2 = true ∨ b.2 = true)) (b : ℤ) :
     Ra (zc .Ff1 b (Y0.reverse ++ Sp :: (U.map uP).reverse ++ rP t :: (T.map rP).reverse ++
         (true, y) :: (C.map uP).reverse ++ [(false, x)]) [(false, true)] false)
       (K (C.length + T.length + U.length + Y0.length + 4 + 1 + (if x then 1 else 0))
         (b - 2 - (if x then 2 else 0))) := by
   refine Ra.of_l (l' := Y0.reverse ++ Sp :: ((U.map uP).reverse ++ rP t :: ((T.map rP).reverse ++
     (true, y) :: (C.map uP).reverse ++ [(false, x)]))) ?_ (by simp)
-  refine (wLa1 Y0.reverse Sp _ _ (by rfl) (fa_rev hY0)).trans ?_   -- v21: detour on 00 pairs
+  have hs : (Y0.reverse ++ [Sp]).IsChain (fun a b => a.2 = true ∨ b.2 = true) := by
+    rw [← List.reverse_cons, List.isChain_reverse, List.isChain_cons]
+    exact ⟨fun _ _ => .inr rfl, hsep.imp fun _ _ h => h.symm⟩
+  refine (wLa1 Y0.reverse Sp _ _ (by rfl) (fa_rev hY0) hs).trans ?_
   refine aVL (by rfl) ?_
   refine (wLa (Xv := .Fv2) (X := fun _ => .Ff2) (fun _ => fuelP) (U.map uP).reverse (rP t) _ _
     (by rfl) (hypF (fun c => by cases c <;> rfl) (by rfl) (fst_uP U))).trans ?_
@@ -219,7 +223,8 @@ theorem failW (x y : Bool) (C T U : List Bool) (t : Bool) (Y0 : List Pr)
 
 /-- **A failed placement** (`fu < 2` fuel pairs left): the beep state is visited and the next
 round reuses the END and the old flag as fuel. -/
-theorem failCS {s : St} {k fu : ℕ} {b : ℤ} (hk : k ≤ s.P.length) (hfu : fu ≤ 1) :
+theorem failCS {s : St} {k fu : ℕ} {b : ℤ} (hk : k ≤ s.P.length) (hfu : fu ≤ 1)
+    (hsep : (true :: s.com ++ [false]).IsChain (fun a b => a = true ∨ b = true)) :
     Bp (CS s k fu b) (K ((pre s k).length + fu + 1 + (if s.flag then 1 else 0))
       (b - 2 - (if s.flag then 2 else 0))) := by
   obtain ⟨T, t, U, -, hm, -⟩ := marks_split (L := s.P ++ [false]) (k := k) (by simp; omega)
@@ -228,6 +233,10 @@ theorem failCS {s : St} {k fu : ℕ} {b : ℤ} (hk : k ≤ s.P.length) (hfu : fu
     simp [pre, hm]
   have hlen : (pre s k).length = s.C.length + T.length + U.length + s.com.length + 4 := by
     simp [pre, hm]; omega
+  have hs : (s.com.map rP ++ [rP false]).IsChain (fun a b => a.2 = true ∨ b.2 = true) := by
+    have h : ((s.com ++ [false]).map rP).IsChain (fun a b => a.2 = true ∨ b.2 = true) :=
+      (List.isChain_map rP).mpr hsep.tail
+    simpa using h
   unfold CS
   interval_cases fu
   · have h1 : Rq (zc .PlRv b (pre s k).reverse (List.replicate 0 fuelP) true)
@@ -235,7 +244,7 @@ theorem failCS {s : St} {k fu : ℕ} {b : ℤ} (hk : k ≤ s.P.length) (hfu : fu
       rw [List.replicate_zero, zc_blank]; stp; exact Rq.refl _
     refine ⟨_, h1, zc_state _ _ _ _ _, ?_⟩
     have := failW (s.flag) true s.C T U t (s.com.map rP) (fun y hy => by
-      simp only [List.mem_map] at hy; obtain ⟨c, -, rfl⟩ := hy; rfl) b
+      simp only [List.mem_map] at hy; obtain ⟨c, -, rfl⟩ := hy; rfl) (List.isChain_append.mp hs).1 b
     rw [List.length_map] at this
     rw [hpre, hlen, add_zero]; exact this
   · have h1 : Rq (zc .PlRv b (pre s k).reverse (List.replicate 1 fuelP) true)
@@ -244,7 +253,7 @@ theorem failCS {s : St} {k fu : ℕ} {b : ℤ} (hk : k ≤ s.P.length) (hfu : fu
     refine ⟨_, h1, zc_state _ _ _ _ _, ?_⟩
     have := failW (s.flag) true s.C T U t (s.com.map rP ++ [rP false]) (fun y hy => by
       simp only [List.mem_append, List.mem_map, List.mem_singleton] at hy
-      rcases hy with ⟨c, -, rfl⟩ | rfl <;> rfl) b
+      rcases hy with ⟨c, -, rfl⟩ | rfl <;> rfl) hs b
     rw [show (s.com.map rP ++ [rP false]).length = s.com.length + 1 by simp] at this
     rw [hlen, show s.C.length + T.length + U.length + s.com.length + 4 + 1 =
       s.C.length + T.length + U.length + (s.com.length + 1) + 4 by omega]

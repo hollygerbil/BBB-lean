@@ -4,7 +4,7 @@ import BBB.SubPh1
 # sub100: the cursor configuration; decrement, marking, the walk back to the cursor
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 65-state construction by Codex (OpenAI).
+Adapted for the 64-state construction by Codex (OpenAI).
 
 `Lft A0 j` = `A0 | LB1 | j ones (read) | stop bit 0` (everything left of the program),
 `CurC A0 j rd ur Rt b`: state `Cur` on the `f` of the first unread program pair; the program is
@@ -16,7 +16,7 @@ namespace Sub
 
 def Lft (A0 : List Pr) (j : ℕ) : List Pr := A0 ++ Sp :: List.replicate j (rP true) ++ [rP false]
 
-def CurC (A0 : List Pr) (j : ℕ) (rd ur : List Bool) (Rt : List Pr) (b : ℤ) : GCfg (Fin 65) :=
+def CurC (A0 : List Pr) (j : ℕ) (rd ur : List Bool) (Rt : List Pr) (b : ℤ) : GCfg (Fin 64) :=
   zc .Cur b ((rd.map rP).reverse ++ (Lft A0 j).reverse) (ur.map uP ++ Sp :: Rt) false
 
 theorem Lft_rev (A0 : List Pr) (j : ℕ) :
@@ -60,7 +60,7 @@ theorem zc_app_blank (q : Q) (b : ℤ) (l r : List Pr) (s : Bool) :
 
 /-- One data pair (`f = 1`) in mode `B2v`; the pair to its right has `f = 1`. -/
 theorem stepD {b : ℤ} (p' : Pr) (l : List Pr) (d : Bool) (a : Pr) (r : List Pr) (ha : a.1 = true)
-    {c : GCfg (Fin 65)} (k : Rq (zc .B2v b l (p' :: (true, d) :: a :: r) true) c) :
+    {c : GCfg (Fin 64)} (k : Rq (zc .B2v b l (p' :: (true, d) :: a :: r) true) c) :
     Rq (zc .B2v b (p' :: l) ((true, d) :: a :: r) true) c := by
   obtain ⟨a1, a2⟩ := a
   simp only at ha; subst ha
@@ -70,7 +70,7 @@ theorem stepD {b : ℤ} (p' : Pr) (l : List Pr) (d : Bool) (a : Pr) (r : List Pr
 
 /-- One `f = 0` pair in mode `B1v` or `B2v`; it ends in `B1v` iff the pair is `00`. -/
 theorem stepZ {b : ℤ} {M : Q} (hM : M = .B1v ∨ M = .B2v) (p' : Pr) (l : List Pr) (v : Bool)
-    (r : List Pr) {c : GCfg (Fin 65)}
+    (r : List Pr) {c : GCfg (Fin 64)}
     (k : Rq (zc (if v then .B2v else .B1v) b l (p' :: (false, v) :: r) true) c) :
     Rq (zc M b (p' :: l) ((false, v) :: r) true) c := by
   rcases hM with rfl | rfl <;> cases v <;>
@@ -91,7 +91,7 @@ theorem stepZ {b : ℤ} {M : Q} (hM : M = .B1v ∨ M = .B2v) (p' : Pr) (l : List
 
 /-- Walk over data pairs (nearest first `x :: xs`) in mode `B2v`. -/
 theorem walkD {b : ℤ} : ∀ (xs : List Pr) (x q : Pr) (l : List Pr) (a : Pr) (r : List Pr),
-    (∀ y ∈ x :: xs, y.1 = true) → a.1 = true → ∀ {c : GCfg (Fin 65)},
+    (∀ y ∈ x :: xs, y.1 = true) → a.1 = true → ∀ {c : GCfg (Fin 64)},
     Rq (zc .B2v b l (q :: (x :: xs).reverse ++ a :: r) true) c →
     Rq (zc .B2v b (xs ++ q :: l) (x :: a :: r) true) c
   | [], x, q, l, a, r, hf, ha, c, k => by
@@ -110,7 +110,7 @@ theorem walkD {b : ℤ} : ∀ (xs : List Pr) (x q : Pr) (l : List Pr) (a : Pr) (
 /-- Walk over `f = 0` pairs (nearest first `x :: xs`) whose farthest pair is `00`. -/
 theorem walkZ {b : ℤ} : ∀ (xs : List Pr) (x q : Pr) (l r : List Pr) (M : Q),
     (M = .B1v ∨ M = .B2v) → (∀ y ∈ x :: xs, y.1 = false) →
-    (x :: xs).getLast? = some (false, false) → ∀ {c : GCfg (Fin 65)},
+    (x :: xs).getLast? = some (false, false) → ∀ {c : GCfg (Fin 64)},
     Rq (zc .B1v b l (q :: (x :: xs).reverse ++ r) true) c →
     Rq (zc M b (xs ++ q :: l) (x :: r) true) c
   | [], x, q, l, r, M, hM, _, hl, c, k => by
@@ -128,7 +128,7 @@ theorem walkZ {b : ℤ} : ∀ (xs : List Pr) (x q : Pr) (l r : List Pr) (M : Q),
 /-- Entering the walk back in mode `B1v` from `Y` at the `f` of `z`, over `f = 0` pairs `rys`
 (nearest first) whose farthest pair is `00` (or none), to `S`. -/
 theorem kB {Y M : Q} {z : Pr} {w : Bool} {b : ℤ} (hY : δr Y z.1 = some (w, false, M))
-    (hYq : Y ≠ .Ff1) {rys : List Pr} {q : Pr} {l r : List Pr} {c : GCfg (Fin 65)}
+    (hYq : Y ≠ .Ff1) {rys : List Pr} {q : Pr} {l r : List Pr} {c : GCfg (Fin 64)}
     (hM : M = .B1v ∨ (M = .B2v ∧ rys ≠ []))
     (hf : ∀ x ∈ rys, x.1 = false) (hl : rys = [] ∨ rys.getLast? = some (false, false))
     (k : Rq (zc .B1v b l (q :: rys.reverse ++ (w, z.2) :: r) true) c) :
@@ -146,7 +146,7 @@ theorem kB {Y M : Q} {z : Pr} {w : Bool} {b : ℤ} (hY : δr Y z.1 = some (w, fa
 /-- Entering the walk back in mode `B2v` (after an append, `Y = Ef` writes `f := 1`) over data
 pairs `rys` (nearest first, nonempty). -/
 theorem kD {Y : Q} {z : Pr} {b : ℤ} (hY : δr Y z.1 = some (true, false, .B2v))
-    (hYq : Y ≠ .Ff1) {rys : List Pr} {q : Pr} {l r : List Pr} {c : GCfg (Fin 65)}
+    (hYq : Y ≠ .Ff1) {rys : List Pr} {q : Pr} {l r : List Pr} {c : GCfg (Fin 64)}
     (hne : rys ≠ []) (hf : ∀ x ∈ rys, x.1 = true)
     (k : Rq (zc .B2v b l (q :: rys.reverse ++ (true, z.2) :: r) true) c) :
     Rq (zc Y b (rys ++ q :: l) (z :: r) false) c := by
@@ -221,7 +221,7 @@ theorem backW {Y M : Q} {z : Pr} {w : Bool} (hY : δr Y z.1 = some (w, false, M)
 /-- A delete skips the unread program, using the same two states as the query-end
 walk in the other alignment. The final `11` ensures the exit state is `Bk2v`. -/
 theorem walkF {b : ℤ} : ∀ (ys : List Pr) (M : Q) (l r : List Pr), (M = .F1d ∨ M = .Bk2v) →
-    (∀ p ∈ ys, p.1 = true) → ∀ {c : GCfg (Fin 65)},
+    (∀ p ∈ ys, p.1 = true) → ∀ {c : GCfg (Fin 64)},
     Rq (zc .Bk2v b ((ys ++ [Sp]).reverse ++ l) r false) c →
     Rq (zc M b l ((ys ++ [Sp]) ++ r) false) c
   | [], M, l, r, hM, _, c, k => by
@@ -240,7 +240,7 @@ theorem walkF {b : ℤ} : ∀ (ys : List Pr) (M : Q) (l r : List Pr), (M = .F1d 
 /-- On read pairs, `Bk1f` and `Bk2f` both enter `F1d`. A terminating `00`
 always leads to `Bk2f`. -/
 theorem crossB {b : ℤ} : ∀ (ys : List Pr) (M : Q) (l r : List Pr), (M = .Bk1f ∨ M = .Bk2f) →
-    (∀ y ∈ ys, y.1 = false) → ∀ {c : GCfg (Fin 65)},
+    (∀ y ∈ ys, y.1 = false) → ∀ {c : GCfg (Fin 64)},
     Rq (zc .Bk2f b (((ys ++ [(false, false)]).map (fun y => (false, y.2))).reverse ++ l) r false) c →
     Rq (zc M b l ((ys ++ [(false, false)]) ++ r) false) c
   | [], M, l, r, hM, _, c, k => by
@@ -262,7 +262,7 @@ theorem crossB {b : ℤ} : ∀ (ys : List Pr) (M : Q) (l r : List Pr), (M = .Bk1
 /-- Quiet end from `Cf0` on the `f` of a `01` pair followed by `k` pairs `11`, the bounce
 `Cf0 -> K2f -> Wc2f -> Cf0` shifts the hole one cell per three steps: the run ends as `11...11 10`
 and `K2f` arrives on the `f` of the next pair (`f = 0`). -/
-theorem kBn {b : ℤ} : ∀ (k : ℕ) (z : Bool) (l r : List Pr) {c : GCfg (Fin 65)},
+theorem kBn {b : ℤ} : ∀ (k : ℕ) (z : Bool) (l r : List Pr) {c : GCfg (Fin 64)},
     Rq (zc .K2f b ((true, false) :: (List.replicate k Sp ++ l)) ((false, z) :: r) false) c →
     Rq (zc .Cf0 b l ((false, true) :: (List.replicate k Sp ++ (false, z) :: r)) false) c
   | 0, z, l, r, c, h => by
@@ -279,7 +279,7 @@ Every other pair becomes fuel. On `01` and `10` the machine revisits the value c
 before clearing the marker. -/
 theorem kRB {b : ℤ} : ∀ (rys : List Pr) {Y : Q} {z : Pr} {w : Bool} (q : Pr) (l r : List Pr),
     δr Y z.1 = some (w, false, .RbV) → Y ≠ .Ff1 →
-    (∀ x ∈ rys, x.1 = true ∨ x.2 = true) → ∀ {c : GCfg (Fin 65)},
+    (∀ x ∈ rys, x.1 = true ∨ x.2 = true) → ∀ {c : GCfg (Fin 64)},
     Rq (zc .RbV b l (q :: (rys.map (fun _ => fuelP)).reverse ++ (w, z.2) :: r) true) c →
     Rq (zc Y b (rys ++ q :: l) (z :: r) false) c
   | [], _, _, _, _, _, _, hY, hYq, _, _, k => cFL hY hYq (by simpa using k)
@@ -293,8 +293,7 @@ theorem kRB {b : ℤ} : ∀ (rys : List Pr) {Y : Q} {z : Pr} {w : Bool} (q : Pr)
     rcases x with ⟨_ | _, _ | _⟩
     · simp at h
     · stp; stp; stp; exact ih
-    · iterate 5 stp
-      exact ih
+    · stp; stp; stp; exact ih
     · stp; exact ih
 
 /-- Phase 3 of the F-walk over `f = 0` pairs (nearest first), v22: `Ff2` on `f = 0`
@@ -302,7 +301,7 @@ theorem kRB {b : ℤ} : ∀ (rys : List Pr) {Y : Q} {z : Pr} {w : Bool} (q : Pr)
 on that `v` (1) -> `Kq` on the next `f`. On `f = 0` `Kq` bounces (`Fv2` on the `v`, `Ff2` on the
 `f`) and the walk goes on; the lemma ends in `Kq` on the `f` of `q`, whose `v` `K2v` has set to 1. -/
 theorem kF3 {b : ℤ} : ∀ (rys : List Pr) (z2 : Bool) (q : Pr) (l r : List Pr),
-    (∀ x ∈ rys, x.1 = false) → ∀ {c : GCfg (Fin 65)},
+    (∀ x ∈ rys, x.1 = false) → ∀ {c : GCfg (Fin 64)},
     Rq (zc .Kq b l ((q.1, true) :: (rys.map (fun _ => fuelP)).reverse ++ (false, z2) :: r) false) c →
     Rq (zc .Ff2 b (rys ++ q :: l) ((false, z2) :: r) false) c
   | [], z2, q, l, r, _, c, k => by
@@ -322,7 +321,7 @@ theorem kF3 {b : ℤ} : ∀ (rys : List Pr) (z2 : Bool) (q : Pr) (l r : List Pr)
 theorem cross1 {X2 X2v : Q} {wf : Bool} {b : ℤ} (h2 : δr X2 false = some (wf, true, X2v))
     (hv : ∀ c, δr X2v c = some (true, true, X2)) (q2 : X2 ≠ .Ff1) (q3 : X2v ≠ .Ff1) :
     ∀ (Y0 : List Pr) (M : Q) (l r : List Pr), δr M false = some (wf, true, X2v) → M ≠ .Ff1 →
-    (∀ y ∈ Y0, y.1 = false) → Y0 ≠ [] → ∀ {c : GCfg (Fin 65)},
+    (∀ y ∈ Y0, y.1 = false) → Y0 ≠ [] → ∀ {c : GCfg (Fin 64)},
     Rq (zc X2 b ((Y0.map (fun _ => (wf, true))).reverse ++ l) r false) c →
     Rq (zc M b l (Y0 ++ r) false) c
   | [], _, _, _, _, _, _, hne, _, _ => absurd rfl hne
@@ -340,7 +339,7 @@ theorem cross1 {X2 X2v : Q} {wf : Bool} {b : ℤ} (h2 : δr X2 false = some (wf,
 /-- The append scan skips the unread command pairs. A zero value
 uses the wrap state `WLv`, and the final separator returns to `F1a0`. -/
 theorem walkApp {b : ℤ} : ∀ (ur : List Bool) (M : Q) (l r : List Pr),
-    (M = .F1a0 ∨ M = .WLv) → ∀ {c : GCfg (Fin 65)},
+    (M = .F1a0 ∨ M = .WLv) → ∀ {c : GCfg (Fin 64)},
     Rq (zc .F1a0 b ((ur.map uP ++ [Sp]).reverse ++ l) r false) c →
     Rq (zc M b l ((ur.map uP ++ [Sp]) ++ r) false) c
   | [], M, l, r, hM, c, k => by
@@ -355,7 +354,7 @@ theorem walkApp {b : ℤ} : ∀ (ur : List Bool) (M : Q) (l r : List Pr),
 
 /-- The last `00` resets the parity bit, regardless of committed data. -/
 theorem crossCommitted {b : ℤ} : ∀ (com : List Bool) (M : Q) (l r : List Pr),
-    (M = .F1a0 ∨ M = .F2a0 ∨ M = .F2a1) → ∀ {c : GCfg (Fin 65)},
+    (M = .F1a0 ∨ M = .F2a0 ∨ M = .F2a1) → ∀ {c : GCfg (Fin 64)},
     Rq (zc .F2a1 b (rP false :: ((com.map rP).reverse ++ l)) r false) c →
     Rq (zc M b l (com.map rP ++ rP false :: r) false) c
   | [], M, l, r, hM, c, k => by
@@ -370,7 +369,7 @@ theorem crossCommitted {b : ℤ} : ∀ (com : List Bool) (M : Q) (l r : List Pr)
 
 /-- Each dead pair is `01`. Two such pairs restore the state, so the
 state at the first live pair tells whether the deletion count is even. -/
-theorem crossDead {b : ℤ} : ∀ (d : ℕ) (l r : List Pr) {c : GCfg (Fin 65)},
+theorem crossDead {b : ℤ} : ∀ (d : ℕ) (l r : List Pr) {c : GCfg (Fin 64)},
     Rq (zc (if decBit d then .F2a1 else .F2a0) b (List.replicate d fuelP ++ l) r false) c →
     Rq (zc .F2a1 b l (List.replicate d fuelP ++ r) false) c
   | 0, _, _, _, k => k
@@ -383,7 +382,7 @@ theorem crossDead {b : ℤ} : ∀ (d : ℕ) (l r : List Pr) {c : GCfg (Fin 65)},
     stp; stp; stp; stp
     exact crossDead d _ _ (by simpa [he, List.replicate_succ'] using k)
 
-theorem crossApp {b : ℤ} (com : List Bool) (d : ℕ) (l r : List Pr) {c : GCfg (Fin 65)}
+theorem crossApp {b : ℤ} (com : List Bool) (d : ℕ) (l r : List Pr) {c : GCfg (Fin 64)}
     (k : Rq (zc (if decBit d then .F2a1 else .F2a0) b
       ((com.map rP ++ rP false :: List.replicate d fuelP).reverse ++ l) r false) c) :
     Rq (zc .F1a0 b l ((com.map rP ++ rP false :: List.replicate d fuelP) ++ r) false) c := by
@@ -391,20 +390,27 @@ theorem crossApp {b : ℤ} (com : List Bool) (d : ℕ) (l r : List Pr) {c : GCfg
   exact crossCommitted com .F1a0 _ _ (.inl rfl) (crossDead d _ _ (by simpa using k))
 
 /-! ## The failure walk's detour on `00` pairs -/
-theorem detour {b : ℤ} {l r : List Pr} :
-    Rq (zc .Fv1 b l ((false, false) :: r) true) (zc .Ff1 b l ((false, true) :: r) false) := by
+/-- A zero pair borrows the value cell immediately to its left.
+Committed records ensure that this borrowed bit is always one. -/
+theorem detour {b : ℤ} {l r : List Pr} {p : Pr} (hp : p.2 = true) :
+    Rq (zc .Fv1 b (p :: l) ((false, false) :: r) true)
+      (zc .Ff1 b (p :: l) ((false, true) :: r) false) := by
+  obtain ⟨a, v⟩ := p
+  simp only at hp
+  subst v
   stp; stp; stp; stp; stp; exact Rq.refl _
 
 /-- `wLa` for the failure walk phase 1 (`Fv1`/`Ff1`) over `f = 0` pairs, with the detour on `00`. -/
 theorem wLa1 {b : ℤ} :
     ∀ (rys : List Pr) {Y : Q} {z : Pr} {w : Bool} (q : Pr) (l r : List Pr),
     δr Y z.1 = some (w, false, .Fv1) → (∀ x ∈ rys, x.1 = false) →
+    (rys ++ [q]).IsChain (fun a b => a.2 = true ∨ b.2 = true) →
     Ra (zc Y b (rys ++ q :: l) (z :: r) false)
       (zc .Fv1 b l (q :: (rys.map (fun _ => fuelP)).reverse ++ (w, z.2) :: r) true)
-  | [], Y, z, w, q, l, r, hY, _ => by
+  | [], Y, z, w, q, l, r, hY, _, _ => by
     have := sFL (b := b) (l := l) (r := r) (p' := q) hY
     simp only [List.nil_append, List.map_nil, List.reverse_nil]; exact ⟨1, _, this⟩
-  | x :: xs, Y, z, w, q, l, r, hY, h => by
+  | x :: xs, Y, z, w, q, l, r, hY, h, hs => by
     obtain ⟨x1, x2⟩ := x
     have hx : x1 = false := h (x1, x2) (by simp)
     subst hx
@@ -412,11 +418,11 @@ theorem wLa1 {b : ℤ} :
     have s2 : Ra (zc .Fv1 b (xs ++ q :: l) ((false, x2) :: (w, z.2) :: r) true)
         (zc .Ff1 b (xs ++ q :: l) ((false, true) :: (w, z.2) :: r) false) := by
       cases x2
-      · exact Rq.ra detour
+      · cases xs <;> exact Rq.ra (detour ((List.isChain_cons_cons.mp hs).1.resolve_left (by decide)))
       · exact ⟨1, _, sVL (b := b) (l := xs ++ q :: l) (r := (w, z.2) :: r) (p := (false, true))
           (q := .Fv1) (q' := .Ff1) (w := true) (by rfl)⟩
     have s3 := wLa1 (b := b) xs (Y := .Ff1) (z := (false, true)) (w := false) q l
-      ((w, z.2) :: r) (by rfl) (fun y hy => h y (by simp [hy]))
+      ((w, z.2) :: r) (by rfl) (fun y hy => h y (by simp [hy])) hs.tail
     have := ((Ra.trans ⟨1, _, s1⟩ s2)).trans s3
     simpa using this
 

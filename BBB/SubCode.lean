@@ -6,7 +6,7 @@ import BBB.SubChain
 # sub100: one abstract step (`fstep`) on the machine
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 65-state construction by Codex (OpenAI).
+Adapted for the 64-state construction by Codex (OpenAI).
 
 A code start of state `s` with `f` free pairs is `CS s k (f + rbn s) b` (`k ≤ |P|` unread marks;
 after a rollback the two placement pairs are counted as fuel). `code_next`, `code_beep`,
@@ -123,7 +123,7 @@ theorem run_exh (A0 : List Pr) (j : ℕ) {p : List Bool} (hp : p ≠ []) (hl : p
   exact this
 
 /-- `Df` configuration after the placement, `F` free pairs left. -/
-def D0 (s : St) (F : ℕ) (b : ℤ) : GCfg (Fin 65) :=
+def D0 (s : St) (F : ℕ) (b : ℤ) : GCfg (Fin 64) :=
   zc .Df b (Sp :: (s.C.map uP).reverse ++ [(false, s.flag)])
     ((s.P ++ [false]).map rP ++ Sp :: s.com.map rP ++ rP false :: Sp :: List.replicate F fuelP) false
 
@@ -287,8 +287,14 @@ theorem code_next {s s' : St} {f f' k : ℕ} {b : ℤ} (hk : k ≤ s.P.length) (
           (fun r' hr' hh' => hrF (by rw [hr_eq hh'] at hh; cases hh; exact hr'))
         exact ⟨k', b, hk', hpl.trans h2⟩
 
+/-- In committed data each separator is followed by a nonempty run of ones.
+The leading sentinel handles the first record, the trailing one rules out a final zero. -/
+def GoodRecords (xs : List Bool) : Prop :=
+  (true :: xs ++ [false]).IsChain (fun a b => a = true ∨ b = true)
+
 /-- **Too few free pairs: the beep.** -/
-theorem code_beep {s : St} {f k : ℕ} {b : ℤ} (hk : k ≤ s.P.length) (h : fstep f s = .beep) :
+theorem code_beep {s : St} {f k : ℕ} {b : ℤ} (hk : k ≤ s.P.length) (h : fstep f s = .beep)
+    (hsep : GoodRecords s.com) :
     ∃ (d : ℕ) (b' : ℤ), d ≤ 1 ∧ Bp (CS s k (f + rbn s) b) (K (Φ s + 5 + f + d) b') := by
   unfold fstep at h
   split_ifs at h with hf
@@ -302,7 +308,7 @@ theorem code_beep {s : St} {f k : ℕ} {b : ℤ} (hk : k ≤ s.P.length) (h : fs
         (pre s k).length + f + 1 + (if s.flag then 1 else 0) := by
       rw [pre_length]; simp [Φ, hrb]; omega
     rw [e1, e2]
-    exact failCS hk (by unfold St.need at hf; simp [hrb] at hf; omega)
+    exact failCS hk (by unfold St.need at hf; simp [hrb] at hf; omega) hsep
   · rcases hd : dec s.P with _ | ⟨P', w⟩ <;> simp only [hd] at h
     · rcases hq : qend s with _ | s'' <;> simp [hq] at h
     · rcases hh : hr (w ++ [false]) with _ | r <;> simp only [hh] at h
