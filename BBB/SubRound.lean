@@ -4,16 +4,17 @@ import BBB.SubGuest
 # sub100: round semantics and the threshold theorem
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 56-state construction by Codex (OpenAI).
+Adapted for the 55-state construction by Codex (OpenAI).
 
 The functions `fstep` and `istep` describe one code in a round with fuel `f` and the
 ideal round without fuel. The state records the rename flag, unary counter `C`,
-program counter `P` (LSB first), committed bits `com` and rollback flag `rb`. After a
-rollback, the next placement reuses the previous one at no cost. Each guest reads
-the entire decremented counter in reverse order, followed by a zero.
+program counter `P` (LSB first) and committed bits `com`. Each guest reads the
+decremented program counter in reverse order, followed by a zero. A timeout
+commits a single pair and recovers the entire fuel budget.
 
-Threshold: if the ideal round consumes `T` pairs, every round with fuel `≥ T` ends quietly
-(`quiet_of`). A shortfall of one to five pairs causes a beep (`beep_short`).
+If the ideal round consumes `T` pairs, every round with fuel `≥ T` ends quietly.
+In the final query the last half of the programs start with a delete. Thus
+a whole interval of shortfalls produces beeps.
 -/
 
 namespace BBB
@@ -115,10 +116,9 @@ theorem ofBits_inj : ∀ {a b : List Bool}, a.length = b.length → ofBits a = o
 theorem halts_del (t : List Bool) : HaltsWith (false :: t) 0 :=
   ⟨0, bs0, rfl, by simp [bstep, bs0], rfl⟩
 
-/-- At the last two decrements the high bit of the result is zero.
-The new guest consumes its seed immediately. -/
+/-- All predecessors below the halfway point begin with a delete. -/
 theorem smallProgram {P P' w : List Bool} (hd : dec P = some (P', w))
-    (h : ofBits P ≤ 2) : hr (P'.reverse ++ [false]) = some 0 := by
+    (h : ofBits P ≤ 2 ^ (P.length - 1)) : hr (P'.reverse ++ [false]) = some 0 := by
   obtain ⟨hv, hl⟩ := dec_val hd
   rcases List.eq_nil_or_concat P' with rfl | ⟨u, x, rfl⟩
   · exact hr_eq (halts_del [])
@@ -126,28 +126,18 @@ theorem smallProgram {P P' w : List Bool} (hd : dec P = some (P', w))
   cases x
   · simp only [List.reverse_append, List.reverse_singleton, List.cons_append]
     exact hr_eq (halts_del _)
-  · have hlt := ofBits_lt P
+  · rw [← hl] at h
     rw [ofBits_append_single] at hv
-    rw [← hl, List.length_append, List.length_singleton, pow_succ] at hlt
-    simp at hv
+    simp at h hv
     omega
-
-/-- No positive append cost occurs in the final two decrements. -/
-theorem no_late_append {P P' w : List Bool} {r : ℕ} (hd : dec P = some (P', w))
-    (h : ofBits P ≤ 2) (hh : hr (P'.reverse ++ [false]) = some r) : r = 0 := by
-  rw [smallProgram hd h] at hh
-  exact (Option.some.inj hh).symm
-
-/-! ## States and steps -/
 
 structure St where
   flag : Bool
   C : List Bool
   P : List Bool
   com : List Bool
-  rb : Bool
 
-def St.need (s : St) : ℕ := if s.rb then 0 else 2
+abbrev St.need (_ : St) : ℕ := 2
 
 /-- Placement erases the record boundaries but preserves the number of pairs. -/
 def normCom (s : St) := List.replicate s.com.length true
@@ -164,14 +154,14 @@ counter. All committed pairs become the new program. The second underflow
 ends the round quietly. -/
 def qend (s : St) : Option St :=
   match s.C with
-  | _ :: C' => some ⟨s.flag, C', merged s, [], false⟩
+  | _ :: C' => some ⟨s.flag, C', merged s, []⟩
   | [] => if s.flag then none else
-      some ⟨true, List.replicate (s.P.length + 2) true, normCom s, [], false⟩
+      some ⟨true, List.replicate (s.P.length + 2) true, normCom s, []⟩
 
 def commit (s : St) (P' : List Bool) (r : ℕ) : St :=
-  ⟨s.flag, s.C, P', normCom s ++ false :: List.replicate (r + 1) true, false⟩
+  ⟨s.flag, s.C, P', normCom s ++ false :: List.replicate (r + 1) true⟩
 
-def rollback (s : St) (P' : List Bool) : St := ⟨s.flag, s.C, P', normCom s, true⟩
+def rollback (s : St) (P' : List Bool) : St := ⟨s.flag, s.C, P', normCom s ++ [true]⟩
 
 inductive IR
   | next (s : St) (c : ℕ)
@@ -183,7 +173,7 @@ noncomputable def istep (s : St) : IR :=
   | some (P', _) =>
     match hr (P'.reverse ++ [false]) with
     | some r => .next (commit s P' r) (s.need + r)
-    | none => .next (rollback s P') s.need
+    | none => .next (rollback s P') 0
   | none =>
     match qend s with
     | some s' => .next s' s.need
@@ -196,32 +186,25 @@ inductive FR
 
 /-- Step of a round with `f` free pairs. -/
 noncomputable def fstep (f : ℕ) (s : St) : FR :=
-  if f < s.need then .beep else
+  if f < s.need then
+    if f = 1 ∧ dec s.P = none ∧ (qend s).isNone then .quiet else .beep
+  else
   match dec s.P with
   | some (P', _) =>
     match hr (P'.reverse ++ [false]) with
     | some r => if r ≤ f - s.need then .next (commit s P' r) (f - s.need - r)
-                else .next (rollback s P') (f - s.need)
-    | none => .next (rollback s P') (f - s.need)
+                else .next (rollback s P') f
+    | none => .next (rollback s P') f
   | none =>
     match qend s with
     | some s' => .next s' (f - s.need)
     | none => .quiet
 
-theorem need_le_c {s s' : St} {c : ℕ} (h : istep s = .next s' c) : s.need ≤ c := by
-  unfold istep at h
-  split at h
-  · split at h <;> (cases h; omega)
-  · split at h
-    · cases h; omega
-    · cases h
-
-theorem follow {s s' : St} {c f : ℕ} (h : istep s = .next s' c) (hf : c ≤ f) :
-    fstep f s = .next s' (f - c) := by
-  have hn := need_le_c h
+theorem follow {s s' : St} {c f : ℕ} (h : istep s = .next s' c) (hf : c ≤ f)
+    (hn : s.need ≤ f) : fstep f s = .next s' (f - c) := by
   unfold istep at h
   unfold fstep
-  rw [ite_eq_right (by omega)]
+  rw [ite_eq_right (not_lt.mpr hn)]
   rcases hd : dec s.P with _ | ⟨P', w⟩
   · simp only [hd] at h
     rcases hq : qend s with _ | s''
@@ -254,24 +237,6 @@ theorem quiet_c {s : St} {c : ℕ} (h : istep s = .quiet c) : c = s.need := by
     · cases h
     · cases h; rfl
 
-theorem rb_c {s s' : St} {c : ℕ} (h : istep s = .next s' c) (hrb : s'.rb = true) :
-    c = s.need := by
-  unfold istep at h
-  split at h
-  · split at h
-    · cases h; simp [commit] at hrb
-    · cases h; rfl
-  · split at h
-    · rename_i s'' hq
-      cases h
-      unfold qend at hq
-      split at hq
-      · cases hq; simp at hrb
-      · split at hq
-        · cases hq
-        · cases hq; simp at hrb
-    · cases h
-
 /-! ## Runs -/
 
 /-- The ideal run from `s` ends quietly after consuming `T` pairs. -/
@@ -285,91 +250,99 @@ inductive FEnd : ℕ → St → Bool → Prop
   | quiet {f : ℕ} {s : St} : fstep f s = .quiet → FEnd f s false
   | next {f f' : ℕ} {s s' : St} {b : Bool} : fstep f s = .next s' f' → FEnd f' s' b → FEnd f s b
 
-theorem need_le {s : St} {T : ℕ} (h : IReach s T) : s.need ≤ T := by
-  cases h with
+theorem need_le {s : St} {T : ℕ} (h : IReach s T) : 2 ≤ T := by
+  induction h with
   | quiet h => rw [quiet_c h]
-  | next h _ => have := need_le_c h; omega
+  | next => omega
 
-/-- **Enough fuel: quiet.** -/
+/-- Every budget at least as large as the ideal cost finishes quietly. -/
 theorem quiet_of {s : St} {T : ℕ} (h : IReach s T) : ∀ f, T ≤ f → FEnd f s false := by
   induction h with
   | quiet h => intro f hf; exact .quiet (follow_q h hf)
-  | next h _ ih =>
-    rename_i c T
+  | next h h' ih =>
     intro f hf
-    exact .next (follow h (by omega)) (ih _ (by omega))
+    have := need_le h'
+    exact .next (follow h (by omega) (by unfold St.need; omega)) (ih _ (by omega))
 
-/-- The programs at values one and two commit and require a fresh
-placement afterwards, even when a preceding rollback made this one free. -/
+/-- Each program with a zero high bit commits two pairs before the
+next placement. The final placement costs another two pairs. -/
 theorem countdown_cost {s : St} {T : ℕ} (h : IReach s T) :
-    s.need + 2 * min 2 (ofBits s.P) ≤ T := by
+    2 + 2 * min (2 ^ (s.P.length - 1)) (ofBits s.P) ≤ T := by
   induction h with
   | quiet h =>
     rename_i s c
-    have hc := quiet_c h
+    have hc : c = 2 := quiet_c h
     unfold istep at h
     rcases hd : dec s.P with _ | ⟨P', w⟩
     · rw [dec_none_iff.mp hd]; omega
     · simp only [hd] at h; split at h <;> cases h
   | next h h' ih =>
     rename_i s s' c T
-    have hc := need_le_c h
     rcases hd : dec s.P with _ | ⟨P', w⟩
     · rw [dec_none_iff.mp hd]; omega
-    · have hv := (dec_val hd).1
-      unfold istep at h
-      simp only [hd] at h
-      rcases hh : hr (P'.reverse ++ [false]) with _ | r
-      · have hp : ¬ofBits s.P ≤ 2 := by
-          intro hlt
-          rw [smallProgram hd hlt] at hh
-          contradiction
-        simp only [hh, IR.next.injEq] at h
-        obtain ⟨rfl, rfl⟩ := h
-        simp [St.need, rollback] at ih
-        omega
-      · simp only [hh, IR.next.injEq] at h
-        obtain ⟨rfl, rfl⟩ := h
-        simp [St.need, commit] at ih
-        omega
-
-/-- A shortfall of at most five pairs forces a failed placement. Every
-positive append cost in the ideal run is followed by at least six pairs
-of consumption, including the placements after the final deletes. -/
-theorem beep_short {s : St} {T k : ℕ} (h : IReach s T) (hk : 1 ≤ k) (hk' : k ≤ 5)
-    (hT : k ≤ T) : FEnd (T - k) s true := by
-  induction h with
-  | quiet h =>
-    have hc := quiet_c h
-    refine .beep ?_
-    unfold fstep
-    rw [ite_eq_left (by omega)]
-  | next h h2 ih =>
-    rename_i s s' c T
-    by_cases hT' : k ≤ T
-    · rw [show c + T - k = c + (T - k) by omega]
-      exact .next (follow h (by omega)) (by rw [Nat.add_sub_cancel_left]; exact ih hT')
-    by_cases hp : c + T - k < s.need
-    · exact .beep (by unfold fstep; rw [ite_eq_left hp])
-    have hcost := countdown_cost h2
+    obtain ⟨hv,hl⟩ := dec_val hd
     unfold istep at h
-    rcases hd : dec s.P with _ | ⟨P', w⟩
-    · simp only [hd] at h; split at h <;> cases h; omega
     simp only [hd] at h
     rcases hh : hr (P'.reverse ++ [false]) with _ | r
-    · simp only [hh, IR.next.injEq] at h; omega
-    simp only [hh, IR.next.injEq] at h
-    obtain ⟨rfl, rfl⟩ := h
-    simp [St.need, commit] at hcost
-    have hv := (dec_val hd).1
-    have := no_late_append hd (by omega) hh
-    omega
+    · have hp : ¬ofBits s.P ≤ 2 ^ (s.P.length - 1) := by
+        intro hlt
+        rw [smallProgram hd hlt] at hh
+        contradiction
+      simp only [hh, IR.next.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      simp only [rollback, hl] at ih
+      omega
+    · simp only [hh, IR.next.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      simp only [commit, hl] at ih
+      unfold St.need
+      omega
 
-theorem beep_of {s : St} {T : ℕ} (h : IReach s T) (hT : 1 ≤ T) : FEnd (T - 1) s true :=
-  beep_short h le_rfl (by decide) hT
-
-theorem beep_of_two {s : St} {T : ℕ} (h : IReach s T) (hT : 2 ≤ T) : FEnd (T - 2) s true :=
-  beep_short h (by decide) (by decide) hT
+/-- On the last query every positive append cost is followed by
+the full block of immediate deletes. Missing two to that many pairs
+therefore forces a failed placement. -/
+theorem beep_short {s : St} {T k : ℕ} (h : IReach s T)
+    (hf : s.flag = true) (hC : s.C = []) (hk : 2 ≤ k)
+    (hk' : k ≤ 2 * 2 ^ (s.P.length - 1)) (hT : k ≤ T) : FEnd (T - k) s true := by
+  induction h with
+  | quiet h =>
+    rename_i s c
+    have hc : c = 2 := quiet_c h
+    refine .beep ?_
+    unfold fstep St.need
+    rw [ite_eq_left (by omega), ite_eq_right (by omega)]
+  | next h h' ih =>
+    rename_i s s' c T
+    have hd : dec s.P ≠ none := by
+      intro hd
+      simp [istep, hd, qend, hC, hf] at h
+    by_cases hp : c + T - k < s.need
+    · refine .beep ?_
+      simp [fstep, hp, hd]
+    have ht : k ≤ T ∧ s'.C = s.C ∧ s'.flag = s.flag ∧ s'.P.length = s.P.length := by
+      have hcost := countdown_cost h'
+      obtain ⟨P', w, hv⟩ := dec_some_of (mt dec_none_iff.mpr hd)
+      obtain ⟨hv',hl⟩ := dec_val hv
+      unfold istep at h
+      simp only [hv] at h
+      rcases hh : hr (P'.reverse ++ [false]) with _ | r
+      · simp only [hh, IR.next.injEq] at h
+        obtain ⟨rfl,rfl⟩ := h
+        exact ⟨by omega, rfl, rfl, hl⟩
+      · simp only [hh, IR.next.injEq] at h
+        obtain ⟨rfl,rfl⟩ := h
+        refine ⟨?_, rfl, rfl, hl⟩
+        simp only [commit, hl] at hcost
+        by_cases hm : ofBits s.P ≤ 2 ^ (s.P.length - 1)
+        · rw [smallProgram hv hm] at hh
+          cases hh
+          unfold St.need at hp
+          omega
+        omega
+    obtain ⟨ht, hc, he, hl⟩ := ht
+    refine .next (follow h (by omega) (le_of_not_gt hp)) ?_
+    rw [show c + T - k - c = T - k by omega]
+    exact ih (he.trans hf) (hc.trans hC) (by rwa [hl]) ht
 
 /-! ## Termination -/
 
@@ -416,7 +389,7 @@ theorem μ_istep {s s' : St} {c : ℕ} (h : istep s = .next s' c) : μ s' < μ s
 theorem μ_fstep {s s' : St} {f f' : ℕ} (h : fstep f s = .next s' f') : μ s' < μ s := by
   unfold fstep at h
   split at h
-  · cases h
+  · split at h <;> cases h
   · split at h
     · rename_i P' w hd
       split at h
@@ -451,7 +424,7 @@ theorem fterm : ∀ (s : St) (f : ℕ), ∃ b, FEnd f s b := by
       exact ⟨b, .next hs hb⟩
 
 /-- The start of every round. -/
-def s0 : St := ⟨false, [true, true, true, true, true], [true, true], [], false⟩
+def s0 : St := ⟨false, [true, true, true, true, true], [true, true, true, true], []⟩
 
 end Sub
 end BBB

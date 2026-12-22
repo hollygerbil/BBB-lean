@@ -34,10 +34,10 @@ theorem toFront (A : List Pr) (rd : List Bool) (op : Bool) (ur : List Bool)
   walkFront _ _ (afterOp rd ur) _ _ _ _
 
 /-- At the right end of the data, the return has the same effect whether
-the head is in Dn or in the return state B2v. -/
+the head is in Dn or in either of the return states B2v and Ea1. -/
 theorem fromFront (A : List Pr) (rd : List Bool) (op : Bool) (ur : List Bool)
     (hp : (rd ++ op :: ur).getLast? = some false) (m d : ℕ) (D : List Bool)
-    (z : Bool) (E : List Bool) (f : ℕ) (b : ℤ) (Y : Q) (hY : Y = .Dn ∨ Y = .B2v) :
+    (z : Bool) (E : List Bool) (f : ℕ) (b : ℤ) (Y : Q) (hY : Y = .Dn ∨ Y = .B2v ∨ Y = .Ea1) :
     Rq (zc Y b ((D.map uP).reverse ++ (List.replicate d fuelP ++ blank ::
         (List.replicate m fuelP ++ Sp :: cmdTape A rd op ur)))
         (uP z :: (E.map uP ++ List.replicate f fuelP)) false)
@@ -78,7 +78,7 @@ theorem map_const_rev (L : List Pr) (a : Pr) :
 /-- Walk across the tail of the queue. Each step complements one bit and
 changes the value to append. The initial mode is also a parameter because
 the sweep following a beep joins this walk one pair later. -/
-theorem flipScan {b : ℤ} : ∀ (D : List Bool) (t : Bool) (l r : List Pr) {c : GCfg (Fin 56)},
+theorem flipScan {b : ℤ} : ∀ (D : List Bool) (t : Bool) (l r : List Pr) {c : GCfg (Fin 55)},
     Rq (zc (if (if decBit D.length then t else !t) then .Ga1 else .Ga0) b
         (((D.map Bool.not).map uP).reverse ++ l) r false) c →
     Rq (zc (if t then .Ga1 else .Ga0) b l (D.map uP ++ r) false) c
@@ -91,43 +91,24 @@ theorem flipScan {b : ℤ} : ∀ (D : List Bool) (t : Bool) (l r : List Pr) {c :
     cases t <;> cases x <;> simp only [Bool.not_true, Bool.not_false, Bool.false_eq_true,
       ite_false, ite_true] at ih ⊢ <;> (stp; stp; exact ih)
 
-/-- Both output states begin rollback at a blank pair. -/
+/-- Both output states turn a blank pair into new fuel before rolling back. -/
 theorem noSpace {b : ℤ} (t : Bool) (ys : List Pr) (q : Pr) (l : List Pr)
-    (h : SafeRB ys) {c : GCfg (Fin 56)}
-    (k : Rq (zc .RbV b l (q :: (ys.map (fun _ => fuelP)).reverse ++ [blank]) true) c) :
+    (h : SafeRB ys) {c : GCfg (Fin 55)}
+    (k : Rq (zc .RbV b l (q :: (ys.map (fun _ => fuelP)).reverse ++ [fuelP]) true) c) :
     Rq (zc (if t then .Ga1 else .Ga0) b (ys ++ q :: l) [] false) c := by
   rw [zc_blank]
   cases t <;> simp only [Bool.false_eq_true, ite_false, ite_true] <;>
-    (stp; stp; exact kRB ys q _ _ (by rfl) (by decide) h k)
-
-/-- A zero front implies a previous deletion. The value of the last
-spent pair is one, so the skip can return via `Ff4`. -/
-theorem skipSpent {b : ℤ} {L r : List Pr} (hL : ∃ l, L = fuelP :: l) {c : GCfg (Fin 56)}
-    (k : Rq (zc .Dn b L (uP false :: r) false) c) :
-    Rq (zc .Ea1 b L (uP false :: r) false) c := by
-  obtain ⟨l, rfl⟩ := hL
-  stp; stp
-  exact k
-
-/-- An appended one also has a live flag, so it can use the same return path. -/
-theorem afterOne {b : ℤ} {l r : List Pr} {c : GCfg (Fin 56)}
-    (k : Rq (zc .B2v b l (Sp :: r) false) c) :
-    Rq (zc .Ff4 b l (Sp :: r) false) c := by
-  stp; stp
-  exact k
+    (stp; stp; stp; stp; stp; stp; exact kRB ys q _ _ (by rfl) (by decide) h k)
 
 /-- With a zero at the front, leave the queue unchanged. -/
 theorem mSkip (A : List Pr) (rd ur : List Bool) (hp : (rd ++ true :: ur).getLast? = some false)
-    (m d : ℕ) (hd : 0 < d) (D : List Bool) (f : ℕ) (b : ℤ) :
+    (m d : ℕ) (D : List Bool) (f : ℕ) (b : ℤ) :
     Rq (CurC A rd (true :: ur) (Rr m d (false :: D) f) b)
       (Nx A (rd ++ [true]) ur (Rr m d (false :: D) f) b) := by
   refine (toFront A rd true ur m d (false :: D) f b).trans ?_
   simp only [ite_true, List.map_cons, List.cons_append]
   stp; stp
-  refine skipSpent ?_ (fromFront A rd true ur hp m d [] false D f b .Dn (.inl rfl))
-  cases d with
-  | zero => omega
-  | succ d => rw [List.replicate_succ]; exact ⟨_, rfl⟩
+  exact fromFront A rd true ur hp m d [] false D f b .Ea1 (.inr (.inr rfl))
 
 /-- Flip the tail and use the next pair for its parity. -/
 theorem mApp (A : List Pr) (rd ur : List Bool) (hp : (rd ++ true :: ur).getLast? = some false)
@@ -141,23 +122,27 @@ theorem mApp (A : List Pr) (rd ur : List Bool) (hp : (rd ++ true :: ur).getLast?
   cases he : decBit D.length <;>
   · simp only [Bool.false_eq_true, ite_false, ite_true, Bool.not_true, Bool.not_false]
     stp; stp
-    try refine afterOne ?_
     first
     | simpa using fromFront A rd true ur hp m d (true :: D.map Bool.not) false [] f b .Dn (.inl rfl)
-    | simpa using fromFront A rd true ur hp m d (true :: D.map Bool.not) true [] f b .B2v (.inr rfl)
+    | simpa using fromFront A rd true ur hp m d (true :: D.map Bool.not) true [] f b
+        .B2v (.inr (.inl rfl))
 
-/-- The first zero pair is the guest boundary. Its left neighbor is
-a committed pair or the separator. Both have value one. -/
-theorem rbEnd (m : ℕ) (l r : List Pr) {b : ℤ} {c : GCfg (Fin 56)}
-    (k : Rq (zc .PlRv b (List.replicate m fuelP ++ Sp :: l) (fuelP :: r) true) c) :
+/-- Convert the separator into a committed pair. Its left neighbor always
+has value one. The machine reaches the first of the recovered queue pairs. -/
+theorem rbEnd (m : ℕ) (l r : List Pr) {b : ℤ} {c : GCfg (Fin 55)}
+    (hr : ∃ t, r = fuelP :: t)
+    (k : Rq (zc .PlRv b (fuelP :: (List.replicate m fuelP ++ Sp :: l)) r true) c) :
     Rq (zc .RbV b (List.replicate m fuelP ++ Sp :: l) (blank :: r) true) c := by
+  obtain ⟨t, rfl⟩ := hr
   cases m <;> simp only [List.replicate_zero, List.nil_append, List.replicate_succ,
-    List.cons_append] at k ⊢ <;> (stp; stp; stp; stp; exact k)
+    List.cons_append] at k ⊢
+  all_goals iterate 6 stp
+  all_goals exact k
 
 /-- No free pairs remain. Recover the entire queue, including its spent pairs. -/
 theorem mExh (A : List Pr) (rd ur : List Bool) (m d : ℕ) (D : List Bool) (b : ℤ) :
     Rq (CurC A rd (true :: ur) (Rr m d (true :: D) 0) b)
-      (zc .PlRv b (List.replicate m fuelP ++ Sp :: cmdTape A rd true ur)
+      (zc .PlRv b (fuelP :: (List.replicate m fuelP ++ Sp :: cmdTape A rd true ur))
         (List.replicate (d + 2 + D.length) fuelP) true) := by
   refine (toFront A rd true ur m d (true :: D) 0 b).trans ?_
   simp only [ite_true, List.map_cons, List.cons_append, List.replicate_zero]
@@ -169,14 +154,14 @@ theorem mExh (A : List Pr) (rd ur : List Bool) (m d : ℕ) (D : List Bool) (b : 
   refine noSpace _ _ _ _ ?_ ?_
   · rw [← List.map_reverse, List.append_assoc, List.singleton_append]
     exact safeRB_data (safeRB_ones (fun p hp => by rw [List.eq_of_mem_replicate hp])) _
-  refine rbEnd m _ _ ?_
-  rw [← zc_blank2 .PlRv b _ (List.replicate _ fuelP)]
+  rw [map_const_rev, List.cons_append, ← List.replicate_succ']
+  refine rbEnd m _ _ ?_ ?_
+  · rw [List.replicate_succ]
+    exact ⟨_, rfl⟩
   refine Rq.fin rfl ?_
-  rw [map_const_rev]
-  simp only [List.append_eq, List.length_append, List.length_reverse, List.length_map,
+  simp only [List.length_append, List.length_reverse, List.length_map,
     List.length_cons, List.length_replicate, List.length_nil]
-  rw [← List.cons_append, ← List.replicate_succ]
-  congr 2; omega
+  congr 1; omega
 
 end Sub
 end BBB

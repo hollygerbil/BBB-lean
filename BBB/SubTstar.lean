@@ -1,12 +1,12 @@
 import BBB.SubChain
 
 /-!
-# The 56-state machine satisfies `T* > BB^[BB N] N` for `N ≤ 2 ^ 14`
+# The 55-state machine satisfies `T* > BB^[BB N] N` for `N ≤ 2 ^ 14`
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
 Adapted for the unary counter by Codex (OpenAI).
 
-The first pass starts with five unary counter pairs and program bits `[1, 1]`.
+The first pass starts with five unary counter pairs and program bits `[1, 1, 1, 1]`.
 Four merges suffice to reach length `2 ^ 73`. The fifth adds at least
 `2 * BB N + 5` pairs. Renaming turns that program into the counter for
 the second pass, with enough pairs for two merges per iteration of `BB`.
@@ -79,11 +79,20 @@ theorem iter (N : ℕ) : ∀ j (s : St), QS s → 2 * j ≤ s.C.length → 2 ^ 1
     rw [Function.iterate_succ_apply']
     omega
 
-/-- The ideal round consumes more than `BB^[BB N] N` pairs. -/
-theorem Tstar_bounds {N : ℕ} (hN : N ≤ 2 ^ 14) {T : ℕ} (hT : IReach s0 T) :
-    BB^[BB N] N + 1 ≤ T ∧ 2 ^ 14 ≤ T := by
+theorem finish_counter : ∀ n (s : St), QS s → s.C.length = n →
+    ∃ s', After s s' n ∧ s.P.length ≤ s'.P.length
+  | 0, s, hq, _ => ⟨s, ⟨.refl s, hq, rfl, rfl⟩, le_rfl⟩
+  | n + 1, s, hq, hc => by
+    obtain ⟨t, a, ht, -⟩ := one hq (by omega)
+    obtain ⟨u, b, hu⟩ := finish_counter n t a.2.1 (by have := a.2.2.2; omega)
+    have := Nat.one_le_two_pow (n := s.P.length)
+    exact ⟨u, by simpa [Nat.add_comm] using a.trans b, by omega⟩
+
+/-- The final query has more than enough bits to force a late beep. -/
+theorem Tstar_bounds {N : ℕ} (hN : N ≤ 2 ^ 14) :
+    ∃ s, Final s ∧ BB^[BB N] N ≤ s.P.length ∧ 2 ^ 14 ≤ s.P.length := by
   have v0 : s0.C.length = 5 := rfl
-  have q0 : QS s0 := ⟨rfl, [], 2, rfl, by decide, by decide⟩
+  have q0 : QS s0 := ⟨rfl, [], 4, rfl, by decide, by decide⟩
   -- The first pass makes a counter long enough for every iteration.
   obtain ⟨s4, a4, x4⟩ := four q0 (by omega)
   have := a4.2.2.2
@@ -92,21 +101,24 @@ theorem Tstar_bounds {N : ℕ} (hN : N ≤ 2 ^ 14) {T : ℕ} (hT : IReach s0 T) 
   have lb : 2 * Lb69 (2 ^ 14) ≤ 2 ^ 73 := by norm_num [Lb69, nS]
   have x5 := d5 N (by have := Lb69_mono hN; omega)
   have f5 : s5.flag = false := by rw [a5.2.2.1, a4.2.2.1]; rfl
-  obtain ⟨s6, p6, q6, -, l6, -⟩ := query_rn a5.2.1 (by omega) f5
+  obtain ⟨s6, p6, q6, f6, l6, -⟩ := query_rn a5.2.1 (by omega) f5
   have v6 : 2 * BB N + 13 ≤ s6.C.length := by omega
   obtain ⟨s10, a10, x10⟩ := four q6 (by omega)
   have := a10.2.2.2
   obtain ⟨s', a', b', hx⟩ := iter N (BB N) s10 a10.2.1 (by omega) (by omega) (by omega)
-  have : 9 ≤ s'.C.length := by have := a'.2.2.2; omega
   have path : IPath s0 s' :=
     ((a4.1.trans a5.1).trans p6).trans (a10.1.trans a'.1)
-  obtain ⟨T', -, hT'⟩ := reach_path path hT
-  have : Φ s0 = 7 := rfl
-  have : s'.C.length + s'.P.length ≤ Φ s' := by unfold Φ; omega
-  omega
+  obtain ⟨z, az, hz⟩ := finish_counter _ s' a'.2.1 rfl
+  have hf : z.flag = true := by rw [az.2.2.1, a'.2.2.1, a10.2.2.1, f6]
+  have hc : z.C = [] := List.length_eq_zero_iff.mp (by have := az.2.2.2; omega)
+  exact ⟨z, ⟨path.trans az.1, az.2.1, hf, hc⟩, b'.trans hz, hx.trans hz⟩
 
 theorem Tstar_gt {N : ℕ} (hN : N ≤ 2 ^ 14) {T : ℕ} (hT : IReach s0 T) :
-    BB^[BB N] N + 1 ≤ T := (Tstar_bounds hN hT).1
+    BB^[BB N] N + 1 ≤ T := by
+  obtain ⟨s, h, hn, -⟩ := Tstar_bounds hN
+  have := h.cost hT
+  have := Nat.lt_two_pow_self (n := s.P.length)
+  omega
 
 end Sub
 end BBB

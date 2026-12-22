@@ -28,13 +28,13 @@ def cmdTape (A : List Pr) (rd : List Bool) (x : Bool) (ur : List Bool) :=
 
 /-- Dispatch the current command from its value cell. Only a nonempty suffix
 is used in a guest run. -/
-def CurC (A : List Pr) (rd ur : List Bool) (Rt : List Pr) (b : ℤ) : GCfg (Fin 56) :=
+def CurC (A : List Pr) (rd ur : List Bool) (Rt : List Pr) (b : ℤ) : GCfg (Fin 55) :=
   match ur with
   | [] => zc .Mv b (cmdLeft A rd []) (Sp :: Rt) true
   | x :: xs => zc .Mv b (cmdLeft A rd xs)
       (rP x :: ((afterOp rd xs).map uP ++ Sp :: Rt)) true
 
-def Nx (A : List Pr) (rd ur : List Bool) (Rt : List Pr) (b : ℤ) : GCfg (Fin 56) :=
+def Nx (A : List Pr) (rd ur : List Bool) (Rt : List Pr) (b : ℤ) : GCfg (Fin 55) :=
   if ur = [] then CurC A [] rd Rt b else CurC A rd ur Rt b
 
 theorem cmd_split {P rd ur : List Bool} {x : Bool}
@@ -58,7 +58,7 @@ theorem cmd_split {P rd ur : List Bool} {x : Bool}
 the state `WM` at the right separator. -/
 theorem toSeparator {b : ℤ} :
     ∀ (w : List Bool) (M : Q) (l r : List Pr), (M = .WM ∨ M = .F2a1) →
-    ∀ {c : GCfg (Fin 56)},
+    ∀ {c : GCfg (Fin 55)},
       Rq (zc .WM b (rP false :: ((w.map rP).reverse ++ l)) r false) c →
       Rq (zc M b l (w.map rP ++ rP false :: r) false) c
   | [], M, l, r, hM, c, k => by
@@ -175,7 +175,7 @@ theorem safeRB_data {ys : List Pr} (h : SafeRB ys) :
 /-- Both rollback and cleanup turn the scanned pairs into fuel. -/
 theorem kRB {b : ℤ} (rys : List Pr) {Y : Q} {z : Pr} {w : Bool} (q : Pr) (l r : List Pr)
     (hY : δr Y z.1 = some (w, false, .RbV)) (hYq : Y ≠ .Ff1) (hx : SafeRB rys)
-    {c : GCfg (Fin 56)}
+    {c : GCfg (Fin 55)}
     (k : Rq (zc .RbV b l (q :: (rys.map (fun _ => fuelP)).reverse ++ (w, z.2) :: r) true) c) :
     Rq (zc Y b (rys ++ q :: l) (z :: r) false) c := by
   induction hx generalizing Y z w r with
@@ -191,8 +191,8 @@ theorem kRB {b : ℤ} (rys : List Pr) {Y : Q} {z : Pr} {w : Bool} (q : Pr) (l r 
         (by rfl) (by decide) (by simpa using k)
   | zero _ ih =>
     refine cFL hY hYq ?_
-    stp
-    exact ih (Y := .RbF0) (z := Sp) (w := false) ((w, z.2) :: r)
+    stp; stp; stp
+    exact ih (Y := .Kq) (z := Sp) (w := false) ((w, z.2) :: r)
       (by rfl) (by decide) (by simpa using k)
 
 

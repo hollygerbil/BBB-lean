@@ -1,7 +1,7 @@
 import BBB.SubPh1
 
 /-!
-# The two command sweeps of the 56-state machine
+# The two command sweeps of the 55-state machine
 
 The command value selects a forward walk. Both walks skip marked
 instructions through the separator, then cross committed pairs and
@@ -57,7 +57,7 @@ the queue being crossed. End on the flag of the separator 11.
 The value of every spent pair is one. If there are any spent pairs,
 the first one crossed changes the return state from B2v to B1v.
 Both states reach B1f after the two cells of the delimiter 00. -/
-theorem walkBack (Y : Q) (hY : Y = .Dn ∨ Y = .B2v) (l r : List Pr)
+theorem walkBack (Y : Q) (hY : Y = .Dn ∨ Y = .B2v ∨ Y = .Ea1) (l r : List Pr)
     (D : List Bool) (m d : ℕ) (x : Bool) (b : ℤ) :
     Rq (zc Y b ((D.map uP).reverse ++ List.replicate d fuelP ++
         blank :: (List.replicate m fuelP ++ Sp :: l)) (uP x :: r) false)
@@ -69,7 +69,7 @@ theorem walkBack (Y : Q) (hY : Y = .Dn ∨ Y = .B2v) (l r : List Pr)
     simp only [List.replicate_zero, List.nil_append]
     refine kL (Xv := .B2v) (X := fun a => if a.2 then .B2v else .B1v) id
       (by decide) (fun _ => by split <;> decide)
-      (by rcases hY with rfl|rfl <;> rfl) (by rcases hY with rfl|rfl <;> decide) (by fa) ?_
+      (by rcases hY with rfl|rfl|rfl <;> rfl) (by rcases hY with rfl|rfl|rfl <;> decide) (by fa) ?_
     stp
     refine kL (Xv := .B1f) (X := fun _ => .WL) id
       (by decide) (fun _ => by decide) (by rfl) (by decide) (by fa) ?_
@@ -79,7 +79,7 @@ theorem walkBack (Y : Q) (hY : Y = .Dn ∨ Y = .B2v) (l r : List Pr)
     rw [List.replicate_succ, List.cons_append]
     refine kL (Xv := .B2v) (X := fun a => if a.2 then .B2v else .B1v) id
       (by decide) (fun _ => by split <;> decide)
-      (by rcases hY with rfl|rfl <;> rfl) (by rcases hY with rfl|rfl <;> decide) (by fa) ?_
+      (by rcases hY with rfl|rfl|rfl <;> rfl) (by rcases hY with rfl|rfl|rfl <;> decide) (by fa) ?_
     stp
     refine kL (Xv := .B1v) (X := fun _ => .B2v) id
       (by decide) (fun _ => by decide) (by rfl) (by decide) (by fa) ?_

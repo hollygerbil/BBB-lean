@@ -4,7 +4,7 @@ import BBB.SubPh3
 # sub100: query end (merge, rename, quiet end) and the failure walk
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 56-state construction by Codex (OpenAI).
+Adapted for the 55-state construction by Codex (OpenAI).
 
 All start from the decrement configuration after the placement (`place`), with `P` all zeros
 (the countdown of `P` is over). `qeM`: `C` decremented, `P := merged`. `qeR`: first underflow,
@@ -87,9 +87,9 @@ theorem crossUnderflow {b : ℤ} : ∀ (ys : List Pr) (M : Q) (l r : List Pr),
 /-- Consuming one unary counter bit promotes it to the new separator.
 The new program starts with zeros, then a single one followed by
 the committed records. -/
-theorem qeM (W : Pr) (Ct : List Bool) (n : ℕ) (com : List Bool) (F : ℕ) (b : ℤ) :
+theorem qeM (W : Pr) (Ct : List Bool) (n : ℕ) (com : List Bool) (F : ℕ) (b : ℤ) (x : Bool) :
     Rq (zc .Df b (Sp :: Sp :: Ct.map uP ++ [W])
-        ((List.replicate n false ++ [false]).map rP ++ Sp :: com.map rP ++ rP false :: Sp ::
+        ((List.replicate n false ++ [false]).map rP ++ Sp :: com.map rP ++ rP false :: (true, x) ::
           List.replicate F fuelP) false)
       (zc .PlRv b (Sp :: rP false ::
         ((List.replicate n false ++ [false, false, true] ++ com).map rP).reverse ++
@@ -98,7 +98,7 @@ theorem qeM (W : Pr) (Ct : List Bool) (n : ℕ) (com : List Bool) (F : ℕ) (b :
   refine (qeL Sp (Ct.map uP ++ [W]) n _ b).trans ?_
   stp; stp; stp
   refine Rq.of_r (r' := ((List.replicate (n + 2) (rP false) ++ rP true :: com.map rP) ++
-    [rP false]) ++ (Sp :: List.replicate F fuelP)) ?_ (by simp)
+    [rP false]) ++ ((true, x) :: List.replicate F fuelP)) ?_ (by simp)
   refine (crossUnderflow _ .F2d _ _ (.inl rfl) (by fa)).trans ?_
   stp; stp
   refine Rq.of_l (by exact dnF _ F b) ?_
@@ -106,9 +106,9 @@ theorem qeM (W : Pr) (Ct : List Bool) (n : ℕ) (com : List Bool) (F : ℕ) (b :
 
 /-- The first underflow sets the flag and fills the cleared pairs with ones.
 The old delimiter separates the new counter from the committed program. -/
-theorem qeR (n : ℕ) (com : List Bool) (F : ℕ) (b : ℤ) :
+theorem qeR (n : ℕ) (com : List Bool) (F : ℕ) (b : ℤ) (x : Bool) :
     Rq (zc .Df b [Sp, (false, false)]
-        ((List.replicate n false ++ [false]).map rP ++ Sp :: com.map rP ++ rP false :: Sp ::
+        ((List.replicate n false ++ [false]).map rP ++ Sp :: com.map rP ++ rP false :: (true, x) ::
           List.replicate F fuelP) false)
       (zc .PlRv b (Sp :: rP false :: (com.map rP).reverse
         ++ Sp :: List.replicate (n + 2) Sp ++ [rP true]) (List.replicate F fuelP) true) := by
@@ -117,14 +117,15 @@ theorem qeR (n : ℕ) (com : List Bool) (F : ℕ) (b : ℤ) :
   stp
   refine kR' (fun _ => Sp) (by fa) (by decide) (by decide) ?_
   iterate 4 stp
-  refine Rq.of_r (r' := (com.map rP ++ [rP false]) ++ (Sp :: List.replicate F fuelP)) ?_ (by simp)
+  refine Rq.of_r (r' := (com.map rP ++ [rP false]) ++
+    ((true, x) :: List.replicate F fuelP)) ?_ (by simp)
   refine (crossUnderflow _ .F2d _ _ (.inl rfl) (by fa)).trans ?_
   stp; stp
   refine Rq.of_l (by exact dnF _ F b) ?_
   simp
 
-/-- A `00` pair with a blank to its left ends cleanup. The writer starts on
-that blank pair. If the old flag was `01`, it first becomes fuel. -/
+/-- Cleanup changes the stop marker to `11`. The writer starts one pair to
+its left. If the old flag was `01`, it first becomes fuel. -/
 theorem freshK (x : Bool) (r : List Pr) (b : ℤ) (n : ℕ) (h : r = List.replicate n fuelP) :
     Rq (zc .RbV b [] ((false, x) :: r) true)
       (K (n + 1 + (if x then 1 else 0)) (b - 2 - (if x then 2 else 0))) := by
@@ -133,13 +134,13 @@ theorem freshK (x : Bool) (r : List Pr) (b : ℤ) (n : ℕ) (h : r = List.replic
   cases x
   · rw [zc_rebase]
     stp; stp
-    simp only [Bool.false_eq_true, ite_false, sub_zero, Nat.add_zero, List.replicate_succ]
+    simp only [Bool.false_eq_true, ite_false, sub_zero, Nat.add_zero]
     exact Rq.refl _
   · rw [zc_rebase]
     iterate 4 stp
     rw [zc_rebase]
     stp; stp
-    simp only [ite_true, List.replicate_succ]
+    simp only [ite_true]
     exact Rq.refl _
 
 /-- A zero value becomes one. The head moves back over the flag and
@@ -156,31 +157,51 @@ theorem quietSweep {b : ℤ} : ∀ (xs : List Bool) (l r : List Pr),
     · stp; stp
       simpa [List.replicate_succ, rep_cons] using ih
 
-/-- The second underflow changes the flag into a temporary marker,
-then cleans up the old layout and starts another round. -/
+/-- The second underflow changes the flag into a temporary marker and
+cleans up the old layout. The final value bit is left untouched. -/
+theorem quietEnd (n : ℕ) (com : List Bool) (x : Bool) (r : List Pr) (b : ℤ) :
+    Rq (zc .Df b [Sp, (false, true)]
+        ((List.replicate n false ++ [false]).map rP ++ Sp :: com.map rP ++ rP false ::
+          (true, x) :: r) false)
+      (zc .RbV (b - 2) [] (blank :: (List.replicate (n + com.length + 5) fuelP ++
+        (false, x) :: r)) true) := by
+  simp only [List.append_assoc, List.cons_append]
+  refine (qeL (false, true) [] n _ b).trans ?_
+  iterate 3 stp
+  let xs := List.replicate (n + 2) false ++ true :: com
+  refine Rq.of_r (r' := (xs ++ [false]).map rP ++ (true, x) :: r) ?_ (by simp [xs])
+  refine (quietSweep (xs ++ [false]) _ _).trans ?_
+  refine kRB _ Sp [] _ (by rfl) (by decide) (safeRB_ones (by fa)) ?_
+  rw [zc_rebase]
+  stp; stp
+  refine Rq.fin rfl ?_
+  have hlen : (xs ++ [false]).length = n + com.length + 4 := by simp [xs]; omega
+  simp [hlen, List.replicate_succ, rep_cons]
+
 theorem qeQ (n : ℕ) (com : List Bool) (F : ℕ) (b : ℤ) :
     Rq (zc .Df b [Sp, (false, true)]
         ((List.replicate n false ++ [false]).map rP ++ Sp :: com.map rP ++ rP false :: Sp ::
           List.replicate F fuelP) false)
       (K (n + com.length + F + 7) (b - 4)) := by
-  simp only [List.append_assoc, List.cons_append]
-  refine (qeL (false, true) [] n _ b).trans ?_
-  iterate 3 stp
-  let xs := List.replicate (n + 2) false ++ true :: com
-  refine Rq.of_r (r' := (xs ++ [false]).map rP ++ Sp :: List.replicate F fuelP) ?_
-    (by simp [xs])
-  refine (quietSweep (xs ++ [false]) _ _).trans ?_
-  refine kRB _ Sp [] _ (by rfl) (by decide) (safeRB_ones (by fa)) ?_
-  rw [zc_rebase]
-  stp; stp
+  refine (quietEnd n com true _ b).trans ?_
   rw [show b - 4 = b - 2 - 2 - 0 by omega]
   refine freshK false _ (b - 2) (n + com.length + F + 6) ?_
-  exact eq_rep (by simp [xs]; omega) (by simp)
+  exact eq_rep (by simp; omega) (by simp)
+
+/-- With one fuel pair left the last value was blank and stays blank. -/
+theorem qeQshort (n : ℕ) (com : List Bool) (b : ℤ) :
+    Rq (zc .Df b [Sp, (false, true)]
+        ((List.replicate n false ++ [false]).map rP ++ Sp :: com.map rP ++ rP false ::
+          [(true, false)]) false)
+      (K (n + com.length + 6) (b - 4)) := by
+  refine (quietEnd n com false [] b).trans ?_
+  rw [← List.cons_append, zc_blank2, show b - 4 = b - 2 - 2 - 0 by omega]
+  exact freshK false _ (b - 2) (n + com.length + 5) rfl
 
 /-! ## The failure walk (beep) -/
 
 /-- The beep state is visited on the way from `a` to `c`. -/
-def Bp (a c : GCfg (Fin 56)) : Prop := ∃ x, Rq a x ∧ x.state = some qb ∧ Ra x c
+def Bp (a c : GCfg (Fin 55)) : Prop := ∃ x, Rq a x ∧ x.state = some qb ∧ Ra x c
 
 theorem zc_state (q : Q) (b : ℤ) (l r : List Pr) (s : Bool) :
     (zc q b l r s).state = some (φ q) := by
@@ -188,7 +209,7 @@ theorem zc_state (q : Q) (b : ℤ) (l r : List Pr) (s : Bool) :
   · rw [zc_f]
   · rw [zc_t]
 
-theorem Rq.bp {a x c : GCfg (Fin 56)} (h : Rq a x) (h' : Bp x c) : Bp a c := by
+theorem Rq.bp {a x c : GCfg (Fin 55)} (h : Rq a x) (h' : Bp x c) : Bp a c := by
   obtain ⟨y, h1, h2, h3⟩ := h'
   exact ⟨y, h.trans h1, h2, h3⟩
 
@@ -198,14 +219,14 @@ local macro "beepStep" : tactic => `(tactic| first
   | refine Ra.trans ⟨1, _, sVR (by rfl) rfl⟩ ?_
   | refine Ra.trans ⟨1, _, sVL (by rfl)⟩ ?_)
 
-theorem Bp.ra {a c : GCfg (Fin 56)} (h : Bp a c) : Ra a c := by
+theorem Bp.ra {a c : GCfg (Fin 55)} (h : Bp a c) : Ra a c := by
   obtain ⟨x, h, -, k⟩ := h
   exact h.ra.trans k
 
 /-- Each committed pair becomes `11`. A one value visits `Ff1`, so the
 walk must beep by the time it passes the separator. -/
 theorem failCom {b : ℤ} : ∀ (ys : List Bool) (M : Q) (l r : List Pr),
-    (M = .Ff1 ∨ M = .Ff2) → ∀ {c : GCfg (Fin 56)},
+    (M = .Ff1 ∨ M = .Ff2) → ∀ {c : GCfg (Fin 55)},
     Ra (zc .Ff1 b l (Sp :: Sp :: (List.replicate ys.length Sp ++ r)) false) c →
     Bp (zc M b (ys.map rP ++ Sp :: l) (fuelP :: r) false) c
   | [], M, l, r, hM, c, k => by
@@ -226,7 +247,7 @@ theorem failCom {b : ℤ} : ∀ (ys : List Bool) (M : Q) (l r : List Pr),
 /-- On the unread pairs the walk stays in `Ff1` except for a single
 `Fv2` step per zero value. -/
 theorem failUnread {b : ℤ} : ∀ (xs : List Bool) (M : Q) (l r : List Pr),
-    (M = .Ff1 ∨ M = .Fv2) → ∀ {c : GCfg (Fin 56)},
+    (M = .Ff1 ∨ M = .Fv2) → ∀ {c : GCfg (Fin 55)},
     Ra (zc .Ff1 b l (rP false :: Sp :: (List.replicate xs.length Sp ++ r)) true) c →
     Ra (zc M b (xs.map uP ++ rP false :: l) (Sp :: r) false) c
   | [], M, l, r, hM, c, k => by
@@ -239,7 +260,7 @@ theorem failUnread {b : ℤ} : ∀ (xs : List Bool) (M : Q) (l r : List Pr),
 /-- After the last read zero the first bit of every read pair is zero.
 The first `11` is the left separator. -/
 theorem failRead {b : ℤ} : ∀ (xs : List Bool) (M : Q) (l r : List Pr),
-    (M = .Fv2 ∨ M = .PlRv) → ∀ {c : GCfg (Fin 56)},
+    (M = .Fv2 ∨ M = .PlRv) → ∀ {c : GCfg (Fin 55)},
     Rq (zc .Ff2 b l (Sp :: Sp :: (List.replicate xs.length Sp ++ r)) true) c →
     Rq (zc M b (xs.map rP ++ Sp :: l) (fuelP :: r) false) c
   | [], M, l, r, hM, c, k => by
@@ -263,7 +284,7 @@ theorem failReset (x : Bool) (C : List Bool) (m : ℕ) (b : ℤ)
     (hu : ∀ v ∈ C, v = true) :
     Rq (zc .Ff2 b ((C.map uP).reverse ++ [(false, x)])
         (Sp :: Sp :: List.replicate m Sp) true)
-      (K (C.length + m + 3 + (if x then 1 else 0))
+      (K (C.length + m + 4 + (if x then 1 else 0))
         (b - 2 - (if x then 2 else 0))) := by
   iterate 5 stp
   refine Rq.of_r (r' := (List.replicate m true).map uP ++ []) ?_ (by simp)
@@ -276,11 +297,10 @@ theorem failReset (x : Bool) (C : List Bool) (m : ℕ) (b : ℤ)
     rcases hy with rfl | ⟨v, hv, rfl⟩
     · rfl
     · exact hu v hv
-  rw [blank, zc_blank2]
-  refine freshK x _ b (C.length + m + 2) ?_
+  refine freshK x _ b (C.length + m + 3) ?_
   exact eq_rep (by simp; omega) (by simp)
 
-theorem Bp.of_l {q : Q} {b : ℤ} {l l' r : List Pr} {s : Bool} {c : GCfg (Fin 56)}
+theorem Bp.of_l {q : Q} {b : ℤ} {l l' r : List Pr} {s : Bool} {c : GCfg (Fin 55)}
     (h : Bp (zc q b l' r s) c) (e : l = l') : Bp (zc q b l r s) c := e ▸ h
 
 /-- The failure walk from the END. -/
@@ -288,7 +308,7 @@ theorem failW (m : ℕ) (x : Bool) (C T U Y : List Bool) (b : ℤ) (hu : ∀ v �
     Bp (zc .Ff2 b ((Y.map rP).reverse ++ Sp :: (U.map uP).reverse ++ rP false ::
         (T.map rP).reverse ++ Sp :: (C.map uP).reverse ++ [(false, x)])
         (fuelP :: List.replicate m Sp) false)
-      (K (C.length + T.length + U.length + Y.length + 4 + m + 1 + (if x then 1 else 0))
+      (K (C.length + T.length + U.length + Y.length + 4 + m + 2 + (if x then 1 else 0))
         (b - 2 - (if x then 2 else 0))) := by
   refine Bp.of_l (l' := Y.reverse.map rP ++ Sp :: (U.reverse.map uP ++ rP false ::
     (T.reverse.map rP ++ Sp :: ((C.map uP).reverse ++ [(false, x)])))) ?_
@@ -298,8 +318,8 @@ theorem failW (m : ℕ) (x : Bool) (C T U Y : List Bool) (b : ℤ) (hu : ∀ v �
   beepStep
   refine Rq.ra ?_
   refine failRead _ _ _ _ (.inl rfl) ?_
-  rw [show C.length + T.length + U.length + Y.length + 4 + m + 1 =
-    C.length + (T.length + U.length + Y.length + 2 + m) + 3 by omega]
+  rw [show C.length + T.length + U.length + Y.length + 4 + m + 2 =
+    C.length + (T.length + U.length + Y.length + 2 + m) + 4 by omega]
   refine Rq.of_r (failReset x C _ b hu) ?_
   simp only [List.length_reverse, List.cons.injEq, true_and]
   refine List.eq_replicate_iff.2 ⟨by simp; omega, ?_⟩
@@ -307,10 +327,10 @@ theorem failW (m : ℕ) (x : Bool) (C T U Y : List Bool) (b : ℤ) (hu : ∀ v �
 
 /-- A failed placement visits the beep state and reuses the END and old
 flag as fuel. The last read bit is zero at each placement. -/
-theorem failCS {s : St} {k fu : ℕ} {b : ℤ} (hk : k ≤ s.P.length) (hfu : fu ≤ 1)
+theorem failCS {s : St} {k : ℕ} {b : ℤ} (hk : k ≤ s.P.length)
     (hmark : ∃ T U, s.P ++ [false] = T ++ false :: U ∧ U.length = k)
     (hu : ∀ v ∈ s.C, v = true) :
-    Bp (CS s k fu b) (K ((pre s k).length + fu + 1 + (if s.flag then 1 else 0))
+    Bp (CS s k 0 b) (K ((pre s k).length + 2 + (if s.flag then 1 else 0))
       (b - 2 - (if s.flag then 2 else 0))) := by
   obtain ⟨T, U, ht, hu'⟩ := hmark
   have hm : marks (s.P ++ [false]) k = T.map rP ++ rP false :: U.map uP := by
@@ -327,20 +347,12 @@ theorem failCS {s : St} {k fu : ℕ} {b : ℤ} (hk : k ≤ s.P.length) (hfu : fu
   have hlen : (pre s k).length = s.C.length + T.length + U.length + s.com.length + 4 := by
     simp [pre, hm]; omega
   unfold CS
-  interval_cases fu
-  · have h1 : Rq (zc .PlRv b (pre s k).reverse (List.replicate 0 fuelP) true)
-        (zc .Ff2 b (pre s k).reverse [(false, true)] false) := by
-      rw [List.replicate_zero, zc_blank]; stp; exact Rq.refl _
-    refine h1.bp ?_
-    rw [hpre, hlen, add_zero]
-    exact failW 0 s.flag s.C T U s.com b hu
-  · -- Prewriting the seed flag leaves one extra 11 pair to recover.
-    have h1 : Rq (zc .PlRv b (pre s k).reverse (List.replicate 1 fuelP) true)
-        (zc .Ff2 b (pre s k).reverse [fuelP, Sp] false) := by
-      rw [List.replicate_one]; stp; rw [zc_blank]; stp; stp; stp; stp; exact Rq.refl _
-    refine h1.bp ?_
-    rw [hpre, hlen]
-    exact failW 1 s.flag s.C T U s.com b hu
+  have h1 : Rq (zc .PlRv b (pre s k).reverse (List.replicate 0 fuelP) true)
+      (zc .Ff2 b (pre s k).reverse [(false, true)] false) := by
+    rw [List.replicate_zero, zc_blank]; stp; exact Rq.refl _
+  refine h1.bp ?_
+  rw [hpre, hlen]
+  exact failW 0 s.flag s.C T U s.com b hu
 
 end Sub
 end BBB

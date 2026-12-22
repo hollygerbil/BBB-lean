@@ -6,19 +6,17 @@ import BBB.SubChain
 # sub100: one abstract step (`fstep`) on the machine
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 56-state construction by Codex (OpenAI).
+Adapted for the 55-state construction by Codex (OpenAI).
 
-A code start of state `s` with `f` free pairs is `CS s k (f + rbn s) b` (`k ≤ |P|` marked pairs;
-after a rollback the two placement pairs are counted as fuel). `code_next`, `code_beep`,
-`code_quiet`: the three outcomes of `fstep f s`.
+A code starts in `CS s k f b` with `k` marked pairs. On rollback a new pair
+of tape replaces the single pair retained in the record. A single free pair
+allows a placement but leaves the new seed at zero.
 -/
 
 namespace BBB
 namespace Sub
 
 open V2
-
-def rbn (s : St) : ℕ := if s.rb then 2 else 0
 
 theorem marks_app (X U : List Bool) : marks (X ++ U) U.length = X.map rP ++ U.map uP := by
   simp [marks]
@@ -32,39 +30,6 @@ theorem cs_eq (s : St) (X U : List Bool) (hX : s.P ++ [false] = X ++ U) (fu : �
 theorem pre_length (s : St) (k : ℕ) :
     (pre s k).length = s.C.length + s.P.length + s.com.length + 4 := by
   simp [pre, marks]; omega
-
-theorem Φ_fstep {s s' : St} {f f' : ℕ} (h : fstep f s = .next s' f') : Φ s' + f' = Φ s + f := by
-  unfold fstep at h
-  split_ifs at h with hf
-  rcases hd : dec s.P with _ | ⟨P', w⟩
-  · simp only [hd] at h
-    rcases hq : qend s with _ | s''
-    · simp only [hq] at h; cases h
-    · simp only [hq, FR.next.injEq] at h; obtain ⟨rfl, rfl⟩ := h
-      unfold qend at hq
-      rcases hc : s.C with _ | ⟨x, C'⟩ <;> simp only [hc] at hq
-      · split_ifs at hq
-        cases hq
-        simp only [Φ, normCom_length, St.need, hc, List.length_replicate, List.length_nil,
-          Bool.false_eq_true, ↓reduceIte] at hf ⊢
-        split_ifs at hf ⊢ <;> omega
-      · cases hq
-        simp only [Φ, merged, normCom_length, St.need, hc, List.length_append,
-          List.length_replicate, List.length_cons, List.length_nil, Bool.false_eq_true,
-          ↓reduceIte] at hf ⊢
-        split_ifs at hf ⊢ <;> omega
-  · simp only [hd] at h
-    have hl := (dec_val hd).2
-    rcases hh : hr (P'.reverse ++ [false]) with _ | r
-    · simp only [hh, FR.next.injEq] at h; obtain ⟨rfl, rfl⟩ := h
-      cases hb : s.rb <;> simp [Φ, rollback, St.need, hb] at hf ⊢ <;> omega
-    · simp only [hh] at h
-      split_ifs at h with hr'
-      · simp only [FR.next.injEq] at h; obtain ⟨rfl, rfl⟩ := h
-        cases hb : s.rb <;>
-          simp [Φ, commit, St.need, hb] at hf hr' ⊢ <;> omega
-      · simp only [FR.next.injEq] at h; obtain ⟨rfl, rfl⟩ := h
-        cases hb : s.rb <;> simp [Φ, rollback, St.need, hb] at hf ⊢ <;> omega
 
 /-- If the queue empties, its last command was zero. Identify the exact
 unmarked prefix and the marked suffix for the next placement. -/
@@ -97,13 +62,13 @@ theorem run_halt (A : List Pr) {p : List Bool} (hp : p ≠ []) (hl : p.getLast? 
     · exact absurd rfl i2
     · cases x <;> simp at hst
 
-/-- An overflow occurs at an active append. Rollback recovers the reserved
-pairs along with all the queue space. -/
+/-- An overflow occurs at an active append. Rollback keeps the separator
+as one committed pair and recovers the original budget. -/
 theorem run_exh (A : List Pr) {p : List Bool} (hp : p ≠ []) (hl : p.getLast? = some false)
     (m F : ℕ) (b : ℤ) (hn : ∀ r, r ≤ F → ¬ HaltsWith p r) :
     ∃ rd ur, p = rd ++ true :: ur ∧
       Rq (CurB A p m F b bs0) (zc .PlRv b
-        (List.replicate m fuelP ++ Sp :: cmdTape A rd true ur)
+        (fuelP :: (List.replicate m fuelP ++ Sp :: cmdTape A rd true ur))
         (List.replicate (F + 2) fuelP) true) := by
   rcases exhaust p hp F with ⟨r, hr, hh⟩ | ⟨n, s, hs, happ, hc, hD⟩
   · exact absurd hh (hn r hr)
@@ -127,14 +92,22 @@ theorem run_exh (A : List Pr) {p : List Bool} (hp : p ≠ []) (hl : p.getLast? =
   exact h
 
 /-- `Df` configuration after the placement, `F` free pairs left. -/
-def D0 (s : St) (F : ℕ) (b : ℤ) : GCfg (Fin 56) :=
+def Dstart (s : St) (x : Bool) (F : ℕ) (b : ℤ) : GCfg (Fin 55) :=
   zc .Df b (Sp :: (s.C.map uP).reverse ++ [(false, s.flag)])
     ((s.P ++ [false]).map rP ++ Sp :: (normCom s).map rP ++ rP false ::
-      Sp :: List.replicate F fuelP) false
+      uP x :: List.replicate F fuelP) false
+
+abbrev D0 (s : St) (F : ℕ) (b : ℤ) := Dstart s true F b
+
+theorem place_one {s : St} {k : ℕ} {b : ℤ} (hk : k ≤ s.P.length) :
+    Rq (CS s k 1 b) (Dstart s false 0 b) := by
+  unfold CS
+  rw [List.replicate_one, ← zc_blank2]
+  exact placeCore hk false []
 
 theorem place' {s : St} {k f : ℕ} {b : ℤ} (hk : k ≤ s.P.length) (hf : ¬ f < s.need) :
-    Rq (CS s k (f + rbn s) b) (D0 s (f - s.need) b) := by
-  rw [show f + rbn s = (f - s.need) + 2 by unfold rbn St.need at *; split_ifs at * <;> omega]
+    Rq (CS s k f b) (D0 s (f - s.need) b) := by
+  conv_lhs => rw [show f = (f - s.need) + 2 by unfold St.need at *; omega]
   exact place hk
 
 /-- Decrement before starting the guest, whose first bit is the high
@@ -146,17 +119,17 @@ theorem to_run {s : St} {F : ℕ} {b : ℤ} {j : ℕ} {w P' : List Bool}
       (CurB ((false, s.flag) :: s.C.map uP) (P'.reverse ++ [false]) s.com.length F b bs0) := by
   have h := decF ((false, s.flag) :: s.C.map uP) j w (Rr s.com.length 0 [true] F) b
     (Rr_head _ _ _ _)
-  unfold D0 CurB
+  unfold D0 Dstart CurB
   rw [hP, hP']
   simpa [bs0, Rr, normCom, blank] using h
 
 /-- A completed guest leaves its deleting command at the cursor.
-Rollback reserves the next placement, so only a fresh placement needs this zero. -/
+Only a placement that starts on blank tape needs this zero. -/
 def ZeroMark (s : St) (k : ℕ) : Prop :=
-  s.rb = false → ∃ T U, s.P ++ [false] = T ++ false :: U ∧ U.length = k
+  ∃ T U, s.P ++ [false] = T ++ false :: U ∧ U.length = k
 
 theorem zeroMark_start (s : St) : ZeroMark s 0 :=
-  fun _ => ⟨s.P, [], rfl, rfl⟩
+  ⟨s.P, [], rfl, rfl⟩
 
 theorem cmdCS (s : St) (rd : List Bool) (x : Bool) (ur : List Bool)
     (h : s.P.reverse ++ [false] = rd ++ x :: ur) (fu : ℕ) (b : ℤ) :
@@ -173,18 +146,61 @@ theorem cmdBound {P rd ur : List Bool} {x : Bool}
   simp only [List.length_append, List.length_reverse, List.length_cons, List.length_nil] at hl
   omega
 
+/-- On the one-pair budget, skip all leading ones, then delete the
+zero seed. The final zero of the program ensures that such a delete exists. -/
+private theorem short_run (A : List Pr) (m : ℕ) (b : ℤ) :
+    ∀ (ur rd : List Bool), ur.getLast? = some false →
+      ∃ rd' ur', rd ++ ur = rd' ++ false :: ur' ∧
+        Rq (CurC A rd ur (Rr m 0 [false] 0) b)
+          (zc .PlRv b (fuelP :: blank ::
+            (List.replicate m fuelP ++ Sp :: cmdTape A rd' false ur')) [] true)
+  | [], _, h => by contradiction
+  | false :: ur, rd, _ =>
+    ⟨rd, ur, rfl, mHalt A rd ur m 0 false 0 b⟩
+  | true :: ur, rd, h => by
+    have hu : ur ≠ [] := by rintro rfl; contradiction
+    have hh : ur.getLast? = some false := by
+      cases ur with
+      | nil => contradiction
+      | cons y ys => simpa using h
+    have hp : (rd ++ true :: ur).getLast? = some false := by simpa using h
+    obtain ⟨rd', ur', he, hr⟩ := short_run A m b ur (rd ++ [true]) hh
+    refine ⟨rd', ur', by simpa using he, (mSkip A rd ur hp m 0 [] 0 b).trans ?_⟩
+    simpa [Nx, hu] using hr
+
+/-- A positive program counter with a one-pair budget always
+leaves a zero mark and starts a new placement on blank tape. -/
+theorem short_commit {s : St} {b : ℤ} {w P' : List Bool}
+    (hd : dec s.P = some (P', w)) :
+    ∃ k', k' ≤ P'.length ∧ ZeroMark (commit s P' 0) k' ∧
+      Rq (Dstart s false 0 b) (CS (commit s P' 0) k' 0 b) := by
+  obtain ⟨j, hP, hP'⟩ := dec_inv hd
+  let A := (false, s.flag) :: s.C.map uP
+  have h := decF A j w (Rr s.com.length 0 [false] 0) b (Rr_head _ _ _ _)
+  have hstart : Rq (Dstart s false 0 b)
+      (CurC A [] (P'.reverse ++ [false]) (Rr s.com.length 0 [false] 0) b) := by
+    unfold Dstart
+    rw [hP, hP']
+    simpa [A, Rr, normCom, blank] using h
+  obtain ⟨rd, ur, he, hr⟩ := short_run A s.com.length b (P'.reverse ++ [false]) [] (by simp)
+  rw [List.nil_append] at he
+  refine ⟨_, cmdBound he, ⟨_, _, cmd_split he.symm, rfl⟩, hstart.trans ?_⟩
+  rw [cmdCS (commit s P' 0) rd false ur he]
+  simpa [A, commit, normCom, blank] using hr
+
+
 /-- Rollback case. -/
 theorem code_rb {s : St} {F : ℕ} {b : ℤ} {j : ℕ} {w P' : List Bool}
     (hP : s.P = List.replicate j false ++ true :: w)
     (hP' : P' = List.replicate j true ++ false :: w)
     (hn : ∀ r, r ≤ F → ¬ HaltsWith (P'.reverse ++ [false]) r) :
     ∃ k', k' ≤ P'.length ∧
-      Rq (D0 s F b) (CS (rollback s P') k' (F + rbn (rollback s P')) b) := by
+      Rq (D0 s F b) (CS (rollback s P') k' (F + 2) b) := by
   obtain ⟨rd, ur, he, h⟩ := run_exh ((false, s.flag) :: s.C.map uP)
     (p := P'.reverse ++ [false]) (by simp) (by simp) s.com.length F b hn
   refine ⟨_, cmdBound he, (to_run hP hP').trans ?_⟩
   rw [cmdCS (rollback s P') rd true ur he]
-  simpa [rollback, normCom, rbn] using h
+  simpa [rollback, normCom] using h
 
 /-- Commit case. -/
 theorem code_cm {s : St} {F : ℕ} {b : ℤ} {j : ℕ} {w P' : List Bool} {r : ℕ}
@@ -192,12 +208,12 @@ theorem code_cm {s : St} {F : ℕ} {b : ℤ} {j : ℕ} {w P' : List Bool} {r : �
     (hP' : P' = List.replicate j true ++ false :: w)
     (hh : HaltsWith (P'.reverse ++ [false]) r) (hr : r ≤ F) :
     ∃ k', k' ≤ P'.length ∧ ZeroMark (commit s P' r) k' ∧
-      Rq (D0 s F b) (CS (commit s P' r) k' (F - r + rbn (commit s P' r)) b) := by
+      Rq (D0 s F b) (CS (commit s P' r) k' (F - r) b) := by
   obtain ⟨rd, ur, he, h⟩ := run_halt ((false, s.flag) :: s.C.map uP)
     (p := P'.reverse ++ [false]) (by simp) (by simp) s.com.length F b hh hr
-  refine ⟨_, cmdBound he, fun _ => ⟨_, _, cmd_split he.symm, rfl⟩, (to_run hP hP').trans ?_⟩
+  refine ⟨_, cmdBound he, ⟨_, _, cmd_split he.symm, rfl⟩, (to_run hP hP').trans ?_⟩
   rw [cmdCS (commit s P' r) rd false ur he]
-  simpa [commit, normCom, rbn, blank] using h
+  simpa [commit, normCom, blank] using h
 
 theorem marks_zero (L : List Bool) : marks L 0 = L.map rP := by simp [marks]
 
@@ -220,51 +236,47 @@ theorem unary_next {s s' : St} {f f' : ℕ} (h : fstep f s = .next s' f') (hu : 
     · split_ifs at h <;> cases h <;> exact hu
 
 /-- Consume one counter pair to make the new boundary. -/
-theorem code_qM {s : St} {F : ℕ} {b : ℤ} {C' : List Bool}
+theorem code_qM (x : Bool) {s : St} {F : ℕ} {b : ℤ} {C' : List Bool}
     (hP : s.P = List.replicate s.P.length false) (hcC : s.C = true :: C') (hu : Unary s) :
-    Rq (D0 s F b) (CS ⟨s.flag, C', merged s, [], false⟩ 0
-      (F + rbn ⟨s.flag, C', merged s, [], false⟩) b) := by
+    Rq (Dstart s x F b) (CS ⟨s.flag, C', merged s, []⟩ 0 F b) := by
   have hrev : s.C.reverse = true :: C'.reverse := by
     have ht : C' = List.replicate C'.length true := by
       apply List.eq_replicate_of_mem
       exact fun v hv => hu v (by rw [hcC]; exact List.mem_cons_of_mem _ hv)
     rw [hcC, ht, List.reverse_cons, List.reverse_replicate,
       ← List.replicate_succ', List.replicate_succ]
-  have e : D0 s F b = zc .Df b (Sp :: Sp :: C'.reverse.map uP ++ [(false, s.flag)])
+  have e : Dstart s x F b = zc .Df b (Sp :: Sp :: C'.reverse.map uP ++ [(false, s.flag)])
       ((List.replicate s.P.length false ++ [false]).map rP ++ Sp :: (normCom s).map rP ++
-        rP false :: Sp :: List.replicate F fuelP) false := by
-    unfold D0; rw [← List.map_reverse, hrev]; conv_lhs => rw [hP]
+        rP false :: uP x :: List.replicate F fuelP) false := by
+    unfold Dstart; rw [← List.map_reverse, hrev]; conv_lhs => rw [hP]
     rfl
   rw [e]
-  refine (qeM (false, s.flag) C'.reverse s.P.length (normCom s) F b).trans ?_
+  refine (qeM (false, s.flag) C'.reverse s.P.length (normCom s) F b x).trans ?_
   unfold CS
-  exact Rq.fin (by simp [pre, marks_zero, merged]) (by simp [rbn])
+  exact Rq.fin (by simp [pre, marks_zero, merged]) rfl
 
 /-- Query end, `C` underflows, flag clear: rename. -/
-theorem code_qR {s : St} {F : ℕ} {b : ℤ}
+theorem code_qR (x : Bool) {s : St} {F : ℕ} {b : ℤ}
     (hP : s.P = List.replicate s.P.length false) (hcC : s.C = [])
     (hfl : s.flag = false) :
-    Rq (D0 s F b) (CS ⟨true, List.replicate (s.P.length + 2) true,
-      normCom s, [], false⟩
-      0 (F + rbn ⟨true, List.replicate (s.P.length + 2) true,
-      normCom s, [], false⟩)
-      b) := by
-  have e : D0 s F b = zc .Df b ([Sp, (false, false)])
+    Rq (Dstart s x F b) (CS ⟨true, List.replicate (s.P.length + 2) true,
+      normCom s, []⟩ 0 F b) := by
+  have e : Dstart s x F b = zc .Df b ([Sp, (false, false)])
       ((List.replicate s.P.length false ++ [false]).map rP ++ Sp :: (normCom s).map rP ++
-        rP false :: Sp :: List.replicate F fuelP) false := by
-    unfold D0; rw [hcC, hfl]; conv_lhs => rw [hP]
+        rP false :: uP x :: List.replicate F fuelP) false := by
+    unfold Dstart; rw [hcC, hfl]; conv_lhs => rw [hP]
     rfl
   rw [e]
-  refine (qeR s.P.length (normCom s) F b).trans ?_
+  refine (qeR s.P.length (normCom s) F b x).trans ?_
   unfold CS
-  exact Rq.fin (by simp [pre, marks_zero]) (by simp [rbn])
+  exact Rq.fin (by simp [pre, marks_zero]) rfl
 
 /-- **One abstract step that continues the round.** -/
 theorem code_next {s s' : St} {f f' k : ℕ} {b : ℤ} (hk : k ≤ s.P.length)
     (hu : Unary s)
     (h : fstep f s = .next s' f') :
-    ∃ k' b', k' ≤ s'.P.length ∧ ZeroMark s' k' ∧
-      Rq (CS s k (f + rbn s) b) (CS s' k' (f' + rbn s') b') := by
+    ∃ k' b', k' ≤ s'.P.length ∧ (f' = 0 → ZeroMark s' k') ∧
+      Rq (CS s k f b) (CS s' k' f' b') := by
   unfold fstep at h
   split_ifs at h with hf
   have hpl := place' (b := b) hk hf
@@ -278,81 +290,124 @@ theorem code_next {s s' : St} {f f' k : ℕ} {b : ℤ} (hk : k ≤ s.P.length)
       simp only [FR.next.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
       have hf0 : s.flag = false := by simpa using hfl
-      exact ⟨0, b, Nat.zero_le _, zeroMark_start _, hpl.trans (code_qR hP hcC hf0)⟩
+      exact ⟨0, b, Nat.zero_le _, fun _ => zeroMark_start _, hpl.trans (code_qR true hP hcC hf0)⟩
     · simp only [hcC, FR.next.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
       have : x = true := hu x (by simp [hcC])
       subst x
-      exact ⟨0, b, Nat.zero_le _, zeroMark_start _, hpl.trans (code_qM hP hcC hu)⟩
+      exact ⟨0, b, Nat.zero_le _, fun _ => zeroMark_start _, hpl.trans (code_qM true hP hcC hu)⟩
   · simp only [hd] at h
     obtain ⟨j, hP, hP'⟩ := dec_inv hd
     rcases hh : hr (P'.reverse ++ [false]) with _ | r
     · simp only [hh, FR.next.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
       obtain ⟨k', hk', h2⟩ := code_rb (F := f - s.need) (b := b) hP hP' (fun r _ => hr_none hh r)
-      exact ⟨k', b, hk', (by simp [ZeroMark, rollback]), hpl.trans h2⟩
+      exact ⟨k', b, hk', by unfold St.need at hf; omega,
+          hpl.trans (by rwa [show f - s.need + 2 = f by unfold St.need at *; omega] at h2)⟩
     · simp only [hh] at h
       split_ifs at h with hrF
       · simp only [FR.next.injEq] at h
         obtain ⟨rfl, rfl⟩ := h
         obtain ⟨k', hk', hm, h2⟩ := code_cm (b := b) hP hP' (hr_some hh) hrF
-        exact ⟨k', b, hk', hm, hpl.trans h2⟩
+        exact ⟨k', b, hk', fun _ => hm, hpl.trans h2⟩
       · simp only [FR.next.injEq] at h
         obtain ⟨rfl, rfl⟩ := h
         obtain ⟨k', hk', h2⟩ := code_rb (F := f - s.need) (b := b) hP hP'
           (fun r' hr' hh' => hrF (by rw [hr_eq hh'] at hh; cases hh; exact hr'))
-        exact ⟨k', b, hk', (by simp [ZeroMark, rollback]), hpl.trans h2⟩
+        exact ⟨k', b, hk', by unfold St.need at hf; omega,
+          hpl.trans (by rwa [show f - s.need + 2 = f by unfold St.need at *; omega] at h2)⟩
 
-/-- **Too few free pairs: the beep.** -/
-theorem code_beep {s : St} {f k : ℕ} {b : ℤ} (hk : k ≤ s.P.length) (h : fstep f s = .beep)
-    (hm : ZeroMark s k) (hu : Unary s) :
-    ∃ (d : ℕ) (b' : ℤ), d ≤ 1 ∧ Bp (CS s k (f + rbn s) b) (K (Φ s + 5 + f + d) b') := by
-  unfold fstep at h
-  split_ifs at h with hf
-  · have hrb : s.rb = false := by
-      unfold St.need at hf; split_ifs at hf with hb
-      · omega
-      · simpa using hb
-    have e1 : f + rbn s = f := by simp [rbn, hrb]
-    refine ⟨if s.flag then 1 else 0, b - 2 - (if s.flag then 2 else 0), by split <;> decide, ?_⟩
-    have e2 : Φ s + 5 + f + (if s.flag then 1 else 0) =
-        (pre s k).length + f + 1 + (if s.flag then 1 else 0) := by
-      rw [pre_length]; simp [Φ, hrb]; omega
-    rw [e1, e2]
-    exact failCS hk (by unfold St.need at hf; simp [hrb] at hf; omega) (hm hrb) hu
-  · rcases hd : dec s.P with _ | ⟨P', w⟩ <;> simp only [hd] at h
-    · rcases hq : qend s with _ | s'' <;> simp [hq] at h
-    · rcases hh : hr (P'.reverse ++ [false]) with _ | r <;> simp only [hh] at h
-      · cases h
-      · split_ifs at h
-
-/-- **Query end with the rename done: the quiet round end.** -/
-theorem code_quiet {s : St} {f k : ℕ} {b : ℤ} (hk : k ≤ s.P.length) (h : fstep f s = .quiet) :
-    Rq (CS s k (f + rbn s) b) (K (Φ s + 5 + f) (b - 4)) := by
-  unfold fstep at h
-  split_ifs at h with hf
-  have hpl := place' (b := b) hk hf
+/-- With a single remaining fuel pair the next code starts with no fuel.
+The only exception is the final underflow, handled by quiet cleanup. -/
+theorem short_next {s : St} {b : ℤ} (hu : Unary s)
+    (h : ¬ (dec s.P = none ∧ (qend s).isNone)) :
+    ∃ s' k', k' ≤ s'.P.length ∧ ZeroMark s' k' ∧ Unary s' ∧ Φ s' = Φ s + 2 ∧
+      Rq (Dstart s false 0 b) (CS s' k' 0 b) := by
   rcases hd : dec s.P with _ | ⟨P', w⟩
-  · simp only [hd] at h
-    have hP := dec_none_rep hd
-    unfold qend at h
-    rcases hcC : s.C with _ | ⟨x, C'⟩
-    · simp only [hcC] at h
-      split_ifs at h with hfl
-      · have e : D0 s (f - s.need) b = zc .Df b ([Sp, (false, true)])
-            ((List.replicate s.P.length false ++ [false]).map rP ++ Sp ::
-            (normCom s).map rP ++ rP false :: Sp :: List.replicate (f - s.need) fuelP) false := by
-          unfold D0; rw [hcC, hfl]; conv_lhs => rw [hP]
-          rfl
-        refine hpl.trans ?_
-        rw [e, show Φ s + 5 + f = s.P.length + s.com.length + (f - s.need) + 7 by
-          unfold Φ St.need at *; rw [hcC, List.length_nil]; split_ifs at * <;> omega]
-        simpa only [normCom_length] using qeQ s.P.length (normCom s) (f - s.need) b
-    · simp [hcC] at h
-  · simp only [hd] at h
-    rcases hh : hr (P'.reverse ++ [false]) with _ | r <;> simp only [hh] at h
-    · cases h
-    · split_ifs at h
+  · have hP := dec_none_rep hd
+    rcases hc : s.C with _ | ⟨x, C'⟩
+    · have hfl : s.flag = false := by
+        cases he : s.flag
+        · rfl
+        · exact absurd ⟨hd, by simp [qend, hc, he]⟩ h
+      refine ⟨_, 0, Nat.zero_le _, zeroMark_start _, ?_, ?_, code_qR false hP hc hfl⟩
+      · exact fun _ hv => List.eq_of_mem_replicate hv
+      · simp [Φ, hc]; omega
+    · have hx := hu x (by simp [hc])
+      subst x
+      refine ⟨_, 0, Nat.zero_le _, zeroMark_start _, ?_, ?_, code_qM false hP hc hu⟩
+      · exact fun v hv => hu v (by rw [hc]; exact List.mem_cons_of_mem _ hv)
+      · simp [Φ, hc, merged]; omega
+  · obtain ⟨k, hk, hm, hh⟩ := short_commit (b := b) hd
+    refine ⟨_, k, hk, hm, hu, ?_, hh⟩
+    simp [Φ, commit, (dec_val hd).2]
+    omega
+
+/-- A failed reservation recovers at least six extra pairs from the delimiters,
+the part of the tape used by the writer and the new rightmost pair. -/
+theorem code_beep {s : St} {f k : ℕ} {b : ℤ} (hk : k ≤ s.P.length) (h : fstep f s = .beep)
+    (hm : f = 0 → ZeroMark s k) (hu : Unary s) :
+    ∃ (d : ℕ) (b' : ℤ), d ≤ 2 ∧ Bp (CS s k f b) (K (Φ s + 6 + f + d) b') := by
+  have hf : f < 2 := by
+    by_contra hn
+    unfold fstep at h
+    rw [ite_eq_right hn] at h
+    split at h
+    · split at h
+      · split at h <;> contradiction
+      · contradiction
+    · split at h <;> contradiction
+  interval_cases f
+  · have hh := failCS (b := b) hk (hm rfl) hu
+    rw [pre_length, show s.C.length + s.P.length + s.com.length + 4 + 2 =
+      Φ s + 6 + 0 by unfold Φ; omega] at hh
+    exact ⟨_, _, by split <;> decide, hh⟩
+  · obtain ⟨s', k', hk', hm', hu', hΦ, hh⟩ := short_next (b := b) hu (by
+      simpa [fstep, St.need] using h)
+    have hh' := failCS (b := b) hk' hm' hu'
+    rw [pre_length, show s'.C.length + s'.P.length + s'.com.length + 4 + 2 +
+      (if s'.flag then 1 else 0) = Φ s + 6 + 1 + (1 + if s'.flag then 1 else 0) by
+      unfold Φ at *; omega] at hh'
+    exact ⟨_, _, by split <;> decide, ((place_one hk).trans hh).bp hh'⟩
+
+/-- Both a single remaining pair and a full placement allow a quiet final
+underflow. In the single-pair case the value of the new marker stays zero. -/
+theorem code_quiet {s : St} {f k : ℕ} {b : ℤ} (hk : k ≤ s.P.length) (h : fstep f s = .quiet) :
+    Rq (CS s k f b) (K (Φ s + 5 + f) (b - 4)) := by
+  have hh : 1 ≤ f ∧ dec s.P = none ∧ qend s = none := by
+    unfold fstep at h
+    split_ifs at h with hf he
+    · exact ⟨he.1.ge, he.2.1, Option.isNone_iff_eq_none.mp he.2.2⟩
+    refine ⟨by unfold St.need at hf; omega, ?_⟩
+    split at h
+    · split at h
+      · split at h <;> contradiction
+      · contradiction
+    · split at h
+      · contradiction
+      · exact ⟨by assumption, by assumption⟩
+  obtain ⟨hg, hd, hq⟩ := hh
+  have hP := dec_none_rep hd
+  have hc : s.C = [] := by
+    cases he : s.C
+    · rfl
+    · simp [qend, he] at hq
+  have hfl : s.flag = true := by simpa [qend, hc] using hq
+  have e (x : Bool) (F : ℕ) : Dstart s x F b = zc .Df b [Sp, (false, true)]
+      ((List.replicate s.P.length false ++ [false]).map rP ++ Sp ::
+      (normCom s).map rP ++ rP false :: uP x :: List.replicate F fuelP) false := by
+    unfold Dstart; rw [hc, hfl]; conv_lhs => rw [hP]
+    rfl
+  by_cases hf : f = 1
+  · subst f
+    refine (place_one hk).trans ?_
+    rw [e, show Φ s + 5 + 1 = s.P.length + (normCom s).length + 6 by simp [Φ, hc]]
+    exact qeQshort _ _ _
+  · refine (place' hk (by unfold St.need; omega)).trans ?_
+    unfold D0
+    rw [e, show Φ s + 5 + f = s.P.length + (normCom s).length + (f - s.need) + 7 by
+      simp [Φ, hc, St.need]; omega]
+    exact qeQ _ _ _ _
 
 end Sub
 end BBB

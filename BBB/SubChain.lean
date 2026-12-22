@@ -4,10 +4,10 @@ import BBB.SubRound
 # sub100: size of the ideal consumption `T*`
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 56-state construction by Codex (OpenAI).
+Adapted for the 55-state construction by Codex (OpenAI).
 
-The potential `Φ` counts the counter, program, committed pairs and reusable
-placement pairs. Every ideal step increases it by the cost of that step.
+We count the total number of committed pairs. This can exceed the fuel
+consumed, since a timeout commits a pair while returning all its fuel.
 A query enumerates the predecessors of `P` in decreasing order and reads
 each one most significant bit first. At least half the words begin with
 a delete. Their cost gives the exponential lower bound `2 ^ |P| ≤ G P`.
@@ -20,36 +20,9 @@ namespace Sub
 
 open V2
 
-/-! ## Potential and ideal paths -/
+/-! ## Ideal paths -/
 
-def Φ (s : St) : ℕ :=
-  s.C.length + s.P.length + s.com.length + (if s.rb then 2 else 0)
-
-theorem Φ_istep {s s' : St} {c : ℕ} (h : istep s = .next s' c) : Φ s' = Φ s + c := by
-  unfold istep at h
-  rcases hd : dec s.P with _ | ⟨P', w⟩
-  · simp only [hd] at h
-    rcases hq : qend s with _ | s''
-    · simp only [hq] at h; cases h
-    · simp only [hq, IR.next.injEq] at h; obtain ⟨rfl, rfl⟩ := h
-      unfold qend at hq
-      rcases hc : s.C with _ | ⟨x, C'⟩ <;> simp only [hc] at hq
-      · split_ifs at hq
-        cases hq
-        simp only [Φ, normCom, St.need, hc, List.length_replicate, List.length_nil,
-          Bool.false_eq_true, ↓reduceIte]
-        split_ifs <;> omega
-      · cases hq
-        simp only [Φ, merged, normCom, St.need, hc, List.length_append, List.length_replicate,
-          List.length_cons, List.length_nil, Bool.false_eq_true, ↓reduceIte]
-        split_ifs <;> omega
-  · simp only [hd] at h
-    have hl := (dec_val hd).2
-    rcases hh : hr (P'.reverse ++ [false]) with _ | r
-    · simp only [hh, IR.next.injEq] at h; obtain ⟨rfl, rfl⟩ := h
-      cases hrb : s.rb <;> simp [Φ, rollback, normCom, St.need, hrb] <;> omega
-    · simp only [hh, IR.next.injEq] at h; obtain ⟨rfl, rfl⟩ := h
-      cases hrb : s.rb <;> simp [Φ, commit, normCom, St.need, hrb] <;> omega
+def Φ (s : St) : ℕ := s.C.length + s.P.length + s.com.length
 
 /-- Ideal steps from `s` to `s'`. -/
 inductive IPath : St → St → Prop
@@ -61,20 +34,27 @@ theorem IPath.trans {a b c : St} (h1 : IPath a b) (h2 : IPath b c) : IPath a c :
   | refl => exact h2
   | step h _ ih => exact .step h (ih h2)
 
-theorem reach_path {s s' : St} (hp : IPath s s') :
-    ∀ {T : ℕ}, IReach s T → ∃ T', IReach s' T' ∧ Φ s + T = Φ s' + T' := by
+/-- An interval of beeping shortfalls propagates backwards through ideal
+steps if every budget in the interval leaves two pairs for the suffix. -/
+theorem IPath.interval {s s' : St} {d : ℕ} (hp : IPath s s')
+    (hb : ∀ {T}, IReach s' T → 2 + d ≤ T ∧
+      ∀ k, 2 ≤ k → k ≤ d → FEnd (T - k) s' true) :
+    ∀ {T}, IReach s T → 2 + d ≤ T ∧ ∀ k, 2 ≤ k → k ≤ d → FEnd (T - k) s true := by
   induction hp with
-  | refl s => intro T h; exact ⟨T, h, rfl⟩
-  | step h1 _ ih =>
-    intro T h
-    cases h with
-    | quiet hq => rw [h1] at hq; cases hq
-    | next h2 h3 =>
-      rw [h1] at h2
-      simp only [IR.next.injEq] at h2
-      obtain ⟨rfl, rfl⟩ := h2
-      obtain ⟨T', h4, h5⟩ := ih h3
-      exact ⟨T', h4, by have := Φ_istep h1; omega⟩
+  | refl => exact hb
+  | @step s u v c h _ ih =>
+    intro T hT
+    cases hT with
+    | quiet hq => rw [h] at hq; cases hq
+    | @next _ _ _ T' h' h'' =>
+      rw [h] at h'
+      obtain ⟨rfl, rfl⟩ := IR.next.inj h'
+      obtain ⟨ht, he⟩ := ih hb h''
+      refine ⟨by omega, ?_⟩
+      intro k hk hk'
+      refine .next (follow h (by omega) (by unfold St.need; omega)) ?_
+      rw [show c + T' - k - c = T' - k by omega]
+      exact he _ hk hk'
 
 /-! ## The countdown of one query -/
 
@@ -82,7 +62,7 @@ theorem reach_path {s s' : St} (hp : IPath s s') :
 noncomputable def usage (w : List Bool) : ℕ :=
   match hr (w ++ [false]) with
   | some r => r + 2
-  | none => 0
+  | none => 1
 
 /-- Total usage over the countdown of `P`. -/
 noncomputable def G (P : List Bool) : ℕ :=
@@ -107,12 +87,12 @@ theorem countdown : ∀ n (s : St), ofBits s.P = n →
     obtain ⟨P', w, hd⟩ := dec_some_of (show ofBits s.P ≠ 0 by omega)
     have hv := dec_val hd
     rcases hh : hr (P'.reverse ++ [false]) with _ | r
-    · have hs : istep s = .next (rollback s P') s.need := by
+    · have hs : istep s = .next (rollback s P') 0 := by
         unfold istep; simp [hd, hh]
       obtain ⟨s', h1, h2, h3, h4, h5, h6⟩ :=
         countdown n (rollback s P') (by simp [rollback]; omega)
       refine ⟨s', .step hs h1, h2, h3, h4, by rw [h5]; simp [rollback, hv.2], ?_⟩
-      rw [h6, G_some hd]; simp [rollback, normCom, usage, hh]
+      rw [h6, G_some hd]; simp [rollback, normCom, usage, hh]; omega
     · have hs : istep s = .next (commit s P' r) (s.need + r) := by
         unfold istep; simp [hd, hh]
       obtain ⟨s', h1, h2, h3, h4, h5, h6⟩ :=
@@ -279,9 +259,9 @@ theorem query {s : St} (hq : QS s) (hC : s.C.length ≠ 0) :
   obtain ⟨s', h1, h2, h3, h4, h5, h6⟩ := countdown _ s rfl
   rcases hc : s.C with _ | ⟨x, C'⟩
   · simp [hc] at hC
-  have hq' : qend s' = some ⟨s'.flag, C', merged s', [], false⟩ := by
+  have hq' : qend s' = some ⟨s'.flag, C', merged s', []⟩ := by
     unfold qend; rw [h4, hc]
-  have hs : istep s' = .next ⟨s'.flag, C', merged s', [], false⟩ s'.need := by
+  have hs : istep s' = .next ⟨s'.flag, C', merged s', []⟩ s'.need := by
     unfold istep; simp [h2, hq']
   refine ⟨_, h1.trans (.step hs (.refl _)), ⟨rfl, ?_⟩, h3, ?_, ?_⟩
   · refine ⟨List.replicate s'.P.length false ++ [false, false], s'.com.length + 1, ?_, ?_, by omega⟩
@@ -302,7 +282,7 @@ theorem query_rn {s : St} (hq : QS s) (hC : s.C.length = 0) (hf : s.flag = false
       s.C.length + s.P.length + 2 ≤ s''.C.length ∧ s''.C.head? = some true := by
   obtain ⟨s', h1, h2, h3, h4, h5, h6⟩ := countdown _ s rfl
   have hc : s'.C = [] := by rw [h4]; exact List.length_eq_zero_iff.mp hC
-  let next : St := ⟨true, List.replicate (s'.P.length + 2) true, normCom s', [], false⟩
+  let next : St := ⟨true, List.replicate (s'.P.length + 2) true, normCom s', []⟩
   have hq' : qend s' = some next := by
     unfold qend; rw [hc]; simp [h3, hf, next]
   have hs : istep s' = .next next s'.need := by
@@ -314,6 +294,36 @@ theorem query_rn {s : St} (hq : QS s) (hC : s.C.length = 0) (hf : s.flag = false
     omega
   · simp [next, hC, h5]
   · simp [next, List.head?_replicate]
+
+/-- The initial state of the last query. -/
+def Final (s : St) : Prop := IPath s0 s ∧ QS s ∧ s.flag = true ∧ s.C = []
+
+theorem Final.interval {s : St} (h : Final s) {T : ℕ} (hT : IReach s0 T) :
+    2 + 2 ^ s.P.length ≤ T ∧
+    ∀ k, 2 ≤ k → k ≤ 2 ^ s.P.length → FEnd (T - k) s0 true := by
+  obtain ⟨p, hq, hf, hc⟩ := h
+  refine p.interval ?_ hT
+  intro T' h'
+  have ht := top_bit hq.2.last
+  have hb := ofBits_lt s.P
+  have hn : 1 ≤ s.P.length := by
+    by_contra h
+    rw [show s.P.length = 0 by omega] at ht hb
+    simp at ht hb
+    omega
+  have hp : 2 ^ s.P.length = 2 * 2 ^ (s.P.length - 1) := by
+    rw [← pow_succ', Nat.sub_add_cancel hn]
+  have hcost := countdown_cost h'
+  refine ⟨by omega, ?_⟩
+  intro k hk hk'
+  exact beep_short h' hf hc hk (by omega) (by omega)
+
+theorem Final.cost {s : St} (h : Final s) {T : ℕ} (hT : IReach s0 T) :
+    2 ^ s.P.length ≤ T := le_trans (Nat.le_add_left _ _) (h.interval hT).1
+
+theorem Final.beep {s : St} (h : Final s) {T k : ℕ} (hT : IReach s0 T)
+    (hk : 2 ≤ k) (hk' : k ≤ 2 ^ s.P.length) : FEnd (T - k) s0 true :=
+  (h.interval hT).2 k hk hk'
 
 end Sub
 end BBB
