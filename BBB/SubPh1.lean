@@ -5,7 +5,7 @@ import BBB.SubRound
 # sub100: configurations of a round; writer, placement, normalisation, decrement
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 58-state construction by Codex (OpenAI).
+Adapted for the 57-state construction by Codex (OpenAI).
 
 `K m b`: the round start (state `Ff4` on the second cell of `00`, then `m` fuel pairs `01`).
 `CS s k fu b`: a code start (state `PlRv` on the `v` of the first fuel pair): the layout
@@ -21,9 +21,9 @@ def marks (L : List Bool) (k : ℕ) : List Pr :=
 def pre (s : St) (k : ℕ) : List Pr :=
   (false, s.flag) :: s.C.map uP ++ Sp :: marks (s.P ++ [false]) k ++ Sp :: s.com.map rP
 
-def K (m : ℕ) (b : ℤ) : GCfg (Fin 58) := zc .Ff4 b [] (blank :: List.replicate m fuelP) true
+def K (m : ℕ) (b : ℤ) : GCfg (Fin 57) := zc .Ff4 b [] (blank :: List.replicate m fuelP) true
 
-def CS (s : St) (k fu : ℕ) (b : ℤ) : GCfg (Fin 58) :=
+def CS (s : St) (k fu : ℕ) (b : ℤ) : GCfg (Fin 57) :=
   zc .PlRv b (pre s k).reverse (List.replicate fu fuelP) true
 
 theorem pre_s0 : pre s0 0 = [blank, Sp, Sp, Sp, Sp, Sp, rP false, rP true, rP false, Sp] := rfl
@@ -64,8 +64,10 @@ theorem place {s : St} {k fu : ℕ} {b : ℤ} (hk : k ≤ s.P.length) :
   unfold CS pre
   rw [hm]
   simp only [List.replicate_succ]
-  stp; stp; stp
-  refine Rq.of_l (l' := (rP false :: (s.com.map rP).reverse) ++ Sp ::
+  -- The seed flag was written on the way out. The two return steps
+  -- cross that flag and the zero value of the preceding pair.
+  stp; stp; stp; stp; stp
+  refine Rq.of_l (l' := (s.com.map rP).reverse ++ Sp ::
     ((U.map uP).reverse ++ rP t :: (T.map rP).reverse ++ Sp :: (s.C.map uP).reverse ++
       [(false, s.flag)])) ?_ (by simp)
   refine kL (Xv := .N1v) (X := fun x => if x.2 then .N1f else .N1v) id (by decide)

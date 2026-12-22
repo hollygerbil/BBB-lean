@@ -4,7 +4,7 @@ import BBB.SubPh2
 # sub100: microsteps of the guest run
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 58-state construction by Codex (OpenAI).
+Adapted for the 57-state construction by Codex (OpenAI).
 
 `Rr com d D m` = committed bits, `RS`, `d` dead pairs, data `D`, `m` fuel pairs.
 Each command consumes a single program bit. A zero deletes. At a one front, a one
@@ -18,7 +18,7 @@ def Rr (com : List Bool) (d : ℕ) (D : List Bool) (m : ℕ) : List Pr :=
   com.map rP ++ rP false :: (List.replicate d fuelP ++ D.map uP ++ List.replicate m fuelP)
 
 /-- Next cursor: wrap if the program is finished. -/
-def Nx (A0 : List Pr) (j : ℕ) (rd ur : List Bool) (Rt : List Pr) (b : ℤ) : GCfg (Fin 58) :=
+def Nx (A0 : List Pr) (j : ℕ) (rd ur : List Bool) (Rt : List Pr) (b : ℤ) : GCfg (Fin 57) :=
   if ur = [] then CurC A0 j [] rd Rt b else CurC A0 j rd ur Rt b
 
 theorem concat_of_ne {rd : List Bool} (h : rd ≠ []) : ∃ r0 c0, rd = r0 ++ [c0] := by
@@ -144,7 +144,7 @@ theorem mHalt (A0 : List Pr) (j : ℕ) (rd ur : List Bool)
 /-- Walk across the tail of the queue. Each step complements one bit and
 changes the value to append. The initial mode is also a parameter because
 the sweep following a beep joins this walk one pair later. -/
-theorem flipScan {b : ℤ} : ∀ (D : List Bool) (t : Bool) (l r : List Pr) {c : GCfg (Fin 58)},
+theorem flipScan {b : ℤ} : ∀ (D : List Bool) (t : Bool) (l r : List Pr) {c : GCfg (Fin 57)},
     Rq (zc (if (if decBit D.length then t else !t) then .Ga1 else .Ga0) b
         (((D.map Bool.not).map uP).reverse ++ l) r false) c →
     Rq (zc (if t then .Ga1 else .Ga0) b l (D.map uP ++ r) false) c
@@ -159,7 +159,7 @@ theorem flipScan {b : ℤ} : ∀ (D : List Bool) (t : Bool) (l r : List Pr) {c :
 
 /-- Both output states begin rollback at a blank pair. -/
 theorem noSpace {b : ℤ} (t : Bool) (ys : List Pr) (q : Pr) (l : List Pr)
-    (h : SafeRB ys) {c : GCfg (Fin 58)}
+    (h : SafeRB ys) {c : GCfg (Fin 57)}
     (k : Rq (zc .RbV b l (q :: (ys.map (fun _ => fuelP)).reverse ++ [blank]) true) c) :
     Rq (zc (if t then .Ga1 else .Ga0) b (ys ++ q :: l) [] false) c := by
   rw [zc_blank]
@@ -168,7 +168,7 @@ theorem noSpace {b : ℤ} (t : Bool) (ys : List Pr) (q : Pr) (l : List Pr)
 
 /-- A zero front implies a previous deletion. The value of the last
 spent pair is one, so the skip can return via `Ff4`. -/
-theorem skipSpent {b : ℤ} {L r : List Pr} (hL : ∃ l, L = fuelP :: l) {c : GCfg (Fin 58)}
+theorem skipSpent {b : ℤ} {L r : List Pr} (hL : ∃ l, L = fuelP :: l) {c : GCfg (Fin 57)}
     (k : Rq (zc .Dn b L (uP false :: r) false) c) :
     Rq (zc .Ea1 b L (uP false :: r) false) c := by
   obtain ⟨l, rfl⟩ := hL
@@ -176,7 +176,7 @@ theorem skipSpent {b : ℤ} {L r : List Pr} (hL : ∃ l, L = fuelP :: l) {c : GC
   exact k
 
 /-- An appended one also has a live flag, so it can use the same return path. -/
-theorem afterOne {b : ℤ} {l r : List Pr} {c : GCfg (Fin 58)}
+theorem afterOne {b : ℤ} {l r : List Pr} {c : GCfg (Fin 57)}
     (k : Rq (zc .B2v b l (Sp :: r) false) c) :
     Rq (zc .Ff4 b l (Sp :: r) false) c := by
   stp; stp
@@ -252,7 +252,7 @@ theorem mApp (A0 : List Pr) (j : ℕ) (rd ur : List Bool)
 also has value `1`. This tells the machine that the `00` it reached marks the current
 guest, so it starts the next placement. -/
 theorem rbEnd (com : List Bool) (hc : com = [] ∨ com.getLast? = some true)
-    (l r : List Pr) {b : ℤ} {c : GCfg (Fin 58)}
+    (l r : List Pr) {b : ℤ} {c : GCfg (Fin 57)}
     (k : Rq (zc .PlRv b ((com.map rP).reverse ++ Sp :: l) (fuelP :: r) true) c) :
     Rq (zc .RbV b ((com.map rP).reverse ++ Sp :: l) (rP false :: r) true) c := by
   have h : ∃ x t, (com.map rP).reverse ++ Sp :: l = (x, true) :: t := by

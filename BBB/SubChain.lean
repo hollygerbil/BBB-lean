@@ -4,7 +4,7 @@ import BBB.SubRound
 # sub100: size of the ideal consumption `T*`
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 58-state construction by Codex (OpenAI).
+Adapted for the 57-state construction by Codex (OpenAI).
 
 The potential `Φ` counts C, P, committed pairs and reusable placement pairs.
 It grows by the consumption of each ideal step, so `T* ≥ |P| - 5`
