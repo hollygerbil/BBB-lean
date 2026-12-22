@@ -7,7 +7,7 @@ import BBB.IPSmall
 # sub100: rounds, the pre-round, and the main theorem for `N ≤ 2^14`
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 67-state construction by Codex (OpenAI).
+Adapted for the 65-state construction by Codex (OpenAI).
 
 Round `g` starts at `Kst g b` (one `00` and `g + 7` fuel pairs), writes `pre s0 0`, and
 runs the abstract round `FEnd g s0 e`: a beep round visits the beep state, a quiet round does not.
@@ -98,10 +98,10 @@ theorem rounds {f : ℕ} {s : St} {e : Bool} (h : FEnd f s e) : ∀ (k : ℕ) (b
       obtain ⟨a, h2⟩ := i2 he
       exact ⟨a, h1.trans h2⟩
 
-def Kst (g : ℕ) (b : ℤ) : GCfg (Fin 67) := K (g + 7) b
+def Kst (g : ℕ) (b : ℤ) : GCfg (Fin 65) := K (g + 7) b
 
 /-- A single transition moves the head by at most one cell. -/
-theorem head_le (c : GCfg (Fin 67)) (n : ℕ) :
+theorem head_le (c : GCfg (Fin 65)) (n : ℕ) :
     (Mm.step^[n] c).head ≤ c.head + n := by
   induction n with
   | zero => simp
@@ -212,8 +212,8 @@ theorem quiet_after {T : ℕ} (hT : IReach s0 T) : ∀ j g t b, T ≤ g →
       have := quiet_after hT j (g + 4) (n + t) a (by omega) hs' (τ - n) (by omega)
       rwa [show τ - n + (n + t) = τ + t by omega] at this
 
-/-- **The 67-state machine beats `BB^[BB N] N` for `67 ≤ N ≤ 2^14`.** -/
-theorem BBB_gt_iterBB_sub {N : ℕ} (hN : 67 ≤ N) (hN' : N ≤ 2 ^ 14) : BB^[BB N] N < BBB N := by
+/-- **The 65-state machine beats `BB^[BB N] N` for `65 ≤ N ≤ 2^14`.** -/
+theorem BBB_gt_iterBB_sub {N : ℕ} (hN : 65 ≤ N) (hN' : N ≤ 2 ^ 14) : BB^[BB N] N < BBB N := by
   obtain ⟨T, hT⟩ := iterm s0
   obtain ⟨hTs, hT2⟩ := Tstar_bounds hN' hT
   obtain ⟨gT, tT, bT, hgT, -, -, hsT⟩ := starts T (by omega)
@@ -226,29 +226,44 @@ theorem BBB_gt_iterBB_sub {N : ℕ} (hN : 67 ≤ N) (hN' : N ≤ 2 ^ 14) : BB^[B
     have := quiet_after hT (τ - tT + 1) gT tT bT hgT hsT (τ - tT) (by omega)
     rw [show τ - tT + tT = τ by omega] at this
     exact this hτ
-  -- A start at most five pairs short suffices, regardless of the previous pass.
-  obtain ⟨g, t, b, hlow, hupp, ht, hs⟩ :
-      ∃ g t b, g < T ∧ T ≤ g + 5 ∧ g ≤ t ∧ Mm.step^[t] Mm.init = Kst g b := by
+  -- Four consecutive shortfalls force beeps. If the first start is
+  -- five short and quiet, it advances by four, so the next is one short.
+  obtain ⟨g, t, b, hlow, ht, hs, hb⟩ :
+      ∃ g t b, T ≤ g + 5 ∧ g ≤ t ∧ Mm.step^[t] Mm.init = Kst g b ∧ FEnd g s0 true := by
     obtain ⟨g, t, b, hl, hu, ht, hs⟩ := starts (T - 5) (by omega)
-    exact ⟨g, t, b, by omega, by omega, ht, hs⟩
-  have hb : FEnd g s0 true := by
-    have h := beep_short (k := T - g) hT (by omega) (by omega) (by omega)
-    rwa [show T - (T - g) = g by omega] at h
+    by_cases hfar : g + 5 = T
+    · obtain ⟨e, he⟩ := fterm s0 g
+      cases e
+      case true => exact ⟨g, t, b, by omega, ht, hs, he⟩
+      obtain ⟨n, b', hn, h⟩ := (round_s0 he b).2 rfl
+      refine ⟨g + 4, n + t, b', by omega, by omega, ?_, ?_⟩
+      · rw [Function.iterate_add_apply, hs, h.1]
+      · rw [show g + 4 = T - 1 by omega]
+        exact beep_of hT (by omega)
+    · refine ⟨g, t, b, by omega, ht, hs, ?_⟩
+      have h := beep_short (k := T - g) hT (by omega) (by omega) (by omega)
+      rwa [show T - (T - g) = g by omega] at h
   obtain ⟨x, n, -, -, hn, -, -, h1, hx, -⟩ := (round_s0 hb b).1 rfl
   have h0 : (Mm.cfgAt (n + t)).state = some qb := by
     unfold GTM.cfgAt; rw [Function.iterate_add_apply, hs, h1.1]; exact hx
   have := le_BBB_of_beep Mm qb hfin h0 (N := N) (by simp; omega)
   omega
 
-/-- **Main result: `BB^[BB N] N < BBB N` for every `N ≥ 67`.** -/
-theorem BBB_gt_iterBB_67 : ∀ N ≥ 67, BB^[BB N] N < BBB N := fun N hN => by
+/-- **Main result: `BB^[BB N] N < BBB N` for every `N ≥ 65`.** -/
+theorem BBB_gt_iterBB_65 : ∀ N ≥ 65, BB^[BB N] N < BBB N := fun N hN => by
   by_cases h : N ≤ 2 ^ 14
   · exact BBB_gt_iterBB_sub hN h
   · exact BBB_gt_iterBB_400 N (by omega)
 
 /-- The same in the literature convention (one-based last-beep score). -/
+theorem BBBlit_gt_iterBB_65 : ∀ N ≥ 65, BB^[BB N] N < BBBlit N := fun N hN =>
+  lt_of_lt_of_le (BBB_gt_iterBB_65 N hN) (BBB_le_BBBlit N)
+
+theorem BBB_gt_iterBB_67 : ∀ N ≥ 67, BB^[BB N] N < BBB N := fun N hN =>
+  BBB_gt_iterBB_65 N (by omega)
+
 theorem BBBlit_gt_iterBB_67 : ∀ N ≥ 67, BB^[BB N] N < BBBlit N := fun N hN =>
-  lt_of_lt_of_le (BBB_gt_iterBB_67 N hN) (BBB_le_BBBlit N)
+  BBBlit_gt_iterBB_65 N (by omega)
 
 theorem BBB_gt_iterBB_68 : ∀ N ≥ 68, BB^[BB N] N < BBB N := fun N hN =>
   BBB_gt_iterBB_67 N (by omega)

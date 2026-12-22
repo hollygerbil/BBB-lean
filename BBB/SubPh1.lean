@@ -5,7 +5,7 @@ import BBB.SubRound
 # sub100: configurations of a round; writer, placement, normalisation, decrement
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 67-state construction by Codex (OpenAI).
+Adapted for the 65-state construction by Codex (OpenAI).
 
 `K m b`: the round start (state `Ff4` on the second cell of `00`, then `m` fuel pairs `01`).
 `CS s k fu b`: a code start (state `PlRv` on the `v` of the first fuel pair): the layout
@@ -21,9 +21,9 @@ def marks (L : List Bool) (k : ℕ) : List Pr :=
 def pre (s : St) (k : ℕ) : List Pr :=
   (false, s.flag) :: s.C.map uP ++ Sp :: marks (s.P ++ [false]) k ++ Sp :: s.com.map rP
 
-def K (m : ℕ) (b : ℤ) : GCfg (Fin 67) := zc .Ff4 b [] (blank :: List.replicate m fuelP) true
+def K (m : ℕ) (b : ℤ) : GCfg (Fin 65) := zc .Ff4 b [] (blank :: List.replicate m fuelP) true
 
-def CS (s : St) (k fu : ℕ) (b : ℤ) : GCfg (Fin 67) :=
+def CS (s : St) (k fu : ℕ) (b : ℤ) : GCfg (Fin 65) :=
   zc .PlRv b (pre s k).reverse (List.replicate fu fuelP) true
 
 theorem pre_s0 : pre s0 0 = [blank, Sp, Sp, Sp, Sp, Sp, Sp, rP true, rP false, Sp] := rfl

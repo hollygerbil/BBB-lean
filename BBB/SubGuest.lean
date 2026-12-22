@@ -4,9 +4,9 @@ import BBB.V2Dom
 # A one-bit cyclic tag guest and its dominance lemma
 
 A command 1 deletes. A command 0 appends when the front is 1. The appended bit
-is 1 exactly when the remaining program has evenly many ones. Programs run
-cyclically. This lets a single rightward sweep over the unread suffix select
-the output bit.
+is 1 exactly when the number of previous deletes is even. Programs run
+cyclically. The tape already records the number of deletes in the spent
+part of the queue, so the program scan no longer tracks parity.
 
 We encode a G-machine with appendants of length at most B by expanding each
 data bit to 4B copies and two zeros. Each copied bit controls one slot of the
@@ -31,10 +31,7 @@ deriving DecidableEq
 /-- Next program position (wrap at the end). -/
 def nx (p : List Bool) (q : ℕ) : ℕ := if q < p.length then q else 0
 
-def evenOnes : List Bool → Bool
-  | [] => true
-  | false :: t => evenOnes t
-  | true :: t => !(evenOnes t)
+def decBit (d : ℕ) : Bool := decide (d % 2 = 0)
 
 /-- Command `1` deletes the front. Command `0` conditionally appends. -/
 def bstep (p : List Bool) (s : BS) : Option BS :=
@@ -42,7 +39,7 @@ def bstep (p : List Bool) (s : BS) : Option BS :=
   | true, _ :: d :: D => some ⟨nx p (s.pc + 1), d :: D, s.app⟩
   | true, _ => none
   | false, b :: D =>
-      if b then some ⟨nx p (s.pc + 1), b :: (D ++ [evenOnes (p.drop (s.pc + 1))]), s.app + 1⟩
+      if b then some ⟨nx p (s.pc + 1), b :: (D ++ [decBit (1 + s.app - s.D.length)]), s.app + 1⟩
       else some ⟨nx p (s.pc + 1), b :: D, s.app⟩
   | false, [] => none
 
@@ -89,19 +86,7 @@ namespace Parity
 
 def zeros (n : ℕ) : List Bool := List.replicate n false
 
-@[simp] theorem even_zeros (n : ℕ) (x : List Bool) :
-    evenOnes (zeros n ++ x) = evenOnes x := by
-  induction n with
-  | zero => rfl
-  | succ n ih =>
-    rw [show zeros (n + 1) = false :: zeros n from List.replicate_succ]
-    exact ih
-
 def slot (n : ℕ) : List Bool := zeros n ++ [true]
-
-@[simp] theorem even_slot (n : ℕ) (x : List Bool) :
-    evenOnes (slot n ++ x) = !(evenOnes x) := by
-  simp [slot, evenOnes]
 
 theorem nx_add {p : List Bool} {pc : ℕ} (h : p.drop pc ≠ []) : nx p pc = pc := by
   unfold nx
@@ -112,7 +97,7 @@ theorem nx_add {p : List Bool} {pc : ℕ} (h : p.drop pc ≠ []) : nx p pc = pc 
 theorem scans (p : List Bool) : ∀ (n pc : ℕ) (R Q : List Bool) (b : Bool) (a : ℕ),
     R ≠ [] → p.drop pc = zeros n ++ R →
     bRun p n ⟨pc, b :: Q, a⟩ =
-      some ⟨pc + n, b :: (Q ++ if b then List.replicate n (evenOnes R) else []),
+      some ⟨pc + n, b :: (Q ++ if b then List.replicate n (decBit (a - Q.length)) else []),
         a + if b then n else 0⟩
   | 0, _, _, _, _, _, _, _ => by simp [bRun]
   | n + 1, pc, R, Q, b, a, hR, h => by
@@ -120,10 +105,17 @@ theorem scans (p : List Bool) : ∀ (n pc : ℕ) (R Q : List Bool) (b : Bool) (a
     obtain ⟨h1, h2, -⟩ := drop_cons h
     have hx : nx p (pc + 1) = pc + 1 := nx_add (by rw [h2]; simp [hR])
     rw [show n + 1 = 1 + n by omega, bRun_add, bRun_one]
-    cases b <;> simp only [bstep, h1, hx, h2, even_zeros, Bool.false_eq_true, ite_false, ite_true,
-      Option.bind_some, scans p n _ _ _ _ _ hR h2, List.append_assoc,
-      List.cons_append, List.nil_append, Option.some.injEq, BS.mk.injEq, Nat.add_zero,
-      and_true] <;> simp [Nat.add_assoc, Nat.add_comm 1, List.replicate_succ]
+    cases b
+    · simp only [bstep, h1, hx, Bool.false_eq_true, ite_false, Option.bind_some]
+      rw [scans p n _ _ _ _ _ hR h2]
+      simp [Nat.add_assoc, Nat.add_comm 1]
+    · have ih := scans p n (pc + 1) R (Q ++ [decBit (a - Q.length)]) true (a+1) hR h2
+      rw [List.length_append, List.length_singleton,
+        show a + 1 - (Q.length + 1) = a - Q.length by omega] at ih
+      simp only [bstep, h1, hx, ite_true, Option.bind_some, List.length_cons,
+        show 1 + a - (Q.length + 1) = a - Q.length by omega]
+      rw [ih]
+      simp [List.replicate_succ, Nat.add_assoc, Nat.add_comm 1]
 
 /-- `Writes t k x y` describes k slots whose first output symbol is t.
 Their code is x and their concatenated output on k active inputs is y. -/
@@ -132,25 +124,19 @@ inductive Writes : Bool → ℕ → List Bool → List Bool → Prop
   | cons {t k x y} (n : ℕ) : Writes (!t) k x y →
       Writes t (k + 1) (slot n ++ x) (List.replicate n t ++ y)
 
-theorem Writes.parity {t k x y} (h : Writes t k x y) (R : List Bool) (hR : evenOnes R = false) :
-    evenOnes (x ++ R) = t := by
-  induction h with
-  | nil => exact hR
-  | cons n _ ih => simp [List.append_assoc, ih]
-
 theorem Writes.run {t k x y} (h : Writes t k x y) (p : List Bool) (R : List Bool)
-    (hR : evenOnes R = false) (hr : R ≠ []) (b : Bool) (d : Bool) (Q : List Bool) :
-    ∀ pc a, p.drop pc = x ++ R →
+    (hr : R ≠ []) (b : Bool) (d : Bool) (Q : List Bool) :
+    ∀ pc a, p.drop pc = x ++ R → k + Q.length ≤ a → decBit (a - (k + Q.length)) = t →
     bRun p x.length ⟨pc, List.replicate k b ++ d :: Q, a⟩ =
       some ⟨pc + x.length, d :: (Q ++ if b then y else []), a + if b then y.length else 0⟩ := by
   induction h generalizing Q with
   | nil => intros; simp [bRun]
   | @cons t k x y n hx ih =>
-    intro pc a hd
+    intro pc a hd ha ht
     rw [List.append_assoc, slot, List.append_assoc] at hd
     have hs := scans p n pc (true :: (x ++ R)) (List.replicate k b ++ d :: Q) b a (by simp) hd
-    have he : evenOnes (true :: (x ++ R)) = t := by simp [evenOnes, hx.parity R hR]
-    rw [he] at hs
+    simp only [List.length_append, List.length_replicate, List.length_cons,
+      show k + (Q.length + 1) = k + 1 + Q.length by omega, ht] at hs
     have hd' : p.drop (pc + n) = true :: (x ++ R) := by
       rw [← List.drop_drop, hd, show n = (zeros n).length by simp [zeros]]
       simp [zeros]
@@ -165,7 +151,14 @@ theorem Writes.run {t k x y} (h : Writes t k x y) (p : List Bool) (R : List Bool
           a + if b then n else 0⟩ := by
       cases k <;> simp only [bstep, h1, List.replicate_zero, List.nil_append, List.cons_append,
         he', List.replicate_succ]
-    rw [hd2, Option.bind_some, ih (Q ++ T) _ _ h2, ← hT]
+    have hlen : T.length = if b then n else 0 := by rw [← hT]; cases b <;> simp
+    have hbit : decBit (a + (if b then n else 0) - (k + (Q ++ T).length)) = !t := by
+      rw [← ht, List.length_append, hlen]
+      apply Bool.eq_iff_iff.mpr
+      simp [decBit]
+      omega
+    rw [hd2, Option.bind_some,
+      ih (Q ++ T) _ _ h2 (by rw [List.length_append, hlen]; omega) hbit, ← hT]
     cases b <;> simp [List.append_assoc, Nat.add_assoc]
 
 def pair (n : ℕ) (v : Bool) : List Bool :=
@@ -199,15 +192,6 @@ theorem body_writes (L : ℕ) : ∀ k β, β.length ≤ k →
     simpa [body, expand, Nat.mul_succ, List.replicate_succ] using
       ((body_writes L k β (by simpa using h)).pair 2 false).pair L b
 
-@[simp] theorem pair_parity (n : ℕ) (b : Bool) (x : List Bool) :
-    evenOnes (pair n b ++ x) = evenOnes x := by simp [pair]
-
-@[simp] theorem body_parity (L k : ℕ) (β x : List Bool) :
-    evenOnes (body L k β ++ x) = evenOnes x := by
-  induction k generalizing β with
-  | zero => rfl
-  | succ k ih => cases β <;> simp [body, ih]
-
 @[simp] theorem pair_length (n : ℕ) (b : Bool) : (pair n b).length = n + 2 := by
   cases b <;> simp [pair, slot, zeros]
 
@@ -230,12 +214,6 @@ def off (βs : List (List Bool)) (i : ℕ) := 4 * B + 2 + (blocks B (βs.take i)
 @[simp] theorem blocks_nil : blocks B [] = [] := rfl
 @[simp] theorem blocks_cons (β : List Bool) (βs : List (List Bool)) :
     blocks B (β :: βs) = block B β ++ blocks B βs := rfl
-@[simp] theorem blocks_parity (βs : List (List Bool)) :
-    evenOnes (blocks B βs ++ [false, false]) = true := by
-  induction βs with
-  | nil => rfl
-  | cons b bs ih => simp [block, evenOnes, ih]
-
 theorem blocks_len (βs : List (List Bool)) :
     (blocks B βs).length ≤ βs.length * (B * (4 * B + 6) + 2) := by
   induction βs with
@@ -309,14 +287,14 @@ theorem init_drop {βs : List (List Bool)} (hn : βs ≠ []) :
       by unfold prog; rw [show 4 * B + 2 = (zeros (4 * B + 2)).length by simp [zeros]]; simp [zeros]
     exact ⟨_, h, by simp⟩
 
-/-- There are evenly many deletions in the whole program. The initial
-prefix therefore appends only ones, then deletes the seed bit. -/
+/-- Before the first deletion the output is 1. The initial prefix
+therefore appends only ones, then deletes the seed bit. -/
 theorem start {βs : List (List Bool)} (hn : βs ≠ []) :
     At (prog B βs) (off B βs 0) (List.replicate (4 * B + 2) true) (4 * B + 2) := by
   have h0 : At (prog B βs) 0 [true] 0 := ⟨0,rfl⟩
   have h1 := h0.run (scans (prog B βs) (4 * B + 2) 0 (blocks B βs ++ [false, false]) []
     true 0 (by simp) rfl)
-  simp only [blocks_parity, ite_true, List.nil_append, zero_add] at h1
+  simp only [show decBit (0 - ([] : List Bool).length) = true by decide, ite_true, List.nil_append, zero_add] at h1
   obtain ⟨R,hd,hr⟩ := init_drop B hn
   simpa [off] using (h1.pop hd hr).2 (by simp)
 
@@ -366,29 +344,6 @@ def data (L : ℕ) (b g : Bool) (Q : List Bool) :=
 @[simp] theorem expand_append (L : ℕ) (D E : List Bool) :
     expand L (D ++ E) = expand L D ++ expand L E := by simp [expand]
 
-theorem step {βs : List (List Bool)} {i : ℕ} (hi : i < βs.length)
-    (hb : (βs.getD i []).length ≤ B)
-    {b g : Bool} {Q : List Bool} {a : ℕ}
-    (hg : i + 1 = βs.length → g = false)
-    (h : At (prog B βs) (off B βs i) (data (4 * B) b g Q) a) :
-    Result (prog B βs) (off B βs ((i + 1) % βs.length))
-      (expand (4 * B) (Q ++ if b then βs.getD i [] else []))
-      (a + if b then (expand (4 * B) (βs.getD i [])).length else 0) := by
-  let R := blocks B (βs.drop (i + 1)) ++ [false,false]
-  let x := body (4 * B) B (βs.getD i [])
-  have hd := drop_off B hi
-  have h1 := h.run ((body_writes (4 * B) B _ hb).run (prog B βs) (true :: R)
-    (by simp [evenOnes, R]) (by simp) b g (g :: expand (4 * B) Q) _ _ hd)
-  have hd' : (prog B βs).drop (off B βs i + x.length) = true :: R := by
-    rw [← List.drop_drop, hd, List.drop_left]
-  have h2 := (h1.pop hd' (by simp [R])).2 (by simp)
-  have h3 := finish B hi hg h2 (drop_cons hd').2.1 (off_succ B hi)
-  rw [expand_append]
-  cases b <;> exact h3
-
-theorem data_ne (L : ℕ) (b g : Bool) (Q : List Bool) : data L b g Q ≠ [] := by
-  simp [data]
-
 @[simp] theorem expand_cons (L : ℕ) (b : Bool) (Q : List Bool) :
     expand L (b :: Q) = data L b false Q := by simp [expand,data]
 
@@ -399,6 +354,36 @@ theorem data_ne (L : ℕ) (b g : Bool) (Q : List Bool) : data L b g Q ≠ [] := 
   | cons d D ih =>
     rw [expand_cons, data, List.length_append, List.length_replicate, List.length_cons,
       List.length_cons, ih, List.length_cons, Nat.succ_mul D.length]; omega
+
+theorem step {βs : List (List Bool)} {i : ℕ} (hi : i < βs.length)
+    (hb : (βs.getD i []).length ≤ B)
+    {b g : Bool} {Q : List Bool} {a : ℕ} {k : ℕ}
+    (ha : a = (k + Q.length + 1) * (4 * B + 2))
+    (hg : i + 1 = βs.length → g = false)
+    (h : At (prog B βs) (off B βs i) (data (4 * B) b g Q) a) :
+    Result (prog B βs) (off B βs ((i + 1) % βs.length))
+      (expand (4 * B) (Q ++ if b then βs.getD i [] else []))
+      (a + if b then (expand (4 * B) (βs.getD i [])).length else 0) := by
+  let R := blocks B (βs.drop (i + 1)) ++ [false,false]
+  let x := body (4 * B) B (βs.getD i [])
+  have hd := drop_off B hi
+  have h1 := h.run ((body_writes (4 * B) B _ hb).run (prog B βs) (true :: R)
+    (by simp) b g (g :: expand (4 * B) Q) _ _ hd
+    (by rw [ha, List.length_cons, expand_len, Nat.add_mul, Nat.add_mul]; omega)
+    (by
+      rw [ha, List.length_cons, expand_len, Nat.add_mul, Nat.add_mul]
+      have he : k * (4 * B + 2) = 2 * (k * (2 * B + 1)) := by ring
+      simp only [decBit, decide_eq_false_iff_not]
+      omega))
+  have hd' : (prog B βs).drop (off B βs i + x.length) = true :: R := by
+    rw [← List.drop_drop, hd, List.drop_left]
+  have h2 := (h1.pop hd' (by simp [R])).2 (by simp)
+  have h3 := finish B hi hg h2 (drop_cons hd').2.1 (off_succ B hi)
+  rw [expand_append]
+  cases b <;> exact h3
+
+theorem data_ne (L : ℕ) (b g : Bool) (Q : List Bool) : data L b g Q ≠ [] := by
+  simp [data]
 
 theorem guard {βs : List (List Bool)} (hp : 2 ≤ βs.length) {k i : ℕ} {Q b}
     (h : Grun βs k = some (i, Q, b)) (he : i + 1 = βs.length) : decide (k = 0) = false := by
@@ -412,7 +397,7 @@ on all padding bits are zero. -/
 theorem sim {βs : List (List Bool)} (hp : 2 ≤ βs.length)
     (hb : ∀ β ∈ βs, β.length ≤ B) :
     ∀ k i Q b, Grun βs k = some (i,Q,b) →
-      ∃ a, k + Q.length ≤ a ∧ At (prog B βs) (off B βs i)
+      ∃ a, a = (k + Q.length + 1) * (4 * B + 2) ∧ At (prog B βs) (off B βs i)
         (data (4 * B) b (decide (k = 0)) Q) a
   | 0, i, Q, b, h => by
     simp only [Grun, Option.some.injEq, Prod.mk.injEq] at h
@@ -425,7 +410,7 @@ theorem sim {βs : List (List Bool)} (hp : 2 ≤ βs.length)
     obtain ⟨a,ha,hat⟩ := sim hp hb k i₀ Q₀ b₀ h1
     have hi : i₀ < βs.length := Grun_idx (by rintro rfl; simp at hp) k _ h1
     have hh := step B hi (hb _ (by rw [List.getD_eq_getElem _ _ hi]; exact List.getElem_mem _))
-      (guard hp h1) hat
+      ha (guard hp h1) hat
     unfold Gstep at h2
     revert h2 hh
     generalize hE : Q₀ ++ (if b₀ then βs.getD i₀ [] else []) = E
@@ -438,9 +423,12 @@ theorem sim {βs : List (List Bool)} (hp : 2 ≤ βs.length)
       rw [expand_cons] at hh
       refine ⟨_, ?_, hh.2 (data_ne _ _ _ _)⟩
       have he := congrArg List.length hE
-      have hm : (βs.getD i₀ []).length ≤ (βs.getD i₀ []).length * (4 * B + 2) :=
-        Nat.le_mul_of_pos_right _ (by omega)
-      cases b₀ <;> simp at he hm ⊢ <;> omega
+      rw [List.length_append, List.length_cons] at he
+      rw [ha]
+      cases b₀ <;> simp only [Bool.false_eq_true, ite_false, ite_true,
+        List.length_nil, expand_len] at he ⊢
+      · rw [show k + Q₀.length + 1 = k + 1 + D.length + 1 by omega, Nat.add_zero]
+      · rw [← Nat.add_mul]; congr 1; omega
 
 theorem halts_of_G {βs : List (List Bool)} (hp : 2 ≤ βs.length)
     (hb : ∀ β ∈ βs, β.length ≤ B) {k : ℕ} {c : ℕ × List Bool × Bool}
@@ -450,12 +438,13 @@ theorem halts_of_G {βs : List (List Bool)} (hp : 2 ≤ βs.length)
   obtain ⟨a,ha,hat⟩ := sim B hp hb k i Q b hk
   have hi : i < βs.length := Grun_idx (by rintro rfl; simp at hp) k _ hk
   have h := step B hi (hb _ (by rw [List.getD_eq_getElem _ _ hi]; exact List.getElem_mem _))
-    (guard hp hk) hat
+    ha (guard hp hk) hat
   have he : Q ++ (if b then βs.getD i [] else []) = [] := by
     unfold Gstep at hh
     simp only at hh
     split at hh <;> simp_all only [reduceCtorEq]
   rw [he] at h
+  have hm : k + Q.length + 1 ≤ a := ha.symm ▸ Nat.le_mul_of_pos_right _ (by omega)
   exact ⟨_, by omega, h.1 rfl⟩
 
 end Parity
