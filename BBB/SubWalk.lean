@@ -1,7 +1,7 @@
 import BBB.SubPh1
 
 /-!
-# The two command sweeps of the 55-state machine
+# The two command sweeps of the 54-state machine
 
 The command value selects a forward walk. Both walks skip marked
 instructions through the separator, then cross committed pairs and
@@ -51,25 +51,26 @@ theorem walkFront (l r : List Pr) (ys : List Bool) (m d : ℕ) (op : Bool) (b : 
     refine kR (X := .F2a1) (Xv := .WLv) id (by decide) (by decide) (by fa) ?_
     exact Rq.fin (by simp [blank]) rfl
 
-/-- Start at the live flag immediately to the right of the part of
-the queue being crossed. End on the flag of the separator 11.
+/-- Start on a flag that sends the machine left to B2v. This can be a
+live pair after appending or skipping, or the first unused pair after
+deleting. End on the flag of the separator 11.
 
 The value of every spent pair is one. If there are any spent pairs,
 the first one crossed changes the return state from B2v to B1v.
 Both states reach B1f after the two cells of the delimiter 00. -/
-theorem walkBack (Y : Q) (hY : Y = .Dn ∨ Y = .B2v ∨ Y = .Ea1) (l r : List Pr)
-    (D : List Bool) (m d : ℕ) (x : Bool) (b : ℤ) :
+theorem walkBack (Y : Q) (z : Pr) (hY : δr Y z.1 = some (z.1, false, .B2v))
+    (hq : Y ≠ .Ff1) (l r : List Pr) (D : List Bool) (m d : ℕ) (b : ℤ) :
     Rq (zc Y b ((D.map uP).reverse ++ List.replicate d fuelP ++
-        blank :: (List.replicate m fuelP ++ Sp :: l)) (uP x :: r) false)
+        blank :: (List.replicate m fuelP ++ Sp :: l)) (z :: r) false)
       (zc .WL b l (Sp :: (List.replicate m fuelP ++ blank ::
-        (List.replicate d fuelP ++ D.map uP ++ uP x :: r))) false) := by
+        (List.replicate d fuelP ++ D.map uP ++ z :: r))) false) := by
   simp only [List.append_assoc]
   cases d with
   | zero =>
     simp only [List.replicate_zero, List.nil_append]
     refine kL (Xv := .B2v) (X := fun a => if a.2 then .B2v else .B1v) id
       (by decide) (fun _ => by split <;> decide)
-      (by rcases hY with rfl|rfl|rfl <;> rfl) (by rcases hY with rfl|rfl|rfl <;> decide) (by fa) ?_
+      hY hq (by fa) ?_
     stp
     refine kL (Xv := .B1f) (X := fun _ => .WL) id
       (by decide) (fun _ => by decide) (by rfl) (by decide) (by fa) ?_
@@ -79,7 +80,7 @@ theorem walkBack (Y : Q) (hY : Y = .Dn ∨ Y = .B2v ∨ Y = .Ea1) (l r : List Pr
     rw [List.replicate_succ, List.cons_append]
     refine kL (Xv := .B2v) (X := fun a => if a.2 then .B2v else .B1v) id
       (by decide) (fun _ => by split <;> decide)
-      (by rcases hY with rfl|rfl|rfl <;> rfl) (by rcases hY with rfl|rfl|rfl <;> decide) (by fa) ?_
+      hY hq (by fa) ?_
     stp
     refine kL (Xv := .B1v) (X := fun _ => .B2v) id
       (by decide) (fun _ => by decide) (by rfl) (by decide) (by fa) ?_

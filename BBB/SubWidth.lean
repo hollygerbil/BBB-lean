@@ -57,7 +57,7 @@ private theorem large_of_high {i : St} (h : High i.P) (hc : i.C.length ≤ i.P.l
   exact ⟨by omega, hc⟩
 
 private theorem large_start : Large s0 :=
-  large_of_high ⟨[], 4, rfl, by decide, by decide⟩ (by decide)
+  large_of_high ⟨[], 16, rfl, by decide, by decide⟩ (by decide)
 
 private theorem large_end {i j : St} (h : Large i) (hd : dec i.P = none)
     (hq : qend i = some j) :

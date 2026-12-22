@@ -4,7 +4,7 @@ import BBB.SubGuest
 # sub100: round semantics and the threshold theorem
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 55-state construction by Codex (OpenAI).
+Adapted for the 54-state construction by Codex (OpenAI).
 
 The functions `fstep` and `istep` describe one code in a round with fuel `f` and the
 ideal round without fuel. The state records the rename flag, unary counter `C`,
@@ -424,7 +424,7 @@ theorem fterm : ∀ (s : St) (f : ℕ), ∃ b, FEnd f s b := by
       exact ⟨b, .next hs hb⟩
 
 /-- The start of every round. -/
-def s0 : St := ⟨false, [true, true, true, true, true], [true, true, true, true], []⟩
+def s0 : St := ⟨false, List.replicate 7 true, List.replicate 16 true, []⟩
 
 end Sub
 end BBB

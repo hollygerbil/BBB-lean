@@ -1,17 +1,17 @@
-# BBB(N) beats "BB iterated BB(N) times", for all N ≥ 55
+# BBB(N) beats "BB iterated BB(N) times", for all N ≥ 54
 
 A short, non-technical overview of this repository. For the file map and history see
 [README.md](README.md); for how to re-check the proof see [CHECKS.md](CHECKS.md).
 
-- The 55-state machine is available as [machine/bbb55.pdf](machine/bbb55.pdf) (annotated transition table),
-  [machine/bbb55.txt](machine/bbb55.txt) (bbchallenge text format, beep state `V`)
+- The 54-state machine is available as [machine/bbb54.pdf](machine/bbb54.pdf) (annotated transition table),
+  [machine/bbb54.txt](machine/bbb54.txt) (bbchallenge text format, beep state `U`)
 - Paper (400 version): [paper/BBB400.pdf](paper/BBB400.pdf)
 - Video explainer (400 version): https://youtu.be/o45EZpjTKSs
 
 ## Who did what
 
 The core idea of the construction is mine (Alon Yuval). Claude (Anthropic) wrote the Lean
-development through 74 states under my direction. The reductions from 74 to 55 and the corresponding
+development through 74 states under my direction. The reductions from 74 to 54 and the corresponding
 proofs were developed with Codex (OpenAI). Lean checks the result.
 
 ## The statement
@@ -24,7 +24,7 @@ In the usual notation this is BB<sup>BB(N)</sup>(N), with the superscript meanin
 composition, not a power. For example, the number of nested BB's in F(5) is
 BB(5) = 47,176,870.
 
-**Theorem (Lean):** for every N ≥ 55, **F(N) < BBB(N)**.
+**Theorem (Lean):** for every N ≥ 54, **F(N) < BBB(N)**.
 
 [`BBB.Coq.main`](BBB/Coq.lean) proves `MainStatement` in [`BBB/Spec.lean`](BBB/Spec.lean).
 
@@ -50,7 +50,7 @@ After the general proof, I directed Claude to optimize the construction. The wor
 a specialized beeper, a verified compiler down to a single-tape, 2-symbol TM, and a
 400-state machine whose state count is checked by the kernel. The Lean proof stayed valid
 at every step. The bound went down over successive optimizations:
-1.4·10¹¹ → 4,312 → 539 → 400 → 84 → 74 → 71 → 70 → 69 → 68 → 67 → 65 → 64 → 63 → 62 → 61 → 60 → 58 → 57 → 56 → 55.
+1.4·10¹¹ → 4,312 → 539 → 400 → 84 → 74 → 71 → 70 → 69 → 68 → 67 → 65 → 64 → 63 → 62 → 61 → 60 → 58 → 57 → 56 → 55 → 54.
 
 ### From 400 to 84
 
@@ -173,6 +173,13 @@ can increase the budget by a large amount. The proof bounds that increase
 by counting which programs can possibly run out of space. This keeps
 the machine from skipping over all the late beeps.
 
+### From 55 to 54
+
+The [54-state machine](notes/proof-54.md) inverts every second
+queue bit on the tape. This lets it append a one each time, with no
+need to track whether the queue has even or odd length. When the
+front is deleted, flipping the remaining bits restores the encoding.
+
 ## Credit
 
 The problem and the tools come from:
@@ -202,7 +209,7 @@ The step from 400 to 84 builds on:
   with compatible rows;
 - bitwise cyclic tag, the guest language of the 84-, 74- and 71-state machines.
 
-Everything from 400 to 55 is also checked by Lean, with the same trusted definitions.
+Everything from 400 to 54 is also checked by Lean, with the same trusted definitions.
 
 ## Definitions and checking
 

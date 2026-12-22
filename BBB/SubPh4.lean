@@ -4,7 +4,7 @@ import BBB.SubPh3
 # sub100: query end (merge, rename, quiet end) and the failure walk
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 55-state construction by Codex (OpenAI).
+Adapted for the 54-state construction by Codex (OpenAI).
 
 All start from the decrement configuration after the placement (`place`), with `P` all zeros
 (the countdown of `P` is over). `qeM`: `C` decremented, `P := merged`. `qeR`: first underflow,
@@ -143,17 +143,16 @@ theorem freshK (x : Bool) (r : List Pr) (b : ℤ) (n : ℕ) (h : r = List.replic
     simp only [ite_true]
     exact Rq.refl _
 
-/-- A zero value becomes one. The head moves back over the flag and
-then reads the newly written one, so every pair ends as fuel. -/
+/-- Every pair becomes `11`. A zero value takes a detour back through
+the newly written one, except on the final pair where cleanup begins. -/
 theorem quietSweep {b : ℤ} : ∀ (xs : List Bool) (l r : List Pr),
-    Rq (zc .K2f b l (xs.map rP ++ r) false)
-      (zc .K2f b (List.replicate xs.length fuelP ++ l) r false)
-  | [], l, r => Rq.refl _
+    Rq (zc .Cf0 b l ((xs ++ [false]).map rP ++ r) false)
+      (zc .K2f b (List.replicate (xs.length + 1) Sp ++ l) r false)
+  | [], l, r => by stp; stp; exact Rq.refl _
   | x :: xs, l, r => by
-    have ih := quietSweep (b := b) xs (fuelP :: l) r
+    have ih := quietSweep (b := b) xs (Sp :: l) r
     cases x
-    · stp; stp; stp; stp
-      simpa [List.replicate_succ, rep_cons] using ih
+    · cases xs <;> (stp; stp; stp; stp; simpa [List.replicate_succ, rep_cons] using ih)
     · stp; stp
       simpa [List.replicate_succ, rep_cons] using ih
 
@@ -170,12 +169,12 @@ theorem quietEnd (n : ℕ) (com : List Bool) (x : Bool) (r : List Pr) (b : ℤ) 
   iterate 3 stp
   let xs := List.replicate (n + 2) false ++ true :: com
   refine Rq.of_r (r' := (xs ++ [false]).map rP ++ (true, x) :: r) ?_ (by simp [xs])
-  refine (quietSweep (xs ++ [false]) _ _).trans ?_
+  refine (quietSweep xs _ _).trans ?_
   refine kRB _ Sp [] _ (by rfl) (by decide) (safeRB_ones (by fa)) ?_
   rw [zc_rebase]
   stp; stp
   refine Rq.fin rfl ?_
-  have hlen : (xs ++ [false]).length = n + com.length + 4 := by simp [xs]; omega
+  have hlen : xs.length + 1 = n + com.length + 4 := by simp [xs]; omega
   simp [hlen, List.replicate_succ, rep_cons]
 
 theorem qeQ (n : ℕ) (com : List Bool) (F : ℕ) (b : ℤ) :
@@ -201,7 +200,7 @@ theorem qeQshort (n : ℕ) (com : List Bool) (b : ℤ) :
 /-! ## The failure walk (beep) -/
 
 /-- The beep state is visited on the way from `a` to `c`. -/
-def Bp (a c : GCfg (Fin 55)) : Prop := ∃ x, Rq a x ∧ x.state = some qb ∧ Ra x c
+def Bp (a c : GCfg (Fin 54)) : Prop := ∃ x, Rq a x ∧ x.state = some qb ∧ Ra x c
 
 theorem zc_state (q : Q) (b : ℤ) (l r : List Pr) (s : Bool) :
     (zc q b l r s).state = some (φ q) := by
@@ -209,7 +208,7 @@ theorem zc_state (q : Q) (b : ℤ) (l r : List Pr) (s : Bool) :
   · rw [zc_f]
   · rw [zc_t]
 
-theorem Rq.bp {a x c : GCfg (Fin 55)} (h : Rq a x) (h' : Bp x c) : Bp a c := by
+theorem Rq.bp {a x c : GCfg (Fin 54)} (h : Rq a x) (h' : Bp x c) : Bp a c := by
   obtain ⟨y, h1, h2, h3⟩ := h'
   exact ⟨y, h.trans h1, h2, h3⟩
 
@@ -219,14 +218,14 @@ local macro "beepStep" : tactic => `(tactic| first
   | refine Ra.trans ⟨1, _, sVR (by rfl) rfl⟩ ?_
   | refine Ra.trans ⟨1, _, sVL (by rfl)⟩ ?_)
 
-theorem Bp.ra {a c : GCfg (Fin 55)} (h : Bp a c) : Ra a c := by
+theorem Bp.ra {a c : GCfg (Fin 54)} (h : Bp a c) : Ra a c := by
   obtain ⟨x, h, -, k⟩ := h
   exact h.ra.trans k
 
 /-- Each committed pair becomes `11`. A one value visits `Ff1`, so the
 walk must beep by the time it passes the separator. -/
 theorem failCom {b : ℤ} : ∀ (ys : List Bool) (M : Q) (l r : List Pr),
-    (M = .Ff1 ∨ M = .Ff2) → ∀ {c : GCfg (Fin 55)},
+    (M = .Ff1 ∨ M = .Ff2) → ∀ {c : GCfg (Fin 54)},
     Ra (zc .Ff1 b l (Sp :: Sp :: (List.replicate ys.length Sp ++ r)) false) c →
     Bp (zc M b (ys.map rP ++ Sp :: l) (fuelP :: r) false) c
   | [], M, l, r, hM, c, k => by
@@ -247,7 +246,7 @@ theorem failCom {b : ℤ} : ∀ (ys : List Bool) (M : Q) (l r : List Pr),
 /-- On the unread pairs the walk stays in `Ff1` except for a single
 `Fv2` step per zero value. -/
 theorem failUnread {b : ℤ} : ∀ (xs : List Bool) (M : Q) (l r : List Pr),
-    (M = .Ff1 ∨ M = .Fv2) → ∀ {c : GCfg (Fin 55)},
+    (M = .Ff1 ∨ M = .Fv2) → ∀ {c : GCfg (Fin 54)},
     Ra (zc .Ff1 b l (rP false :: Sp :: (List.replicate xs.length Sp ++ r)) true) c →
     Ra (zc M b (xs.map uP ++ rP false :: l) (Sp :: r) false) c
   | [], M, l, r, hM, c, k => by
@@ -260,7 +259,7 @@ theorem failUnread {b : ℤ} : ∀ (xs : List Bool) (M : Q) (l r : List Pr),
 /-- After the last read zero the first bit of every read pair is zero.
 The first `11` is the left separator. -/
 theorem failRead {b : ℤ} : ∀ (xs : List Bool) (M : Q) (l r : List Pr),
-    (M = .Fv2 ∨ M = .PlRv) → ∀ {c : GCfg (Fin 55)},
+    (M = .Fv2 ∨ M = .PlRv) → ∀ {c : GCfg (Fin 54)},
     Rq (zc .Ff2 b l (Sp :: Sp :: (List.replicate xs.length Sp ++ r)) true) c →
     Rq (zc M b (xs.map rP ++ Sp :: l) (fuelP :: r) false) c
   | [], M, l, r, hM, c, k => by
@@ -288,10 +287,10 @@ theorem failReset (x : Bool) (C : List Bool) (m : ℕ) (b : ℤ)
         (b - 2 - (if x then 2 else 0))) := by
   iterate 5 stp
   refine Rq.of_r (r' := (List.replicate m true).map uP ++ []) ?_ (by simp)
-  refine flipScan (List.replicate m true) true _ _ ?_
+  refine flipScan (List.replicate m true) false _ _ ?_
   refine Rq.of_l (l' := (List.replicate (m+1) (uP false) ++ fuelP :: (C.map uP).reverse) ++
     [(false, x)]) ?_ (by simp [List.replicate_succ, rep_cons])
-  refine noSpace _ _ _ _ (safeRB_zeros (safeRB_ones ?_) _) ?_
+  refine noSpace _ _ _ (safeRB_zeros (safeRB_ones ?_) _) ?_
   · intro y hy
     simp only [List.mem_cons, List.mem_reverse, List.mem_map] at hy
     rcases hy with rfl | ⟨v, hv, rfl⟩
@@ -300,7 +299,7 @@ theorem failReset (x : Bool) (C : List Bool) (m : ℕ) (b : ℤ)
   refine freshK x _ b (C.length + m + 3) ?_
   exact eq_rep (by simp; omega) (by simp)
 
-theorem Bp.of_l {q : Q} {b : ℤ} {l l' r : List Pr} {s : Bool} {c : GCfg (Fin 55)}
+theorem Bp.of_l {q : Q} {b : ℤ} {l l' r : List Pr} {s : Bool} {c : GCfg (Fin 54)}
     (h : Bp (zc q b l' r s) c) (e : l = l') : Bp (zc q b l r s) c := e ▸ h
 
 /-- The failure walk from the END. -/

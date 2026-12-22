@@ -1,8 +1,8 @@
 """Render tools/sub100/bbbN.txt (+ .names) as an HTML page for printing to PDF (local tool).
 
 Written by Claude (Anthropic) under Alon Yuval's direction.
-55-, 56-, 57-, 58-, 60-, 61-, 62-, 63- and 64-state guides and tables by Codex (OpenAI).
-Usage: python tools/machine_pdf.py N OUT.html      (N = 84, 74, 71, 68, 67, 64, 63, 62, 61, 60, 58, 57, 56 or 55)
+54-, 55-, 56-, 57-, 58-, 60-, 61-, 62-, 63- and 64-state guides and tables by Codex (OpenAI).
+Usage: python tools/machine_pdf.py N OUT.html      (N = 84, 74, 71, 68, 67, 64, 63, 62, 61, 60, 58, 57, 56, 55 or 54)
 """
 import html, re, sys
 
@@ -21,6 +21,7 @@ MACHINES = {
     57: ('V', 59, 'm38'),
     56: ('V', 58, 'm39'),
     55: ('V', 57, 'm40'),
+    54: ('U', 56, 'm41'),
 }
 N = int(sys.argv[1])
 BEEP, RAWN, RAWF = MACHINES[N]
@@ -142,9 +143,9 @@ NOTES64 = {
 def render_guide():
     """Put the explanation and complete transition table on separate pages."""
     notes = NOTES64.copy()
-    counter = 'four' if n in (55, 56, 57, 58, 60) else 'five'
-    delete, append = (0, 1) if n in (55, 56, 57, 58, 60, 61, 62) else (1, 0)
-    if n in (55, 56, 57, 58, 60, 61, 62, 63):
+    counter = 'four' if n in (54, 55, 56, 57, 58, 60) else 'five'
+    delete, append = (0, 1) if n in (54, 55, 56, 57, 58, 60, 61, 62) else (1, 0)
+    if n in (54, 55, 56, 57, 58, 60, 61, 62, 63):
         del notes['RnWv']
         notes.update({
             'Ff4': 'Start here. Write the layout or return to placement.',
@@ -159,7 +160,7 @@ def render_guide():
             'RbF0': 'Stop at the first 00 or return to the writer.',
         })
         start, shared, program = 'Ff4', 'AL', 'three (11)'
-        if n in (55, 56, 57, 58, 60, 61, 62):
+        if n in (54, 55, 56, 57, 58, 60, 61, 62):
             del notes['Fv1']
             notes.update({
                 'Wc2f': 'Continue the writer or return to cleanup.',
@@ -178,7 +179,7 @@ def render_guide():
         budget = ('The first round starts with one fuel pair. A quiet round adds three pairs '
                   'to the next budget. A beeping round adds three or four.')
         shortfall = 'four'
-        if n in (55, 56, 57, 58, 60):
+        if n in (54, 55, 56, 57, 58, 60):
             del notes['Wc2f'], notes['RbF1']
             notes.update({
                 'Kq': 'Start here. Restore a fuel pair on rollback.',
@@ -196,7 +197,7 @@ def render_guide():
                 'RbF0': 'Stop at a 00 pair or continue restoring fuel.',
             })
             start, shared, program = 'Kq', 'AI', 'two (bits 01, low bit first)'
-        if n in (55, 56, 57, 58):
+        if n in (54, 55, 56, 57, 58):
             del notes['F2a0'], notes['F2a1v']
             shared = 'AH'
             notes.update({
@@ -208,7 +209,7 @@ def render_guide():
                 'Ga1': 'Check for the end of the tail with output bit 1.',
                 'Gx': 'Flip the current bit and set the output to 0.',
             })
-        if n in (55, 56, 57):
+        if n in (54, 55, 56, 57):
             del notes['PlDw']
             shared = 'AG'
             notes.update({
@@ -216,7 +217,7 @@ def render_guide():
                 'PlDv': 'Check the seed value and turn back.',
                 'N1v': 'Cross the new flag and committed records.',
             })
-        if n in (55, 56):
+        if n in (54, 55, 56):
             del notes['Cur'], notes['F2dv']
             counter, program, shared = 'five', 'three (11)', 'AE'
             budget = budget.replace('one fuel pair', 'two fuel pairs')
@@ -237,7 +238,7 @@ def render_guide():
                 'Bk2v': 'Cross a committed value or detect a separator.',
                 'Dv|Ef|Xs': 'Share the delete, append and query exits.',
             })
-        if n == 55:
+        if n in (54, 55):
             del notes['PlDv']
             start, program = 'Ga0v', 'fifteen (1111)'
             notes.update({
@@ -250,6 +251,21 @@ def render_guide():
                 'Bk2f': 'Find the end of the program and repair S.',
                 'RbF0': 'Restore fuel or write a marker at the first 00.',
                 'Ea1': 'Check for fuel or return after a skipped append.',
+            })
+        if n == 54:
+            del notes['Ga1v']
+            start, counter, program, shared = 'Kq', 'seven', '65,535', 'AD'
+            notes.update({
+                'Kq': 'Start here. Clear a flag or revisit a value.',
+                'Pa1': 'Test the front bit before appending.',
+                'Ga0': 'Pass a live flag or write the new final flag.',
+                'Ga0v': 'Flip a value during the append sweep.',
+                'Dn': 'Finish a deletion or start flipping values.',
+                'Ga1': 'Seek the end after a deletion.',
+                'Gx': 'Flip the next value after a deletion.',
+                'K2v': 'Set a value on the quiet sweep.',
+                'K2f': 'Continue the sweep or enter rollback.',
+                'N3v': 'Return from S or scan the unmarked bits.',
             })
         if n == 61:
             del notes['RnWf']
@@ -293,10 +309,14 @@ def render_guide():
     parity = """ The output bit starts at one and toggles on every deletion.</p>
 <p><b>Parity on the tape.</b> Each deletion leaves a spent <code>01</code> pair. On the way to the queue,
 the last <code>00</code> resets the output to one. Each spent pair then toggles it once, even across cycles.</p>"""
-    if n in (55, 56, 57, 58):
+    if n in (54, 55, 56, 57, 58):
         parity = """ It flips the rest of the queue and appends 1 if the old tail length was odd, 0 otherwise.</p>
 <p><b>Two appends.</b> The second flip restores the old tail. The two new bits are equal, both 1
 if the original tail length was even. Compiled guests issue appends in even groups.</p>"""
+    if n == 54:
+        parity = """ It flips the tail and appends the old tail length modulo two.</p>
+<p><b>On tape.</b> Every second queue bit is inverted. Appending therefore always writes a physical one.
+Deleting flips the remaining bits because their positions change by one.</p>"""
     order = ('Each decrement selects the bits above the first one, followed by Z.'
              if n > 56 else 'Read the entire decremented word from the high end, followed by Z.')
     proof = f"""<p>A placement that cannot reserve two pairs triggers a beep. {budget}
@@ -307,7 +327,7 @@ thus builds enough counter pairs for the second pass to iterate BB.
 For N ≤ 16,384, T exceeds the target. Some round starts at most {shortfall} pairs short and
 beeps late enough to prove the bound. For larger N, Lean uses <code>BBB_gt_iterBB_400</code>.</p>
 """
-    if n == 55:
+    if n in (54, 55):
         proof = """<p>With no fuel a placement beeps. With one pair the seed is a live zero.
 The first delete then empties the queue. The first round has three free pairs. Each rollback
 retains one pair, grows the tape by one pair and restores the free budget.</p>
@@ -414,7 +434,7 @@ The generator <code>tools/sub100/{RAWF}.py</code> merges three of its {RAWN} sym
 </body></html>"""
 
 
-if N in (55, 56, 57, 58, 60, 61, 62, 63, 64):
+if N in (54, 55, 56, 57, 58, 60, 61, 62, 63, 64):
     with open(sys.argv[2], 'w', encoding='utf-8') as output:
         output.write(render_guide())
     print('rows', n)

@@ -1,15 +1,16 @@
 import BBB.SubChain
 
 /-!
-# The 55-state machine satisfies `T* > BB^[BB N] N` for `N ≤ 2 ^ 14`
+# The 54-state machine satisfies `T* > BB^[BB N] N` for `N ≤ 2 ^ 14`
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
 Adapted for the unary counter by Codex (OpenAI).
 
-The first pass starts with five unary counter pairs and program bits `[1, 1, 1, 1]`.
+The first pass starts with seven unary counter pairs and sixteen program bits set to one.
 Four merges suffice to reach length `2 ^ 73`. The fifth adds at least
-`2 * BB N + 5` pairs. Renaming turns that program into the counter for
-the second pass, with enough pairs for two merges per iteration of `BB`.
+`2 * BB N + 5` pairs. After the two remaining merges, renaming turns the
+program into the counter for the second pass, with enough pairs for two
+merges per iteration of `BB`.
 -/
 
 namespace BBB
@@ -91,8 +92,8 @@ theorem finish_counter : ∀ n (s : St), QS s → s.C.length = n →
 /-- The final query has more than enough bits to force a late beep. -/
 theorem Tstar_bounds {N : ℕ} (hN : N ≤ 2 ^ 14) :
     ∃ s, Final s ∧ BB^[BB N] N ≤ s.P.length ∧ 2 ^ 14 ≤ s.P.length := by
-  have v0 : s0.C.length = 5 := rfl
-  have q0 : QS s0 := ⟨rfl, [], 4, rfl, by decide, by decide⟩
+  have v0 : s0.C.length = 7 := rfl
+  have q0 : QS s0 := ⟨rfl, [], 16, rfl, by decide, by decide⟩
   -- The first pass makes a counter long enough for every iteration.
   obtain ⟨s4, a4, x4⟩ := four q0 (by omega)
   have := a4.2.2.2
@@ -101,15 +102,18 @@ theorem Tstar_bounds {N : ℕ} (hN : N ≤ 2 ^ 14) :
   have lb : 2 * Lb69 (2 ^ 14) ≤ 2 ^ 73 := by norm_num [Lb69, nS]
   have x5 := d5 N (by have := Lb69_mono hN; omega)
   have f5 : s5.flag = false := by rw [a5.2.2.1, a4.2.2.1]; rfl
-  obtain ⟨s6, p6, q6, f6, l6, -⟩ := query_rn a5.2.1 (by omega) f5
-  have v6 : 2 * BB N + 13 ≤ s6.C.length := by omega
-  obtain ⟨s10, a10, x10⟩ := four q6 (by omega)
-  have := a10.2.2.2
-  obtain ⟨s', a', b', hx⟩ := iter N (BB N) s10 a10.2.1 (by omega) (by omega) (by omega)
+  obtain ⟨s7, a7, x7⟩ := finish_counter _ s5 a5.2.1 rfl
+  have hc7 : s7.C.length = 0 := by have := a7.2.2.2; omega
+  have hf7 : s7.flag = false := a7.2.2.1.trans f5
+  obtain ⟨s8, p8, q8, f8, l8, -⟩ := query_rn a7.2.1 hc7 hf7
+  have v8 : 2 * BB N + 13 ≤ s8.C.length := by omega
+  obtain ⟨s12, a12, x12⟩ := four q8 (by omega)
+  have := a12.2.2.2
+  obtain ⟨s', a', b', hx⟩ := iter N (BB N) s12 a12.2.1 (by omega) (by omega) (by omega)
   have path : IPath s0 s' :=
-    ((a4.1.trans a5.1).trans p6).trans (a10.1.trans a'.1)
+    (((a4.1.trans a5.1).trans a7.1).trans p8).trans (a12.1.trans a'.1)
   obtain ⟨z, az, hz⟩ := finish_counter _ s' a'.2.1 rfl
-  have hf : z.flag = true := by rw [az.2.2.1, a'.2.2.1, a10.2.2.1, f6]
+  have hf : z.flag = true := by rw [az.2.2.1, a'.2.2.1, a12.2.2.1, f8]
   have hc : z.C = [] := List.length_eq_zero_iff.mp (by have := az.2.2.2; omega)
   exact ⟨z, ⟨path.trans az.1, az.2.1, hf, hc⟩, b'.trans hz, hx.trans hz⟩
 

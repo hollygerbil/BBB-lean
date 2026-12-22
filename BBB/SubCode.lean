@@ -6,7 +6,7 @@ import BBB.SubChain
 # sub100: one abstract step (`fstep`) on the machine
 
 Based on the original design by Claude (Anthropic) under Alon Yuval's direction.
-Adapted for the 55-state construction by Codex (OpenAI).
+Adapted for the 54-state construction by Codex (OpenAI).
 
 A code starts in `CS s k f b` with `k` marked pairs. On rollback a new pair
 of tape replaces the single pair retained in the record. A single free pair
@@ -92,7 +92,7 @@ theorem run_exh (A : List Pr) {p : List Bool} (hp : p ≠ []) (hl : p.getLast? =
   exact h
 
 /-- `Df` configuration after the placement, `F` free pairs left. -/
-def Dstart (s : St) (x : Bool) (F : ℕ) (b : ℤ) : GCfg (Fin 55) :=
+def Dstart (s : St) (x : Bool) (F : ℕ) (b : ℤ) : GCfg (Fin 54) :=
   zc .Df b (Sp :: (s.C.map uP).reverse ++ [(false, s.flag)])
     ((s.P ++ [false]).map rP ++ Sp :: (normCom s).map rP ++ rP false ::
       uP x :: List.replicate F fuelP) false
